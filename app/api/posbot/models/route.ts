@@ -9,7 +9,7 @@ async function providerStatuses(): Promise<Record<string,string>> {
   const key=String(process.env.POSBOT_API_KEY||"").trim();
   if(!key)return {};
   try {
-    const response=await fetch(BASE+"/models/status",{headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(8000)});
+    const response=await fetch(BASE+"/models/status",{headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(1200)});
     if(!response.ok)return {};
     const payload:any=await response.json();
     const candidates=[payload?.models,payload?.data?.models,payload?.data,payload?.statuses,payload?.result?.models];
