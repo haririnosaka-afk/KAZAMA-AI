@@ -16,6 +16,8 @@ export default function Generator() {
   const [fps, setFps] = useState<30 | 60>(60);
   const [mode, setMode] = useState<"t2v" | "i2v" | "r2v">("t2v");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState("");
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState("");
   const [job, setJob] = useState<Job | null>(null);
@@ -79,20 +81,21 @@ export default function Generator() {
       {model.id === "sd26_720p_30s" && <label>Mode pembuatan<select value={mode} onChange={e => setMode(e.target.value as "t2v" | "i2v" | "r2v")}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select></label>}
       {model.maxImages > 0 && <label>URL foto referensi (satu URL per baris)
         <textarea value={images} onChange={e => setImages(e.target.value)} rows={3} placeholder="https://alamat-gambar-publik..." />
-        <small>Maksimal {model.maxImages} foto. Untuk mode teks, foto tidak diperlukan.</small>
+        <small>Maksimal {model.maxImages} foto. Untuk mode teks, foto tidak diperlukan.</small><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading} onChange={e => { void uploadFiles(e.target.files, "image"); e.currentTarget.value = ""; }} />
       </label>}
       {model.id === "kling4_ref_720p_15s" && <small>Gunakan penanda @Image1 atau @Video1 di prompt untuk merujuk media.</small>}
       {model.maxVideos > 0 && <label>URL video referensi (satu URL per baris)
         <textarea value={videos} onChange={e => setVideos(e.target.value)} rows={3} placeholder="https://alamat-video-publik..." />
-        <small>Maksimal {model.maxVideos} video.</small>
+        <small>Maksimal {model.maxVideos} video.</small><input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={uploading} onChange={e => { void uploadFiles(e.target.files, "video"); e.currentTarget.value = ""; }} />
       </label>}
       {model.id !== "happywan_ref_720p_30s" && model.id !== "happywan_ref_480p_30s" && model.id !== "happywan_ref_720p_45s" && model.id !== "happywan_ref_480p_45s" && <label>Rasio video
         <select value={aspect} onChange={e => setAspect(e.target.value)}><option value="9:16">Vertikal 9:16</option><option value="16:9">Horizontal 16:9</option><option value="1:1">Kotak 1:1</option></select>
       </label>}
       {model.input === "upscale" && <div className="generator-options"><label>Skala<select value={upscale} onChange={e => setUpscale(e.target.value as "2x" | "4x")}><option value="2x">2x</option><option value="4x">4x</option></select></label><label>FPS<select value={fps} onChange={e => setFps(Number(e.target.value) as 30 | 60)}><option value={60}>60 FPS</option><option value={30}>30 FPS</option></select></label></div>}
       <div className="generator-summary"><span>Biaya pembuatan</span><strong>{money(model.priceIdr)}</strong></div>
-      <button className="primary" type="submit" disabled={busy || !!job && !["succeeded","failed","blocked"].includes(job.status)}>{busy ? "Mengirim..." : "Mulai buat video"}</button>
+      <button className="primary" type="submit" disabled={busy || uploading || !!job && !["succeeded","failed","blocked"].includes(job.status)}>{busy ? "Mengirim..." : "Mulai buat video"}</button>
     </form>
+    {uploadMessage && <p className="muted" aria-live="polite">{uploadMessage}</p>}
     {(message || job) && <div className="job-status" aria-live="polite">
       <strong>{job?.status === "succeeded" ? "Selesai" : job?.status === "failed" ? "Belum berhasil" : "Status pembuatan"}</strong>
       {job && !["failed","blocked","succeeded"].includes(job.status) && <><div className="progress-track"><div className="progress-fill" style={{ width: progress + "%" }} /></div><small>{progress}%</small></>}
