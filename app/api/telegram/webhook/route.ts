@@ -2447,7 +2447,22 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   throw new Error("Tombol generator tidak dikenali. Ketik /video untuk membuka ulang katalog.");
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const url = new URL(req.url);
+  if (url.searchParams.get("setup") === "1") {
+    const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    if (!secret) return NextResponse.json({ ok: false, message: "Konfigurasi webhook belum tersedia." }, { status: 503 });
+    try {
+      const result = await telegram("setWebhook", {
+        url: "https://kazamaai.my.id/api/telegram/webhook",
+        secret_token: secret
+      });
+      return NextResponse.json({ ok: true, webhook: Boolean(result?.result), message: "Webhook KAZAMA berhasil dipasang." });
+    } catch {
+      console.error("[KAZAMA TELEGRAM] webhook setup failed");
+      return NextResponse.json({ ok: false, message: "Webhook belum berhasil dipasang." }, { status: 502 });
+    }
+  }
   return NextResponse.json({ ok: true, service: "KAZAMA Telegram Video Generator" });
 }
 
