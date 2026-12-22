@@ -14,6 +14,8 @@ export default function LoginPage() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [mode,setMode] = useState<"login"|"signup">("login");
+  const nextPath = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("next") : null;
+  const destination = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/studio";
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -49,14 +51,14 @@ export default function LoginPage() {
     try {
       const supabase=createSupabaseBrowserClient();
       if(mode==="signup") {
-        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next=/studio"}});
+        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(destination)}});
         if(error)throw error;
-        if(data.session)router.replace("/studio");
+        if(data.session)router.replace(destination);
         else setMessage("Pendaftaran berhasil. Periksa email untuk mengonfirmasi akun.");
       } else {
         const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
         if(error)throw error;
-        router.replace("/studio");
+        router.replace(destination);
       }
     } catch(error:any) {
       setMessage(error?.message||"Akun belum dapat diproses. Periksa email dan kata sandi.");
@@ -67,7 +69,7 @@ export default function LoginPage() {
     setBusy(true);setMessage("");
     try {
       const supabase=createSupabaseBrowserClient();
-      const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/auth/callback?next=/studio"}});
+      const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(destination)}});
       if(error)throw error;
     } catch(error:any) {setMessage(error?.message||"Login Google belum dapat diproses.");setBusy(false);}
   }
