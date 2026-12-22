@@ -88,3 +88,19 @@ export function isVideoSessionExpired(flow: Record<string, unknown>, now = Date.
 export function getVideoGeneratorCatalog() {
   return POSBOT_MODEL_CATALOG.slice().sort((a, b) => a.price_idr - b.price_idr || a.name.localeCompare(b.name));
 }
+
+export function getPreviousVideoStep(modelId: string, currentStep: string, mode?: string): string {
+  const previous: Record<string, Record<string, string>> = {
+    kling_30_std: { motion_video: "motion_image", confirm: "motion_video" },
+    upscale_video: { scale: "upscale_video", fps: "scale", confirm: "fps" },
+    happywan_480p_25s: { prompt: "refs", aspect: "prompt", confirm: "aspect" },
+    kling4_ref_720p_15s: { videos: "refs", prompt: "videos", confirm: "prompt" },
+    wan3_ref_720p_30s: { videos: "refs", prompt: "videos", duration: "prompt", confirm: "duration" },
+    happywan_ref_720p_30s: { prompt: "refs", confirm: "prompt" },
+    happywan_ref_480p_30s: { prompt: "refs", confirm: "prompt" },
+    happywan_ref_720p_45s: { prompt: "refs", confirm: "prompt" },
+    happywan_ref_480p_45s: { prompt: "refs", confirm: "prompt" },
+    sd26_720p_30s: { mode: "mode", refs: "mode", prompt: mode === "t2v" ? "mode" : "refs", confirm: "prompt" }
+  };
+  return previous[modelId]?.[currentStep] || "card";
+}
