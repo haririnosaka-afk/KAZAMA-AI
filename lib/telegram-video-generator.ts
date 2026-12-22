@@ -100,7 +100,7 @@ export function getPreviousVideoStep(modelId: string, currentStep: string, mode?
     happywan_ref_480p_30s: { prompt: "refs", confirm: "prompt" },
     happywan_ref_720p_45s: { prompt: "refs", confirm: "prompt" },
     happywan_ref_480p_45s: { prompt: "refs", confirm: "prompt" },
-    sd26_720p_30s: { mode: "mode", refs: "mode", prompt: mode === "t2v" ? "mode" : "refs", confirm: "prompt" }
+    sd26_720p_30s: { mode: "card", refs: "mode", prompt: mode === "t2v" ? "mode" : "refs", confirm: "prompt" }
   };
   return previous[modelId]?.[currentStep] || "card";
 }
