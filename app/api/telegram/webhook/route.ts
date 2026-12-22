@@ -1250,7 +1250,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await sayVideoGenerator(chatId,"Model sedang offline sementara. Silakan pilih model lain.",{inline_keyboard:[[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}],[{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]]});return;}
-  if(action.startsWith("pb_select:")){await showPosbotModelCard(chatId,action.slice(9));return;}
+  if(action.startsWith("pb_select:")){await showPosbotModelCard(chatId,action.slice("pb_select:".length));return;}
   if(action.startsWith("pb_start:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
   if(action.startsWith("pb_again:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
   if(action==="pb_back"){
