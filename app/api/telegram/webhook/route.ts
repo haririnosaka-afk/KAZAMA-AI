@@ -1235,27 +1235,29 @@ async function showSeedanceCategories(chatId: number) {
 
 
 function telegramVideoPublicName(name:string) {
- return String(name||"Video AI").replace(/\b(?:480p|720p|1080p|2k|4k)\b/gi,"").replace(/\bR2V\b/gi,"Referensi Video").replace(/\bI2V\b/gi,"Foto ke Video").replace(/\bT2V\b/gi,"Teks ke Video").replace(/\s+/g," ").trim();
+ return String(name||"Video AI").trim();
 }
 const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
  id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
+ resolution:(String(model.name).match(/\b(480p|720p|1080p|2k|4k)\b/i)?.[1]|| (model.id==="upscale_video"?"Mengikuti video sumber":"Tidak ditentukan")),
  maxVideos:model.max_videos,maxAudio:model.max_audio,requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
 }));
 async function showPosbotModels(chatId:number, origin:string, category:string) {
  let data:any={};
  try { const response=await fetch(origin+"/api/posbot/models",{cache:"no-store",signal:AbortSignal.timeout(8000)});data=await response.json().catch(()=>({}));if(!response.ok||!data.ok||!Array.isArray(data.models))data={}; } catch { data={}; }
  const rows:any[]=[];
- const allowed=POSBOT_MODELS.slice().sort((a:any,b:any)=>POSBOT_MODEL_CATALOG.findIndex((x:any)=>x.id===a.id)-POSBOT_MODEL_CATALOG.findIndex((x:any)=>x.id===b.id));
+ const allowed=POSBOT_MODELS.slice().sort((a:any,b:any)=>a.price-b.price||a.cost-b.cost);
  let online=0;
  for(const def of allowed){
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
   const offline=String(item?.status||"").toLowerCase()==="offline";
   if(!offline)online++;
-  const label="🟢 "+def.name+" · "+def.duration+" dtk · Rp"+def.price.toLocaleString("id-ID");
+  const resolution=def.resolution!=="Tidak ditentukan"?" · "+def.resolution:"";
+  const label="🎬 "+def.name+resolution+" — Rp"+def.price.toLocaleString("id-ID");
   rows.push([{text:(offline?"🔴 "+def.name+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
- const intro="✦ K A Z A M A  A I ✦\nSTUDIO VIDEO GENERATOR\n━━━━━━━━━━━━━━━━━━\n\nPilih model untuk mulai membuat video.\n\n🟢 Tersedia: "+online+" dari "+allowed.length+" model\n🔴 Offline: "+(allowed.length-online)+" model\n\nHarga dan kebutuhan input ditampilkan sebelum mulai.";
+ const intro="KAZAMA AI  /  VIDEO STUDIO\n━━━━━━━━━━━━━━━━━━\n\nPilih satu model untuk memulai.\nSetiap model akan memandu kamu sesuai foto, video, dan prompt yang dibutuhkan.\n\n"+online+" model tersedia dari "+allowed.length+". Nama, resolusi, dan harga mengikuti katalog.";
  await sayVideoGenerator(chatId,intro,{inline_keyboard:rows});
 }
 async function promptPosbotReferences(chatId:number,flow:any) {
@@ -1284,8 +1286,10 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt. Durasi output + total video acuan maksimal 30 detik.":
  model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; mode gambar/referensi memakai 1–10 gambar. Wajah orang asli ditolak filter.":
  "1–50 gambar referensi dan prompt. Rasio mengikuti media referensi.";
- const inputs=[model.max>0?"Foto: maksimal "+model.max+" file":"",model.maxVideos>0?"Video: maksimal "+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan"].filter(Boolean).join("\n");
- await sayVideoGenerator(chatId,"✦ DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n🎬 "+model.name+"\n\n💰 Harga: Rp"+model.price.toLocaleString("id-ID")+"\n⏱ Durasi: "+model.duration+" detik\n\n📥 KEBUTUHAN INPUT\n"+inputs+"\n\n📌 PETUNJUK\n"+needs+"\n\nSiapkan bahan terlebih dahulu, lalu mulai proses.",{inline_keyboard:[[{text:"▶️ MULAI BUAT VIDEO",callback_data:"pb_start:"+model.id}],[{text:"← PILIH MODEL LAIN",callback_data:"open_video"}]]});
+ const minImages=model.id==="wan3_ref_720p_30s"?0:(model.max>0?1:0);
+ const minVideos=["kling4_ref_720p_15s","wan3_ref_720p_30s"].includes(model.id)?0:(model.maxVideos>0?1:0);
+ const inputs=[model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan","Ukuran maksimal: 20 MB per file",model.id==="sd26_720p_30s"?"Audio: termasuk dalam hasil video":""].filter(Boolean).join("\n");
+ await sayVideoGenerator(chatId,"KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\nResolusi: "+model.resolution+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
