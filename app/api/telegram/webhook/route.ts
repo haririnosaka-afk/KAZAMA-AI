@@ -139,15 +139,6 @@ async function isRequiredGroupMember(telegramId: number, forceRefresh = false) {
   } catch (error) { console.error("[KAZAMA TELEGRAM] group membership check failed:", error); return false; }
 }
 
-function isGeneratorCallbackAction(action: string) {
-  return action === "open_video" || action === "open_universe" || action === "tool_video" || action.startsWith("pb_cat:") || action === "pb_refs_done" || action === "pb_confirm" || action === "pb_cancel" || action === "pb_prompt_text" || action === "pb_prompt_file" || action === "pb_offline" || action.startsWith("pb_") ||
-    action === "seed_categories" || action === "ua_categories" || action.startsWith("seed_category:") ||
-    action === "cancel_flow" || action === "refs_done" || action === "remove_last_ref" || action === "refs_retry_hint" ||
-    action === "edit_prompt" || action === "cancel_confirmation" ||
-    action === "show_confirmation" || action === "confirm_generate" || action === "wan18_accept" || action === "sdur_back" || action.startsWith("seed_offline:") ||
-    /^(seed_model|sdmodel|sdur|sratio|ua_model|ua_mode|ua_duration|ua_resolution|ua_aspect):/.test(action) || action.startsWith("ua_cat:") || action.startsWith("ua_page:") || action === "mc_category" || action.startsWith("mc_page:") || action.startsWith("mc_model:");
-}
-
 async function isTelegramAdmin(telegramId: number) {
   // Group members who have not started the bot do not have a KAZAMA account yet.
   // Treat them as non-admins instead of throwing into the webhook's group reply handler.
@@ -188,13 +179,10 @@ function styleTelegramReplyMarkup(markup: any) {
       if (!button || typeof button !== "object" || button.style) return button;
       const action = String(button.callback_data || "");
       const label = String(button.text || "");
-      const danger = /^(cancel|delete|remove|seed_offline|affiliate_withdraw_cancel)/i.test(action) ||
+      const danger = /^(cancel|delete|remove|affiliate_withdraw_cancel)/i.test(action) ||
         /BATAL|HAPUS|TUTUP|OFFLINE|TOLAK/i.test(label);
-      const categoryMenu = action === "open_menu" || action === "mc_category" ||
-        action.startsWith("ua_cat:") || action.startsWith("seed_category:") ||
-        action === "ua_model:seedance_pro_30s";
-      const universalAi = /^(ua_|mc_|wan18_accept$)/i.test(action);
-      const success = universalAi || /^(confirm_generate|refs_done|check_group|seed_model:)/i.test(action) ||
+      const categoryMenu = action === "open_menu";
+      const success = action === "check_group" ||
         /GENERATE SEKARANG|SAYA SETUJU|SELESAI/i.test(label);
       return { ...button, style: categoryMenu ? "primary" : danger ? "danger" : success ? "success" : "primary" };
     })
@@ -1263,7 +1251,6 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     await say(chatId, "📝 BUAT LAPORAN BANTUAN\n\nKirim judul singkat masalahmu (3–120 karakter).\nContoh: Foto referensi gagal diunggah.");
     return;
   }
-  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_") || action.startsWith("sdur:") || action.startsWith("sratio:") || action.startsWith("sdmodel:") || action === "sdur_back" || action === "cancel_flow" || action === "refs_done" || action === "remove_last_ref" || action === "refs_retry_hint" || action === "edit_prompt" || action === "cancel_confirmation" || action === "show_confirmation" || action === "confirm_generate" || action === "wan18_accept") { await sayVideoGenerator(chatId, "Menu Video Generator versi lama sudah diganti. Silakan gunakan desain baru.", { inline_keyboard: [[{ text: "🎬 BUKA VIDEO GENERATOR", callback_data: "open_video" }], [{ text: "⌂ MENU UTAMA", callback_data: "open_menu" }]] }); return; }
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await sayVideoGenerator(chatId,"Model sedang offline sementara. Silakan pilih model lain.",{inline_keyboard:[[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}],[{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]]});return;}
