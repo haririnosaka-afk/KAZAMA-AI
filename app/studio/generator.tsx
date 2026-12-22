@@ -19,6 +19,7 @@ export default function Generator() {
   const [uploading, setUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState("");
   const [progress, setProgress] = useState(0);
+  const [providerProgressSeen, setProviderProgressSeen] = useState(false);
   const [message, setMessage] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const model = useMemo(() => KAZAMA_MODELS.find(m => m.id === modelId) ?? KAZAMA_MODELS[0], [modelId]);
@@ -62,7 +63,8 @@ export default function Generator() {
         setJob({ id: job.id, status: data.status, progress: data.progress, result_url: data.result_url });
         if (data.status === "succeeded") { setProgress(100); setMessage("Video selesai dibuat."); }
         else if (data.status === "failed" || data.status === "blocked") { setMessage("Pembuatan belum berhasil. Jika saldo sudah terpotong, pengembalian akan diproses otomatis."); }
-        else setProgress(current => data.progress == null ? Math.min(90, current + 5) : Math.max(current, Math.min(100, Number(data.progress))));
+        else if (typeof data.progress === "number") { setProviderProgressSeen(true); setProgress(Math.max(0, Math.min(100, data.progress))); }
+        else if (!providerProgressSeen) setProgress(current => Math.min(90, current + 5));
       } catch {
         if (!stopped) setMessage("Sedang menunggu pembaruan status. Proses tetap berjalan.");
       }
@@ -74,7 +76,7 @@ export default function Generator() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true); setMessage(""); setJob(null); setProgress(10);
+    setBusy(true); setMessage(""); setJob(null); setProgress(10); setProviderProgressSeen(false);
     try {
       const response = await fetch("/api/generate", {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
