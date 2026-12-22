@@ -20,7 +20,6 @@ export async function GET() {
     duration: model.duration,
     price_idr: model.price_idr,
     customer_credits: model.price_idr,
-    provider_cost_idr: model.cost_idr,
     status: "online",
     prompt_max: model.prompt_max,
     available: true,
