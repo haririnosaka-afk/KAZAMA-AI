@@ -1,9 +1,6 @@
 name: Telegram Video Generator Rebuild Checks
 
 on:
-  push:
-    branches:
-      - backup/before-telegram-video-generator-rebuild-2026-12-22
   pull_request:
     branches:
       - main
