@@ -1,15 +1,4 @@
 import type { Metadata } from "next";
 import "./globals.css";
-
-export const metadata: Metadata = {
-  title: "KAZAMA AI",
-  description: "Studio kreatif AI KAZAMA",
-};
-
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return (
-    <html lang="id">
-      <body>{children}</body>
-    </html>
-  );
-}
+export const metadata: Metadata = { title: "KAZAMA AI", description: "Studio kreatif AI untuk membuat video." };
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) { return <html lang="id"><body>{children}</body></html>; }

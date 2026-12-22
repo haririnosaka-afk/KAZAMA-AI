@@ -5,5 +5,4 @@ out
 .env.local
 .env.*.local
 .vercel
-*.log
-.DS_Store
+*.tsbuildinfo

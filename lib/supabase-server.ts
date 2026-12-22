@@ -1,21 +1,3 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-
-export async function supabaseServer() {
-  const jar = await cookies();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) throw new Error("Konfigurasi akun belum tersedia.");
-  return createServerClient(url, anon, {
-    cookies: {
-      getAll() { return jar.getAll(); },
-      setAll(values) {
-        try {
-          values.forEach(({ name, value, options }) => jar.set(name, value, options));
-        } catch {
-          // Cookie writes can be unavailable in Server Components.
-        }
-      }
-    }
-  });
-}
+export async function createSupabaseServerClient(){const url=process.env.NEXT_PUBLIC_SUPABASE_URL;const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;if(!url||!key)throw new Error("Konfigurasi akun belum tersedia.");const cookieStore=await cookies();return createServerClient(url,key,{cookies:{getAll(){return cookieStore.getAll()},setAll(cookiesToSet){try{cookiesToSet.forEach(({name,value,options})=>cookieStore.set(name,value,options))}catch{/* Cookie refresh is handled by the auth middleware when required. */}}}})}
