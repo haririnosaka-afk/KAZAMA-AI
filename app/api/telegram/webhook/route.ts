@@ -2133,7 +2133,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     await say(chatId, "📝 BUAT LAPORAN BANTUAN\n\nKirim judul singkat masalahmu (3–120 karakter).\nContoh: Foto referensi gagal diunggah.");
     return;
   }
-  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_")) { await say(chatId, "Model lama sudah tidak tersedia. Silakan pilih salah satu dari 10 model KAZAMA AI yang aktif.", { inline_keyboard: [[{ text: "🎬 BUKA 10 MODEL", callback_data: "open_video" }]] }); return; }
+  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_") || action.startsWith("sdur:") || action.startsWith("sratio:") || action === "refs_done" || action === "edit_prompt" || action === "confirm_generate" || action === "cancel_confirmation" || action === "show_confirmation" || action === "wan18_accept") { await say(chatId, "Model lama sudah tidak tersedia. Silakan pilih salah satu dari 10 model KAZAMA AI yang aktif.", { inline_keyboard: [[{ text: "🎬 BUKA 10 MODEL", callback_data: "open_video" }]] }); return; }
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await say(chatId,"🔴 Model sedang offline sementara. Silakan pilih model lain.");return;}
@@ -2651,9 +2651,7 @@ export async function POST(req: NextRequest) {
     }
     if (/^\/link(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) { await say(chatId, "Fitur tautan website tidak tersedia. Gunakan akun Telegram KAZAMA secara langsung."); return NextResponse.json({ ok: true }); }
 
-    if (/^\/(?:videoai|universe)(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
-       await showUniverseCategories(chatId);
-     } else if (/^\/video(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
+    if (/^\/(?:videoai|universe|video)(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await showVideoModels(chatId, telegramId, origin);
     } else if (/^\/cancel(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await saveFlow(telegramId, chatId, null);
@@ -2678,7 +2676,7 @@ export async function POST(req: NextRequest) {
       await showAdminPanel(chatId, telegramId, origin);
     } else if (/^\/help(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await say(chatId,
-        "KAZAMA AI · VIDEO GENERATOR\n\n/video — buka 13 model Video Generator KAZAMA dan generate langsung dari Telegram\n/saldo — saldo dan isi saldo Rupiah\n/account — informasi akun\n/support — Pusat Bantuan\n/cancel — batalkan proses\n\nUpload foto/video referensi, masukkan prompt, periksa harga, lalu konfirmasi generate. Saldo dan riwayat menggunakan akun Telegram KAZAMA kamu."
+        "KAZAMA AI · VIDEO GENERATOR\n\n/video — buka 10 model Video Generator KAZAMA dan generate langsung dari Telegram\n/saldo — saldo dan isi saldo Rupiah\n/account — informasi akun\n/support — Pusat Bantuan\n/cancel — batalkan proses\n\nUpload foto/video referensi, masukkan prompt, periksa harga, lalu konfirmasi generate. Saldo dan riwayat menggunakan akun Telegram KAZAMA kamu."
       );
     } else if (text && !text.startsWith("/") && !(message.photo?.length || message.video || message.video_note || message.animation || message.audio || message.voice || message.document)) {
       const flow = await readFlow(telegramId);
