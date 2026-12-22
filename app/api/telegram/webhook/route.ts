@@ -1265,15 +1265,15 @@ async function promptPosbotReferences(chatId:number,flow:any) {
  const max=isVideoStep?Number(flow.max_videos||0):Number(flow.max_images||0);
  const current=isVideoStep?videos:images;
  const min=isVideoStep?0:(flow.model_id==="wan3_ref_720p_30s"?0:1);
- const label=isVideoStep?"video acuan":"gambar";
- const lines=[String(flow.label||"Model video"),(isVideoStep?"Video":"Gambar")+" "+current+"/"+max];
- if(flow.model_id==="wan3_ref_720p_30s")lines.push("Minimal total 1 file gambar atau video.");
- const finishLabel=isVideoStep&&current===0?"Lewati":"✅ SELESAI KIRIM";
+ const title=isVideoStep?"VIDEO REFERENSI":"FOTO REFERENSI";
  const rows:any[]=[];
- if(current>=min)rows.push([{text:finishLabel,callback_data:isVideoStep?"pb_skip_videos":"pb_refs_done"}]);
- if(current>0)rows.push([{text:"↩️ HAPUS TERAKHIR",callback_data:"pb_remove_last"}]);
+ if(current>=min)rows.push([{text:isVideoStep&&current===0?"Lewati Video":"Selesai Kirim",callback_data:isVideoStep?"pb_skip_videos":"pb_refs_done"}]);
+ if(current>0)rows.push([{text:"Hapus Terakhir",callback_data:"pb_remove_last"}]);
  rows.push([{text:"Ulangi dari Awal",callback_data:"pb_restart"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]);
- await sayVideoGenerator(chatId,"✦ INPUT REFERENSI\n━━━━━━━━━━━━━━━━━━\n"+String(flow.label||"Model video")+"\n\n"+(isVideoStep?"🎞 VIDEO ACUAN":"🖼 FOTO REFERENSI")+"\nProgress file: "+current+"/"+max+"\n\nKirim "+label+" satu per satu. File maksimal 20 MB. Setelah semua terkirim, tekan tombol selesai.",{inline_keyboard:rows});
+ const hint=flow.model_id==="wan3_ref_720p_30s"?"Minimal satu file referensi (foto atau video) harus dikirim sebelum lanjut.":
+  isVideoStep?"Video bersifat opsional. Kamu bisa melewati langkah ini jika tidak ingin menambahkan video.":
+  "Kirim foto sesuai batas model. Tombol Selesai Kirim aktif setelah jumlah minimum terpenuhi.";
+ await sayVideoGenerator(chatId,"KIRIM "+title+"\n"+current+" / "+max+" file diterima\n\n"+hint+"\n\nKirim file, lalu tekan tombol di bawah jika sudah selesai.",{inline_keyboard:rows});
 }
 async function showPosbotModelCard(chatId:number,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
