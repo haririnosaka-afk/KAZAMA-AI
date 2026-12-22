@@ -2460,6 +2460,7 @@ export async function POST(req: NextRequest) {
   }
 
   let chatId = 0;
+  let telegramId = 0;
   try {
     const update = await req.json();
     // Use the canonical public domain for internal KAZAMA API requests.
@@ -2492,7 +2493,7 @@ export async function POST(req: NextRequest) {
 
     const message = update.message;
     chatId = Number(message?.chat?.id || 0);
-    const telegramId = Number(message?.from?.id || 0);
+    telegramId = Number(message?.from?.id || 0);
     if (!chatId || !telegramId) return NextResponse.json({ ok: true });
     const text = String(message.text || message.caption || "").trim();
 
