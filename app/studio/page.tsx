@@ -37,7 +37,7 @@ export default async function StudioPage() {
         <p className="lead">Selamat datang{profile?.display_name ? ", " + profile.display_name : ""}. Pilih model yang ingin kamu gunakan.</p>
       </section>
       <section className="panel">
-        <h2>Saldo akun</h2>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><h2>Saldo akun</h2><Link className="pill" href="/topup">Isi saldo</Link></div>
         {balance === null ? <p className="muted">Saldo belum dapat dimuat. Silakan muat ulang beberapa saat lagi.</p> : <p style={{ fontSize: 32, fontWeight: 700 }}>{rupiah(balance)}</p>}
       </section>
       <Generator />
