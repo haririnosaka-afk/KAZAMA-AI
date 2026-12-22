@@ -85,8 +85,9 @@ export default function Generator() {
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || "Permintaan belum dapat dikirim.");
       setJob({ id: data.job_id, status: data.status, progress: 10 });
-      setMessage("Permintaan diterima. Sedang menyiapkan video.");
-      setProgress(15);
+      if (data.status === "failed") { setMessage(data.message || "Pembuatan gagal. Saldo telah dikembalikan."); setProgress(100); }
+      else if (data.status === "refund_pending") { setMessage(data.message || "Pengembalian saldo sedang diproses."); setProgress(95); }
+      else { setMessage("Permintaan diterima. Sedang menyiapkan video."); setProgress(15); }
     } catch (error) {
       setProgress(0);
       setMessage(error instanceof Error ? error.message : "Terjadi kendala. Silakan coba lagi.");
