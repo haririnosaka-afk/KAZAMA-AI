@@ -1228,7 +1228,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const offline=status==="offline";
   rows.push([{text:(def.name+" - Rp"+def.price.toLocaleString("id-ID")).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
- rows.push([{text:"⬅️ KEMBALI KE MENU",callback_data:"open_video"}]);
+ rows.push([{text:"🏠 Menu Utama",callback_data:"open_menu"}]);
  await sayVideoGenerator(chatId,"🎬 GENERATOR EKONOMIS\nPilih model yang ingin kamu gunakan. Diurutkan dari harga termurah:",{inline_keyboard:rows});
 }
 async function promptPosbotReferences(chatId:number,flow:any) {
