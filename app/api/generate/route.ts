@@ -69,6 +69,7 @@ export async function POST(request: Request) {
   if (model.id === "sd26_720p_30s" && !["t2v", "i2v", "r2v"].includes(requestedMode)) return fail("Mode pembuatan tidak valid.", 400);
   if (model.id === "sd26_720p_30s" && requestedMode === "t2v" && images.length) return fail("Mode teks tidak menggunakan foto referensi.", 400);
   if (model.id === "sd26_720p_30s" && requestedMode !== "t2v" && images.length === 0) return fail("Mode ini memerlukan foto referensi.", 400);
+  const aspect = body.aspect_ratio === "16:9" ? "16:9" : body.aspect_ratio === "1:1" && model.id !== "happywan_480p_25s" ? "1:1" : "9:16";
 
   const admin = createClient(supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const idempotencyKey = request.headers.get("Idempotency-Key") || crypto.randomUUID();
@@ -80,7 +81,6 @@ export async function POST(request: Request) {
   const referenceId = "kazama-" + jobId;
   const duration = model.durationSeconds;
   const resolution = model.internalResolution;
-  const aspect = body.aspect_ratio === "9:16" ? "9:16" : body.aspect_ratio === "1:1" ? "1:1" : "16:9";
   const referenceFiles = [...images.map(url => ({ type: "image", url })), ...videos.map(url => ({ type: "video", url }))];
   const { error: chargeError } = await admin.rpc("charge_rupiah", {
     p_user_id: auth.user.id,
