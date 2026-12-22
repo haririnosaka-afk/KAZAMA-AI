@@ -1255,7 +1255,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  await saveFlow(telegramId,chatId,{...flow,step:"confirm"});
  const buttons:any[]=[];
  if(enough)buttons.push([{text:"✅ YA, GENERATE SEKARANG",callback_data:"pb_confirm"}]);
- buttons.push([{text:"✏️ UBAH PROMPT",callback_data:"pb_edit_prompt"}]);
+ if(Number(flow.prompt_max||0)>0)buttons.push([{text:"✏️ UBAH PROMPT",callback_data:"pb_edit_prompt"}]);
  buttons.push([{text:"❌ BATALKAN GENERATE",callback_data:"pb_cancel"}]);
  await say(chatId,message,{inline_keyboard:buttons});
 }
