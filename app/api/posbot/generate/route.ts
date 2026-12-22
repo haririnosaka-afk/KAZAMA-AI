@@ -61,6 +61,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  if(model.prompt_max>0&&!prompt)return NextResponse.json({ok:false,error:"Prompt wajib diisi."},{status:400});
  if(prompt.length>Number(model.prompt_max||0))return NextResponse.json({ok:false,error:"Prompt melebihi batas model yang dipilih."},{status:400});
  if([...images,...videos,...(audioUrl?[audioUrl]:[])].some((x:string)=>!validUrl(x)))return NextResponse.json({ok:false,error:"Alamat referensi tidak valid."},{status:400});
+ if(images.length>Number(model.max_images||0)||videos.length>Number(model.max_videos||0)||(audioUrl&&Number(model.max_audio||0)<1))return NextResponse.json({ok:false,error:"Jumlah atau jenis referensi melebihi batas model."},{status:400});
  if(model.id==="kling_30_std"&&(images.length!==1||videos.length!==1))return NextResponse.json({ok:false,error:"Model ini membutuhkan satu foto dan satu video referensi."},{status:400});
  if(model.id==="upscale_video"&&(videos.length!==1||!["2","4"].includes(String(body.scale||"2"))||![30,60].includes(Number(body.fps||60))))return NextResponse.json({ok:false,error:"Pilih satu video, skala 2x atau 4x, dan FPS 30 atau 60."},{status:400});
  if(model.id==="happywan_480p_25s"&&(images.length<1||images.length>10||!["9:16","16:9"].includes(String(body.aspect_ratio||"9:16"))))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–10 foto dan rasio 9:16 atau 16:9."},{status:400});
