@@ -37,3 +37,13 @@ button, input { font: inherit; }
 .form input { width:100%; padding:13px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); }
 .notice { color:var(--muted); font-size:13px; line-height:1.6; }
 @media (max-width:600px) { .hero { padding-top:64px; } .nav { gap:12px; } }
+
+.form label { display:grid; gap:8px; color:var(--text); font-size:14px; font-weight:600; }
+.form input, .form select, .form textarea, select, textarea {
+  width:100%; padding:13px 14px; border-radius:10px; border:1px solid var(--border);
+  background:var(--surface); color:var(--text); outline:none;
+}
+.form textarea { resize:vertical; min-height:110px; line-height:1.5; }
+.form input[type="file"] { padding:10px; font-size:13px; }
+.form button:disabled { opacity:.6; cursor:not-allowed; }
+.textButton { background:transparent; color:#c4b5fd; border:0; padding:0; cursor:pointer; font-weight:700; }
