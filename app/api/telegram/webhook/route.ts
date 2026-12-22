@@ -1239,6 +1239,7 @@ function telegramVideoPublicName(name:string) {
 }
 const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
  id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
+ resolution:(String(model.name).match(/\\b(480p|720p|1080p|2k|4k)\\b/i)?.[1]|| (model.id==="upscale_video"?"Mengikuti video sumber":"Tidak ditentukan")),
  maxVideos:model.max_videos,maxAudio:model.max_audio,requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
 }));
 async function showPosbotModels(chatId:number, origin:string, category:string) {
@@ -1251,7 +1252,8 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
   const offline=String(item?.status||"").toLowerCase()==="offline";
   if(!offline)online++;
-  const label=def.name+" — Rp"+def.price.toLocaleString("id-ID");
+  const resolution=def.resolution!=="Tidak ditentukan"?" · "+def.resolution:"";
+  const label=def.name+resolution+" — Rp"+def.price.toLocaleString("id-ID");
   rows.push([{text:(offline?"🔴 "+def.name+" — OFFLINE":"🎬 "+label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
@@ -1339,7 +1341,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
   "\\n\\nBIAYA\\n"+(admin?"Gratis untuk admin":"Rp"+cost.toLocaleString("id-ID"))+
   "\\nSaldo saat ini: Rp"+balance.toLocaleString("id-ID")+
   "\\nSisa setelah proses: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\\nKekurangan: Rp"+(cost-balance).toLocaleString("id-ID"))+
-  "\\n\\nDETAIL\\nDurasi hasil: "+Number(flow.duration||0)+" detik"+
+  "\\n\\nDETAIL\\nDurasi hasil: "+Number(flow.duration||0)+" detik\\nResolusi: "+String(model.resolution||"Tidak ditentukan")+
   durationInfo+optionsInfo+ratioInfo+
   "\\nFoto: "+imageCount+" file\\nVideo: "+videoCount+" file"+
   (audioCount?"\\nAudio: "+audioCount+" file":"")+
@@ -2264,7 +2266,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     await say(chatId, "📝 BUAT LAPORAN BANTUAN\n\nKirim judul singkat masalahmu (3–120 karakter).\nContoh: Foto referensi gagal diunggah.");
     return;
   }
-  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_") || action.startsWith("sdur:") || action.startsWith("sratio:") || action === "refs_done" || action === "edit_prompt" || action === "confirm_generate" || action === "cancel_confirmation" || action === "show_confirmation" || action === "wan18_accept") { await say(chatId, "Model lama sudah tidak tersedia. Silakan pilih salah satu dari 10 model KAZAMA AI yang aktif.", { inline_keyboard: [[{ text: "🎬 BUKA 10 MODEL", callback_data: "open_video" }]] }); return; }
+  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_") || action.startsWith("sdur:") || action.startsWith("sratio:") || action.startsWith("sdmodel:") || action === "sdur_back" || action === "cancel_flow" || action === "refs_done" || action === "remove_last_ref" || action === "edit_prompt" || action === "cancel_confirmation" || action === "show_confirmation" || action === "confirm_generate" || action === "wan18_accept") { await sayVideoGenerator(chatId, "Menu Video Generator versi lama sudah diganti. Silakan gunakan desain baru berikut.", { inline_keyboard: [[{ text: "🎬 BUKA VIDEO GENERATOR", callback_data: "open_video" }], [{ text: "⌂ MENU UTAMA", callback_data: "open_menu" }]] }); return; }
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await sayVideoGenerator(chatId,"🔴 Model sedang offline sementara. Silakan pilih model lain.");return;}
