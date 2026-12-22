@@ -658,8 +658,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
   const offline=String(item?.status||"").toLowerCase()==="offline";
   if(!offline)online++;
-  const resolution=def.resolution!=="Tidak ditentukan"?" · "+def.resolution:"";
-  const label="🎬 "+def.name+resolution+" — Rp"+def.price.toLocaleString("id-ID");
+  const label="🎬 "+def.name+" — Rp"+def.price.toLocaleString("id-ID");
   rows.push([{text:(offline?"🔴 "+def.name+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
@@ -702,7 +701,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  "1–50 gambar referensi dan prompt. Rasio mengikuti media referensi.";
  const minImages=model.id==="wan3_ref_720p_30s"?0:(model.max>0?1:0);
  const minVideos=["kling4_ref_720p_15s","wan3_ref_720p_30s"].includes(model.id)?0:(model.maxVideos>0?1:0);
- const inputs=[model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan","Ukuran maksimal: 20 MB per file",model.id==="sd26_720p_30s"?"Audio: termasuk dalam hasil video":""].filter(Boolean).join("\n");
+ const inputs=[model.id==="sd26_720p_30s"?"Foto: 1–10 file untuk mode gambar/referensi":"",model.id!=="sd26_720p_30s"&&model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan","Ukuran maksimal: 20 MB per file",model.id==="sd26_720p_30s"?"Audio: termasuk dalam hasil video":""].filter(Boolean).join("\n");
  await sayVideoGenerator(chatId,"KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\nResolusi: "+model.resolution+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
@@ -1229,7 +1228,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     await say(chatId, "📝 BUAT LAPORAN BANTUAN\n\nKirim judul singkat masalahmu (3–120 karakter).\nContoh: Foto referensi gagal diunggah.");
     return;
   }
-  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_") || action.startsWith("sdur:") || action.startsWith("sratio:") || action === "refs_done" || action === "edit_prompt" || action === "confirm_generate" || action === "cancel_confirmation" || action === "show_confirmation" || action === "wan18_accept") { await say(chatId, "Model lama sudah tidak tersedia. Silakan pilih salah satu dari 10 model KAZAMA AI yang aktif.", { inline_keyboard: [[{ text: "🎬 BUKA 10 MODEL", callback_data: "open_video" }]] }); return; }
+  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_") || action.startsWith("sdur:") || action.startsWith("sratio:") || action.startsWith("sdmodel:") || action === "sdur_back" || action === "cancel_flow" || action === "refs_done" || action === "remove_last_ref" || action === "edit_prompt" || action === "cancel_confirmation" || action === "show_confirmation" || action === "confirm_generate" || action === "wan18_accept") { await sayVideoGenerator(chatId, "Menu Video Generator versi lama sudah diganti. Silakan gunakan desain baru.", { inline_keyboard: [[{ text: "🎬 BUKA VIDEO GENERATOR", callback_data: "open_video" }], [{ text: "⌂ MENU UTAMA", callback_data: "open_menu" }]] }); return; }
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await sayVideoGenerator(chatId,"🔴 Model sedang offline sementara. Silakan pilih model lain.");return;}
