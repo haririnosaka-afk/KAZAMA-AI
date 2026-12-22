@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createClient } from "@supabase/supabase-js";
-import { POSBOT_MODEL_CATALOG, getPosbotModel } from "@/lib/posbot-catalog";
+import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { getVideoInputSteps, getVideoStepIndex, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
 
 export const dynamic = "force-dynamic";
