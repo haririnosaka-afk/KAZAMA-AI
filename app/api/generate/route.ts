@@ -18,6 +18,8 @@ type Body = {
   fps?: 30 | 60;
 };
 
+import { isIP } from "node:net";
+
 function safeMediaUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 4096) return false;
   try {
@@ -47,7 +49,7 @@ export async function POST(request: Request) {
   const model = getKazamaModel(body.model);
   if (!model) return fail("Model yang dipilih tidak tersedia.", 400);
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
-  const promptRequired = model.input === "r2v";
+  const promptRequired = model.input === "r2v" && model.id !== "sd26_720p_30s" ? true : model.id === "sd26_720p_30s";
   const promptLimit = model.id === "wan3_ref_720p_30s" ? 10000 : model.id === "kling4_ref_720p_15s" || model.id === "kling_30_std" || model.id === "happywan_480p_25s" ? 2500 : 20000;
   if ((promptRequired && !prompt) || prompt.length > promptLimit) return fail("Prompt belum diisi atau melebihi batas model.", 400);
 
@@ -95,9 +97,16 @@ export async function POST(request: Request) {
     return fail("Permintaan belum dapat disimpan. Saldo akan dikembalikan otomatis.", 500);
   }
 
-  const providerPayload: Record<string, unknown> = { model: model.id, prompt };
-  if (images.length) providerPayload.image_urls = images;
-  if (videos.length) providerPayload.video_urls = videos;
+  const providerPayload: Record<string, unknown> = { model: model.id, prompt, notify_telegram: false };
+  if (images.length) {
+    providerPayload.image_urls = images;
+    providerPayload.reference_image_urls = images;
+    providerPayload.image_url = images[0];
+  }
+  if (videos.length) {
+    providerPayload.video_urls = videos;
+    providerPayload.video_url = videos[0];
+  }
   if (model.input === "motion-control") { providerPayload.image_url = images[0]; providerPayload.video_url = videos[0]; }
   if (model.input === "upscale") { providerPayload.video_url = videos[0]; providerPayload.scale = body.upscale === "4x" ? "4x" : "2x"; providerPayload.fps = body.fps === 30 ? 30 : 60; }
   if (model.id === "happywan_480p_25s") { providerPayload.image_url = images[0]; providerPayload.aspect_ratio = aspect; }
