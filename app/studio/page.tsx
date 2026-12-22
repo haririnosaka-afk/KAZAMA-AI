@@ -38,12 +38,13 @@ export default function StudioPage() {
     (async()=>{
       try {
         const supabase=createSupabaseBrowserClient();
-        const result=await Promise.race([supabase.auth.getUser(),timeout(10000)]);
+        const [result]=await Promise.all([
+          Promise.race([supabase.auth.getUser(),timeout(10000)]),
+          Promise.race([loadModels(alive),timeout(4000)])
+        ]);
         if(!alive)return;
         if(!result.data.user){router.replace("/login");return;}
         setEmail(result.data.user.email||"");
-        try { await Promise.race([loadModels(alive),timeout(12000)]); }
-        catch(e:any) { if(alive)setError(e?.message||"Daftar model belum dapat dimuat. Tekan Muat ulang model."); }
       } catch(e:any) {
         if(alive)setError(e?.message||"Studio belum dapat dibuka. Coba lagi.");
       } finally {
@@ -57,7 +58,7 @@ export default function StudioPage() {
     const response=await fetch("/api/posbot/models",{cache:"no-store"});
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw new Error("Daftar model belum dapat dimuat. Coba muat ulang.");
-    if(alive){setModels(payload.models||[]);setModelId(current=>current&&payload.models?.some((m:Model)=>m.id===current)?current:(payload.models?.[0]?.id||""));}
+    if(alive){const sorted=(payload.models||[]).slice().sort((a:Model,b:Model)=>a.price_idr-b.price_idr||a.name.localeCompare(b.name));setModels(sorted);setModelId(current=>current&&sorted.some((m:Model)=>m.id===current)?current:(sorted[0]?.id||""));}
   }
   const selected=useMemo(()=>models.find(m=>m.id===modelId)||null,[models,modelId]);
   function rupiah(n:number){return new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);}
