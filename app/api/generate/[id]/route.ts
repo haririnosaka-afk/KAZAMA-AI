@@ -26,14 +26,14 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 
   try {
-    const response = await fetch("https://api.posbot.web.id/api/v1/jobs/" + encodeURIComponent(job.provider_task_id), {
+    const response = await fetch("https://api.posbot.web.id/api/v1/status/" + encodeURIComponent(job.provider_task_id), {
       headers: { Authorization: "Bearer " + providerKey }, signal: AbortSignal.timeout(15000), cache: "no-store"
     });
     if (!response.ok) return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: 45 });
-    const data = await response.json() as { status?: string; result_url?: string; video_url?: string };
+    const data = await response.json() as { success?: boolean; status?: string; progress?: number; result_url?: string; video_url?: string };
     const providerStatus = String(data.status || "").toLowerCase();
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    if (["completed", "succeeded", "success"].includes(providerStatus)) {
+    if (["completed", "succeeded", "success"].includes(providerStatus) && (data.result_url || data.video_url)) {
       const resultUrl = data.result_url || data.video_url || null;
       await admin.from("generation_jobs").update({ status: "succeeded", result_url: resultUrl, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "succeeded", result_url: resultUrl });
@@ -44,7 +44,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ ok: true, job_id: job.id, status: "failed" });
     }
     await admin.from("generation_jobs").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id);
-    return NextResponse.json({ ok: true, job_id: job.id, status: "processing", progress: 65 });
+    return NextResponse.json({ ok: true, job_id: job.id, status: "processing", progress: Math.max(10, Math.min(95, Number(data.progress ?? 65))) });
   } catch {
     return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: 45 });
   }
