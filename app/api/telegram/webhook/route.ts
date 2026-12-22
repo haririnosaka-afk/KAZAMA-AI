@@ -685,7 +685,7 @@ async function showPosbotPrompt(chatId:number,flow:any) {
 async function showPosbotModelCard(chatId:number,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
  const needs=model.id==="kling_30_std"?"1 foto karakter dan 1 video gerakan, maksimal 30 detik. Tanpa prompt.":
- model.id==="upscale_video"?"1 video maksimal 30 detik. Pilih skala 2x/4x dan FPS 60/30.":
+ model.id==="upscale_video"?"1 video maksimal 30 detik. Peningkatan otomatis 2x/4x mengikuti resolusi sumber (maks. 4K); FPS 60 (default) atau 30.":
  model.id==="happywan_480p_25s"?"1–10 foto acuan dan prompt gerakan. Durasi tetap 25 detik; rasio 9:16 atau 16:9.":
  model.id==="kling4_ref_720p_15s"?"1–10 gambar referensi, opsional 0–5 video acuan, dan prompt. Rujuk media dengan @Image1, @Video1, dan seterusnya.":
  model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt. Durasi output + total video acuan maksimal 30 detik.":
