@@ -13,7 +13,7 @@ import { UNIVERSE_VIDEO_MODELS, getUniversePriceOptions, getUniverseModeRule, ge
 import { getUniverseAvailability } from "@/lib/universeai-availability";
 import { issueUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { POSBOT_MODEL_CATALOG, getPosbotModel } from "@/lib/posbot-catalog";
-import { getVideoInputSteps, isVideoSessionExpired } from "@/lib/telegram-video-generator";
+import { getVideoInputSteps, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -2228,15 +2228,8 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if(action.startsWith("pb_again:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
   if(action==="pb_back"){
     const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"){await showPosbotModels(chatId,origin,"all");return;}
-    const id=String(f.model_id||"");let step=String(f.step||"");
-    if(step==="motion_video")step="motion_image";
-    else if(step==="scale")step="upscale_video";
-    else if(step==="fps")step="scale";
-    else if(step==="videos")step="refs";
-    else if(step==="aspect")step="prompt";
-    else if(step==="duration")step="prompt";
-    else if(step==="prompt")step=(id==="kling4_ref_720p_15s"||id==="wan3_ref_720p_30s")?"videos":id==="sd26_720p_30s"?"mode":"refs";
-    else if(step==="confirm")step=id==="upscale_video"?"fps":id==="kling_30_std"?"motion_video":id==="happywan_480p_25s"?"aspect":id==="wan3_ref_720p_30s"?"duration":"prompt";
+    const id=String(f.model_id||"");
+    const step=getPreviousVideoStep(id,String(f.step||""),String(f.mode||""));
     const backRefs={...(f.refs||{})};await saveFlow(telegramId,chatId,{...f,refs:backRefs,step});
     if(step==="motion_image")await sayVideoGenerator(chatId,"📷 KIRIM 1 FOTO KARAKTER",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="motion_video")await sayVideoGenerator(chatId,"🎞 KIRIM 1 VIDEO GERAKAN (maks. 30 detik)",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
