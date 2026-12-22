@@ -694,7 +694,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  const minImages=model.id==="wan3_ref_720p_30s"?0:(model.max>0?1:0);
  const minVideos=["kling4_ref_720p_15s","wan3_ref_720p_30s"].includes(model.id)?0:(model.maxVideos>0?1:0);
  const inputs=[model.id==="sd26_720p_30s"?"Foto: 1–10 file untuk mode gambar/referensi":"",model.id!=="sd26_720p_30s"&&model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan","Ukuran maksimal: 20 MB per file",model.id==="sd26_720p_30s"?"Audio: termasuk dalam hasil video":""].filter(Boolean).join("\n");
- await sayVideoGenerator(chatId,"KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
+ await sayVideoGenerator(chatId,"KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+(model.id==="kling_30_std"?"\nBatas video gerakan: maksimal 30 detik":model.id==="upscale_video"?"\nBatas video sumber: maksimal 30 detik":"\nDurasi: "+model.duration+" detik")+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
@@ -749,7 +749,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
   "\n\nBIAYA\n"+(admin?"Gratis untuk admin":"Rp"+cost.toLocaleString("id-ID"))+
   "\nSaldo saat ini: Rp"+balance.toLocaleString("id-ID")+
   "\nSisa setelah proses: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\nKekurangan: Rp"+(cost-balance).toLocaleString("id-ID"))+
-  "\n\nDETAIL\nDurasi hasil: "+Number(flow.duration||0)+" detik"+
+  "\n\nDETAIL\n"+(flow.model_id==="kling_30_std"?"Batas video gerakan: maksimal 30 detik":flow.model_id==="upscale_video"?"Batas video sumber: maksimal 30 detik":"Durasi hasil: "+Number(flow.duration||0)+" detik")+
   durationInfo+optionsInfo+ratioInfo+
   "\nFoto: "+imageCount+" file\nVideo: "+videoCount+" file"+
   (audioCount?"\nAudio: "+audioCount+" file":"")+
