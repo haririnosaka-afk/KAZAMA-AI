@@ -1327,24 +1327,24 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  const imageCount=Array.isArray(refs.images)?refs.images.length:0;
  const videoCount=Array.isArray(refs.videos)?refs.videos.length:0;
  const audioCount=Array.isArray(refs.audios)?refs.audios.length:0;
- const ratio=flow.supports_aspect?String(flow.ratio||"Belum dipilih"):"Otomatis sesuai model";
  const prompt=String(flow.prompt||"");
- const promptInfo=!prompt?"\nPrompt: Tidak diperlukan":flow.prompt_from_file
-  ? "\n\n📄 Prompt dari file: "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)."
-  : "\n\nPrompt:\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
- const message="✦ RINGKASAN VIDEO\n━━━━━━━━━━━━━━━━━━\n\n"+
-  "Model: "+String(flow.label||"KAZAMA Video")+
-  "\nHarga: "+(admin?"GRATIS ADMIN":"Rp"+cost.toLocaleString("id-ID"))+
-  "\nSaldo sekarang: Rp"+balance.toLocaleString("id-ID")+
-  "\nSisa setelah generate: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\nKekurangan saldo: Rp"+(cost-balance).toLocaleString("id-ID"))+
-  "\nDurasi: "+Number(flow.duration||0)+" detik"+
-  (flow.model_id==="wan3_ref_720p_30s"?"\nTotal durasi video acuan: "+Number(flow.total_video_duration||0)+" detik":"")+
-  (["upscale_video","kling_30_std"].includes(String(flow.model_id))?"\nDurasi video input: "+Number(flow.total_video_duration||0)+" detik":"")+
-  (flow.model_id==="upscale_video"?"\nSkala: "+Number(flow.scale||2)+"x\nFPS: "+Number(flow.fps||60):"")+
-  "\nRasio: "+ratio+
-  "\nReferensi: "+imageCount+" foto · "+videoCount+" video · "+audioCount+" audio"+
+ const promptInfo=!prompt?"\\nPrompt: Tidak diperlukan":flow.prompt_from_file
+  ? "\\nPrompt: File "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)"
+  : "\\nPrompt:\\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
+ const ratioInfo=flow.supports_aspect?"\\nRasio: "+String(flow.ratio||"Belum dipilih"):"";
+ const optionsInfo=flow.model_id==="upscale_video"?"\\nSkala: "+Number(flow.scale||2)+"x\\nFPS: "+Number(flow.fps||60):"";
+ const durationInfo=flow.model_id==="wan3_ref_720p_30s"?"\\nDurasi video referensi: "+Number(flow.total_video_duration||0)+" detik":"";
+ const message="KAZAMA AI  /  KONFIRMASI GENERATE\\n━━━━━━━━━━━━━━━━━━\\n\\n"+
+  "MODEL\\n"+String(flow.label||"Video Generator")+
+  "\\n\\nBIAYA\\n"+(admin?"Gratis untuk admin":"Rp"+cost.toLocaleString("id-ID"))+
+  "\\nSaldo saat ini: Rp"+balance.toLocaleString("id-ID")+
+  "\\nSisa setelah proses: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\\nKekurangan: Rp"+(cost-balance).toLocaleString("id-ID"))+
+  "\\n\\nDETAIL\\nDurasi hasil: "+Number(flow.duration||0)+" detik"+
+  durationInfo+optionsInfo+ratioInfo+
+  "\\nFoto: "+imageCount+" file\\nVideo: "+videoCount+" file"+
+  (audioCount?"\\nAudio: "+audioCount+" file":"")+
   promptInfo+
-  "\n\n"+(enough?"Video hanya akan dibuat setelah tombol konfirmasi ditekan.":"⚠️ Saldo tidak cukup. Silakan isi saldo atau batalkan.");
+  "\\n\\n"+(enough?"Periksa detail di atas. Saldo baru dipotong setelah kamu menekan Generate.":"Saldo belum mencukupi. Input tetap disimpan; isi saldo untuk melanjutkan.");
  await saveFlow(telegramId,chatId,{...flow,step:"confirm"});
  const buttons:any[]=[];
  if(enough)buttons.push([{text:"Generate",callback_data:"pb_confirm"}]);
