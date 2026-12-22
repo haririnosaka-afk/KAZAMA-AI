@@ -105,7 +105,7 @@ export default function Generator() {
         </select>
       </label>
       {model.input !== "upscale" && <label>Prompt {model.input === "motion-control" ? "(opsional)" : ""}
-        <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={4} maxLength={model.id === "wan3_ref_720p_30s" ? 10000 : model.id === "kling4_ref_720p_15s" || model.id === "kling_30_std" || model.id === "happywan_480p_25s" ? 2500 : 8000} placeholder="Jelaskan video yang ingin dibuat..." />
+        <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={4} maxLength={model.id === "wan3_ref_720p_30s" ? 10000 : model.id === "kling4_ref_720p_15s" || model.id === "kling_30_std" || model.id === "happywan_480p_25s" ? 2500 : model.id === "sd26_720p_30s" ? 20000 : 8000} placeholder="Jelaskan video yang ingin dibuat..." />
       </label>}
       {model.id === "sd26_720p_30s" && <label>Mode pembuatan<select value={mode} onChange={e => setMode(e.target.value as "t2v" | "i2v" | "r2v")}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select></label>}
       {model.maxImages > 0 && <label>URL foto referensi (satu URL per baris)
