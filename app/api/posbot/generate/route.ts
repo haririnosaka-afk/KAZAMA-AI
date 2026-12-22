@@ -57,6 +57,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  const videos=Array.isArray(body.videos)?body.videos.map((x:any)=>String(x||"")).filter(Boolean):[];
  const audioUrl=String(body.audio_url||"");
  const mode=String(body.mode||"");
+ const requestedDuration=Number(body.duration||model.duration);
  const validUrl=(x:string)=>/^https?:\/\//i.test(x);
  if(model.prompt_max>0&&!prompt)return NextResponse.json({ok:false,error:"Prompt wajib diisi."},{status:400});
  if(prompt.length>Number(model.prompt_max||0))return NextResponse.json({ok:false,error:"Prompt melebihi batas model yang dipilih."},{status:400});
@@ -66,7 +67,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  if(model.id==="upscale_video"&&(videos.length!==1||!["2","4"].includes(String(body.scale||"2"))||![30,60].includes(Number(body.fps||60))))return NextResponse.json({ok:false,error:"Pilih satu video, skala 2x atau 4x, dan FPS 30 atau 60."},{status:400});
  if(model.id==="happywan_480p_25s"&&(images.length<1||images.length>10||!["9:16","16:9"].includes(String(body.aspect_ratio||"9:16"))))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–10 foto dan rasio 9:16 atau 16:9."},{status:400});
  if(model.id==="kling4_ref_720p_15s"&&(images.length<1||images.length>10||videos.length>5))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–10 foto dan maksimal 5 video acuan."},{status:400});
- if(model.id==="wan3_ref_720p_30s"&&(images.length>9||videos.length>5||images.length+videos.length<1))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–9 foto dan/atau maksimal 5 video acuan."},{status:400});
+ if(model.id==="wan3_ref_720p_30s"&&(images.length>9||videos.length>5||images.length+videos.length<1||![5,10,15,20,25,30].includes(requestedDuration)||requestedDuration+Number(body.total_video_duration||0)>30))return NextResponse.json({ok:false,error:"Jumlah referensi atau durasi gabungan video tidak sesuai batas 30 detik."},{status:400});
  if(["happywan_ref_480p_30s","happywan_ref_480p_45s","happywan_ref_720p_30s","happywan_ref_720p_45s"].includes(model.id)&&(images.length<1||images.length>50))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–50 foto referensi."},{status:400});
  if(model.id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||images.length>10||(mode==="t2v"&&images.length>0)||(mode!=="t2v"&&images.length<1)))return NextResponse.json({ok:false,error:"Pilih mode Teks ke Video, Foto ke Video, atau Referensi ke Video dengan jumlah foto yang sesuai."},{status:400});
  const db=dbAdmin(),admin=user.is_admin===true,idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||crypto.randomUUID()).slice(0,120),ref=admin?null:"posbot-"+user.id+"-"+idem,price=model.price_idr;
@@ -75,7 +76,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
   // The provider validates its own balance atomically when /generate is submitted.
   const {data:old}=await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id",user.id).eq("provider","posbot").eq("request_idempotency_key",idem).maybeSingle();
   if(old?.provider_job_id)return NextResponse.json({ok:true,job_id:old.id,provider_task_id:old.provider_job_id,status:old.status,model_label:model.name,price_idr:admin?0:price,token_reference:old.token_reference,duplicate:true});
-  const {data:job,error:ie}=await db.from("generation_jobs").insert({user_id:user.id,source:String(req.headers.get("x-kazama-telegram-user-id")||"")?"telegram":"website",provider:"posbot",model:model.name,model_mode:"i2v",status:"submitted",prompt, duration_seconds:model.id.includes("45s")?45:model.id.includes("30s")?30:model.id.includes("25s")?25:15,aspect_ratio:model.id==="happywan_480p_25s"?String(body.aspect_ratio||"9:16"):null,resolution:model.id.includes("720p")?"720p":"480p",reference_files:{images,videos,audios:audioUrl?[audioUrl]:[]},generation_options:{model_id:model.id,mode,scale:Number(body.scale||2),fps:Number(body.fps||60)},request_idempotency_key:idem,customer_price_idr:price,provider_cost_idr:model.cost_idr,token_reference:ref}).select("id").single();
+  const {data:job,error:ie}=await db.from("generation_jobs").insert({user_id:user.id,source:String(req.headers.get("x-kazama-telegram-user-id")||"")?"telegram":"website",provider:"posbot",model:model.name,model_mode:"i2v",status:"submitted",prompt, duration_seconds:model.id==="wan3_ref_720p_30s"?requestedDuration:model.id.includes("45s")?45:model.id.includes("30s")?30:model.id.includes("25s")?25:15,aspect_ratio:model.id==="happywan_480p_25s"?String(body.aspect_ratio||"9:16"):null,resolution:model.id.includes("720p")?"720p":"480p",reference_files:{images,videos,audios:audioUrl?[audioUrl]:[]},generation_options:{model_id:model.id,mode,scale:Number(body.scale||2),fps:Number(body.fps||60),duration:requestedDuration,total_video_duration:Number(body.total_video_duration||0)},request_idempotency_key:idem,customer_price_idr:price,provider_cost_idr:model.cost_idr,token_reference:ref}).select("id").single();
   if(ie||!job)throw ie||new Error("Job gagal disimpan.");
   let charged=false;
   try{
@@ -86,7 +87,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
    else if(model.id==="upscale_video"){payload.video_url=videos[0];payload.scale=Number(body.scale||2);payload.fps=Number(body.fps||60);}
    else if(model.id==="happywan_480p_25s"){payload.image_urls=images;payload.image_url=images[0];payload.aspect_ratio=String(body.aspect_ratio||"9:16");}
    else if(model.id==="kling4_ref_720p_15s"){payload.image_urls=images;if(videos.length)payload.video_urls=videos;}
-   else if(model.id==="wan3_ref_720p_30s"){if(images.length)payload.reference_image_urls=images;if(videos.length)payload.video_urls=videos;}
+   else if(model.id==="wan3_ref_720p_30s"){if(images.length)payload.reference_image_urls=images;if(videos.length)payload.video_urls=videos;payload.duration=requestedDuration;}
    else if(model.id==="sd26_720p_30s"){payload.mode=mode;if(images.length)payload.image_urls=images;}
    else payload.image_urls=images;
    const task=await api("/generate",{method:"POST",body:JSON.stringify(payload)},45000);
