@@ -24,6 +24,31 @@ export default function Generator() {
   const model = useMemo(() => KAZAMA_MODELS.find(m => m.id === modelId) ?? KAZAMA_MODELS[0], [modelId]);
   const imageList = images.split("\n").map(x => x.trim()).filter(Boolean);
   const videoList = videos.split("\n").map(x => x.trim()).filter(Boolean);
+  async function uploadFiles(fileList: FileList | null, kind: "image" | "video") {
+    if (!fileList?.length) return;
+    const files = Array.from(fileList);
+    const current = kind === "image" ? imageList.length : videoList.length;
+    const maximum = kind === "image" ? model.maxImages : model.maxVideos;
+    if (files.length + current > maximum) { setUploadMessage("Jumlah file melebihi batas model."); return; }
+    setUploading(true); setUploadMessage("Mengunggah media...");
+    try {
+      const uploaded: string[] = [];
+      for (const file of files) {
+        const form = new FormData();
+        form.append("file", file);
+        const response = await fetch("/api/uploads", { method: "POST", body: form });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Unggah media gagal.");
+        uploaded.push(data.url);
+      }
+      if (kind === "image") setImages(previous => [...previous.split("\\n").map(x => x.trim()).filter(Boolean), ...uploaded].join("\\n"));
+      else setVideos(previous => [...previous.split("\\n").map(x => x.trim()).filter(Boolean), ...uploaded].join("\\n"));
+      setUploadMessage(files.length + " file berhasil diunggah.");
+    } catch (error) {
+      setUploadMessage(error instanceof Error ? error.message : "Unggah media gagal.");
+    } finally { setUploading(false); }
+  }
+
 
   useEffect(() => {
     if (!job || job.status === "succeeded" || job.status === "failed" || job.status === "blocked") return;
