@@ -42,14 +42,14 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
       ];
     case "happywan_480p_25s":
       return [
-        images(1, "Kirim 1–10 foto referensi.."),
+        images(1, "Kirim 1–10 foto referensi."),
         { kind: "prompt", title: "Tulis prompt gerakan" },
         { kind: "choice", key: "ratio", title: "Pilih rasio video", options: [{ label: "9:16", value: "9:16" }, { label: "16:9", value: "16:9" }] },
         summary,
       ];
     case "kling4_ref_720p_15s":
       return [
-        images(1, "Kirim 1–10 foto referensi.. referensi"),
+        images(1, "Kirim 1–10 foto referensi."),
         videos(0, "Kirim hingga 5 video referensi (opsional)"),
         { kind: "prompt", title: "Tulis prompt dengan rujukan", guidance: "Gunakan @Image1, @Image2, dan @Video1 sesuai urutan file. Daftar rujukan dapat dibuka sebelum mengirim prompt." },
         summary,
@@ -74,7 +74,7 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
     case "sd26_720p_30s":
       return [
         { kind: "choice", key: "mode", title: "Pilih mode pembuatan video", options: [{ label: "Teks ke Video", value: "t2v" }, { label: "Gambar ke Video", value: "i2v" }, { label: "Referensi", value: "r2v" }] },
-        ...(mode === "t2v" ? [] : [images(1, "Kirim 1–10 foto referensi.. referensi")]),
+        ...(mode === "t2v" ? [] : [images(1, "Kirim 1–10 foto referensi.")]),
         { kind: "prompt", title: "Tulis prompt video", guidance: "Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan." },
         summary,
       ];
