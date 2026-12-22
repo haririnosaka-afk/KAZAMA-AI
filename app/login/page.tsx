@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [mode,setMode] = useState<"login"|"signup">("login");
+  const [adminMode,setAdminMode] = useState(false);
   function getDestination() {
     const nextPath = new URLSearchParams(window.location.search).get("next");
     return nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/studio";
@@ -21,7 +22,10 @@ export default function LoginPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const isAdminLogin = params.get("next") === "/admin";
+    setAdminMode(isAdminLogin);
     if (params.has("telegram_error")) setMessage("Login Telegram gagal atau sesi telah kedaluwarsa. Silakan coba kembali.");
+    if (isAdminLogin) return;
     (window as any).onTelegramAuth = async (telegramUser: Record<string, unknown>) => {
       setBusy(true); setMessage("");
       try {
@@ -81,7 +85,7 @@ export default function LoginPage() {
       <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><Link className="nav" href="/">Beranda</Link></header>
       <section className="hero" style={{maxWidth:520}}>
         <div className="eyebrow">AKUN KAZAMA AI</div>
-        <h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>{mode==="login"?"Masuk ke akun":"Daftar akun"}</h1>
+        <h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>{adminMode?"Masuk Admin":mode==="login"?"Masuk ke akun":"Daftar akun"}</h1>
         <div className="panel">
           <form className="form" onSubmit={submit}>
             <label>Alamat email<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label>
@@ -89,12 +93,12 @@ export default function LoginPage() {
             <button className="button" type="submit" disabled={busy}>{busy?"Sedang diproses...":mode==="login"?"Masuk":"Daftar"}</button>
           </form>
           <button className="button secondary" style={{width:"100%",marginTop:12}} onClick={google} disabled={busy}>Masuk dengan Google</button>
-          <div style={{marginTop:18,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:12}}>
+          {!adminMode&&<div style={{marginTop:18,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:12}}>
             <p className="notice" style={{margin:0}}>Atau masuk menggunakan Telegram</p>
             <div ref={telegramMount} style={{width:"100%",minHeight:44,display:"flex",justifyContent:"center",alignItems:"center"}} />
-          </div>
+          </div>}
           {message&&<p className="notice" role="status">{message}</p>}
-          <p className="notice">{mode==="login"?"Belum memiliki akun?":"Sudah memiliki akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Buat akun":"Masuk"}</button></p>
+          {!adminMode&&<p className="notice">{mode==="login"?"Belum memiliki akun?":"Sudah memiliki akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Buat akun":"Masuk"}</button></p>}
         </div>
       </section>
     </main>
