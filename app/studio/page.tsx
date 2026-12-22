@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -61,7 +61,7 @@ export default function StudioPage() {
     return String(payload.url);
   }
 
-  async function generate(event:React.FormEvent<HTMLFormElement>) {
+  async function generate(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();if(!selected||busy)return;
     setError("");setResultUrl("");setProgress(0);
     const imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
