@@ -1224,7 +1224,6 @@ async function promptPosbotReferences(chatId:number,flow:any) {
  const max=isVideoStep?Number(flow.max_videos||0):Number(flow.max_images||0);
  const current=isVideoStep?videos:images;
  const label=isVideoStep?"video acuan":"gambar";
- const min=flow.model_id==="wan3_ref_720p_30s"?0:1;
  const lines=[String(flow.label||"Model video"),(isVideoStep?"Video":"Gambar")+" "+current+"/"+max];
  if(flow.model_id==="wan3_ref_720p_30s")lines.push("Minimal total 1 file gambar atau video.");
  await sayVideoGenerator(chatId,"📎 KIRIM "+(isVideoStep?"VIDEO ACUAN":"GAMBAR REFERENSI")+"\n\n"+lines.join("\n")+"\n\nKirim "+label+" sesuai batas. Setelah selesai tekan tombol selesai.",{inline_keyboard:[[{text:"✅ SELESAI KIRIM",callback_data:isVideoStep?"pb_skip_videos":"pb_refs_done"}],...(current>0?[[{text:"↩️ HAPUS TERAKHIR",callback_data:"pb_remove_last"}]]:[]),[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
@@ -1236,9 +1235,9 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  model.id==="happywan_480p_25s"?"1–10 foto acuan dan prompt gerakan. Durasi tetap 25 detik; rasio 9:16 atau 16:9.":
  model.id==="kling4_ref_720p_15s"?"1–10 gambar referensi, opsional 0–5 video acuan, dan prompt. Rujuk media dengan @Image1, @Video1, dan seterusnya.":
  model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt. Durasi output + total video acuan maksimal 30 detik.":
- model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; lalu tulis prompt. Audio tersedia. Wajah orang asli ditolak filter.":
+ model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; mode gambar/referensi memakai 1–10 gambar. Wajah orang asli ditolak filter.":
  "1–50 gambar referensi dan prompt. Rasio mengikuti media referensi.";
- await sayVideoGenerator(chatId,"🎬 "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\n\nYang perlu disiapkan:\n"+needs,{inline_keyboard:[[{text:"▶️ MULAI",callback_data:"pb_start:"+model.id},{text:"↩️ KEMBALI",callback_data:"open_video"}]]});
+ await sayVideoGenerator(chatId,"🎬 "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\nKualitas: "+(model.name.match(/\\b(?:480p|720p)\\b/i)?.[0]||"sesuai model")+"\nBatas file: "+model.max+" gambar · "+model.maxVideos+" video\n\nYang perlu disiapkan:\n"+needs,{inline_keyboard:[[{text:"▶️ MULAI",callback_data:"pb_start:"+model.id},{text:"↩️ KEMBALI",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
@@ -1288,7 +1287,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
   "Model: "+String(flow.label||"KAZAMA Video")+
   "\nHarga: "+(admin?"GRATIS ADMIN":"Rp"+cost.toLocaleString("id-ID"))+
   "\nSaldo sekarang: Rp"+balance.toLocaleString("id-ID")+
-  "\nSisa setelah generate: Rp"+remaining.toLocaleString("id-ID")+
+  "\nSisa setelah generate: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\nKekurangan saldo: Rp"+(cost-balance).toLocaleString("id-ID"))+
   "\nDurasi: "+Number(flow.duration||0)+" detik"+
   (flow.model_id==="wan3_ref_720p_30s"?"\nTotal durasi video acuan: "+Number(flow.total_video_duration||0)+" detik":"")+
   (["upscale_video","kling_30_std"].includes(String(flow.model_id))?"\nDurasi video input: "+Number(flow.total_video_duration||0)+" detik":"")+
@@ -2610,7 +2609,7 @@ export async function POST(req: NextRequest) {
       if (!chatId || !telegramId) return NextResponse.json({ ok: true });
       const callbackMessageId = Number(callback.message?.message_id || 0);
       const action = String(callback.data || "");
-      if (action.startsWith("pb_")) { const current = await readFlow(telegramId); if (current?.provider === "posbot_expired") { await sayVideoGenerator(chatId, "Sesi berakhir karena tidak ada aktivitas selama 30 menit.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return NextResponse.json({ ok: true }); } }
+      if (/^(pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_scale:|pb_fps:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_refs_list)/.test(action)) { const current = await readFlow(telegramId); if (!current || current.provider !== "posbot") { await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return NextResponse.json({ ok: true }); } }
       const isGroupChat = ["group", "supergroup"].includes(String(callback.message?.chat?.type || ""));
       if (isGroupChat && !(await isTelegramAdmin(telegramId))) {
         // Ignore every group button tap from non-admins, including stale menus and topic buttons.
