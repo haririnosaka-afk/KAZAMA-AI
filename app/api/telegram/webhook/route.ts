@@ -1245,7 +1245,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  let data:any={};
  try { const response=await fetch(origin+"/api/posbot/models",{cache:"no-store",signal:AbortSignal.timeout(8000)});data=await response.json().catch(()=>({}));if(!response.ok||!data.ok||!Array.isArray(data.models))data={}; } catch { data={}; }
  const rows:any[]=[];
- const allowed=POSBOT_MODELS.slice().sort((a:any,b:any)=>a.id.localeCompare(b.id));
+ const allowed=POSBOT_MODELS.slice().sort((a:any,b:any)=>POSBOT_MODEL_CATALOG.findIndex((x:any)=>x.id===a.id)-POSBOT_MODEL_CATALOG.findIndex((x:any)=>x.id===b.id));
  let online=0;
  for(const def of allowed){
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
