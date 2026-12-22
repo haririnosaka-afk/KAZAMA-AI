@@ -1,0 +1,27 @@
+name: Telegram Video Generator Rebuild Checks
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  typecheck-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Next.js production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+          TELEGRAM_BOT_TOKEN: placeholder-bot-token
+          TELEGRAM_WEBHOOK_SECRET: placeholder-webhook-secret
+          POSBOT_API_KEY: placeholder-provider-key
