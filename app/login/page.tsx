@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import Script from "next/script";
+import { useEffect } from "react";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -12,6 +14,24 @@ export default function LoginPage() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [mode,setMode] = useState<"login"|"signup">("login");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("telegram_error")) setMessage("Login Telegram tidak berhasil atau kedaluwarsa. Silakan coba lagi.");
+    (window as any).onTelegramAuth = async (telegramUser: Record<string, unknown>) => {
+      setBusy(true); setMessage("");
+      try {
+        const response = await fetch("/api/auth/telegram-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telegramUser) });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.url) throw new Error(result.error || "Login Telegram belum berhasil.");
+        window.location.assign(result.url);
+      } catch (error: any) {
+        setMessage(error?.message || "Login Telegram belum berhasil.");
+        setBusy(false);
+      }
+    };
+    return () => { delete (window as any).onTelegramAuth; };
+  }, []);
 
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
@@ -54,6 +74,10 @@ export default function LoginPage() {
             <button className="button" type="submit" disabled={busy}>{busy?"Memproses...":mode==="login"?"Masuk":"Daftar"}</button>
           </form>
           <button className="button secondary" style={{width:"100%",marginTop:12}} onClick={google} disabled={busy}>Lanjutkan dengan Google</button>
+          <div style={{marginTop:18,textAlign:"center"}}>
+            <p className="notice">Atau masuk dengan Telegram</p>
+            <Script src="https://telegram.org/js/telegram-widget.js?22" strategy="afterInteractive" data-telegram-login="KazamaAIBot" data-size="large" data-onauth="onTelegramAuth(user)" data-request-access="write" />
+          </div>
           {message&&<p className="notice" role="status">{message}</p>}
           <p className="notice">{mode==="login"?"Belum punya akun?":"Sudah punya akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Daftar sekarang":"Masuk"}</button></p>
         </div>
