@@ -133,11 +133,11 @@ export default function StudioPage() {
     <main className="shell">
       <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><nav className="nav"><Link href="/">Beranda</Link><span>{email}</span><button type="button" className="textButton" onClick={async()=>{await createSupabaseBrowserClient().auth.signOut();router.replace("/login");}}>Keluar</button></nav></header>
       <section className="hero" style={{maxWidth:900,paddingTop:48}}>
-        <div className="eyebrow">KAZAMA workspace</div><h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>Studio Video</h1>
+        <div className="eyebrow">STUDIO KREATIF KAZAMA AI</div><h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>Studio Video AI</h1>
         <p>Pilih salah satu dari 10 model video. Harga akan dipotong dari saldo saat proses dimulai.</p>
         {error&&<p className="notice" role="alert">{error}</p>}
         <form className="panel" onSubmit={generate}>
-          <label>Model video
+          <label>Pilih model video
             <select value={modelId} onChange={e=>{setModelId(e.target.value);clearFiles();}} disabled={busy||models.length===0}>
               {models.map(m=><option key={m.id} value={m.id} disabled={m.status==="offline"}>{m.name} — {rupiah(m.price_idr)}{m.status==="offline"?" · Tidak tersedia":""}</option>)}
             </select>
@@ -151,19 +151,19 @@ export default function StudioPage() {
             <select value={mode} onChange={e=>setMode(e.target.value)}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select>
           </label>}
           {selected?.id==="wan3_ref_720p_30s"&&<label>Durasi video hasil<select value={outputDuration} onChange={e=>setOutputDuration(e.target.value)}>{[5,10,15,20,25,30].map(value=><option key={value} value={value}>{value} detik</option>)}</select><span className="notice">Durasi video hasil + total durasi video acuan maksimal 30 detik.</span></label>}
-          {selected?.id==="happywan_480p_25s"&&<label>Rasio video
-            <select value={ratio} onChange={e=>setRatio(e.target.value)}><option value="9:16">9:16 · Portrait</option><option value="16:9">16:9 · Landscape</option></select>
+          {selected?.id==="happywan_480p_25s"&&<label>Format video
+            <select value={ratio} onChange={e=>setRatio(e.target.value)}><option value="9:16">9:16 · Tegak</option><option value="16:9">16:9 · Mendatar</option></select>
           </label>}
-          {selected?.id==="upscale_video"&&<><p className="notice">Peningkatan otomatis 2x/4x mengikuti resolusi video sumber (maksimal 4K).</p><label>FPS<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS · Default</option><option value="30">30 FPS</option></select></label></>}
+          {selected?.id==="upscale_video"&&<><p className="notice">Pilih peningkatan kualitas 2x atau 4x sesuai kebutuhan.</p><label>Kecepatan video (FPS)<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS · Standar</option><option value="30">30 FPS</option></select></label></>}
           {selected&&selected.max_prompt_length>0&&<label>Prompt<textarea rows={5} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={selected.max_prompt_length} placeholder="Ceritakan video yang ingin kamu buat: subjek, suasana, gerakan, dan gaya visual."/><span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span>{selected.id==="kling4_ref_720p_15s"&&<span className="notice">Untuk menyebut file referensi di dalam prompt, gunakan @Image1, @Image2, @Video1, dan seterusnya.</span>}</label>}
           {selected&&selected.max_images>0&&<label>Foto referensi (maksimal {selected.max_images})<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e=>{setImages(Array.from(e.target.files||[]).slice(0,selected.max_images));e.currentTarget.value="";}}/><span className="notice">{images.length} foto dipilih</span>{images.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           {selected&&selected.max_videos>0&&<label>Video referensi (maksimal {selected.max_videos})<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={busy} onChange={e=>{setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos));e.currentTarget.value="";}}/><span className="notice">{videos.length} video dipilih</span>{videos.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           {selected&&selected.max_audio>0&&<label>Audio referensi (maksimal {selected.max_audio})<input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple disabled={busy} onChange={e=>{setAudios(Array.from(e.target.files||[]).slice(0,selected.max_audio));e.currentTarget.value="";}}/><span className="notice">{audios.length} audio dipilih</span>{audios.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setAudios(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
-          <button className="button" type="submit" disabled={busy||!selected||selected.status==="offline"}>{busy?"Memproses...":"Mulai generate"}</button>
-          <p className="notice">Tombol Muat ulang daftar model memperbarui daftar model. Hapus mengeluarkan satu file referensi, sedangkan Kosongkan formulir mengosongkan semua input.</p>
+          <button className="button" type="submit" disabled={busy||!selected||selected.status==="offline"}>{busy?"Sedang memproses...":"Buat Video"}</button>
+          <p className="notice">Gunakan Muat ulang daftar model untuk memperbarui pilihan. Hapus untuk membuang satu file, atau Kosongkan formulir untuk menghapus seluruh input.</p>
           {status&&<p className="notice">{status} {busy&&progress>0?progress+"%":""}</p>}
           {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#8b5cf6",transition:"width .3s"}}/></div>}
-          {resultUrl&&<div className="panel"><h2>Video selesai</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p><a className="button" href={resultUrl} target="_blank" rel="noreferrer">Buka video</a></p></div>}
+          {resultUrl&&<div className="panel"><h2>Video berhasil dibuat</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p><a className="button" href={resultUrl} target="_blank" rel="noreferrer">Lihat video</a></p></div>}
         </form>
       </section>
     </main>
