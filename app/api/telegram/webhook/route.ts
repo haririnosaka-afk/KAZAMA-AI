@@ -1237,7 +1237,8 @@ async function showSeedanceCategories(chatId: number) {
 
 
 function telegramVideoPublicName(name:string) {
- return String(name||"Video AI").replace(/\b(?:480p|720p|1080p|2k|4k)\b/gi,"").replace(/\bR2V\b/gi,"Referensi Video").replace(/\bI2V\b/gi,"Foto ke Video").replace(/\bT2V\b/gi,"Teks ke Video").replace(/\s+/g," ").trim();
+ // Model names are authored in the shared catalog and must be shown verbatim.
+ return String(name||"Video AI").trim();
 }
 const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
  id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
@@ -1296,7 +1297,9 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  model.id==="wan3_ref_720p_30s"?"Siapkan hingga 9 foto dan 5 video. Minimal satu file referensi. Durasi hasil + total durasi video referensi maksimal 30 detik.":
  model.id==="sd26_720p_30s"?"Pilih teks, gambar, atau referensi. Mode selain teks membutuhkan 1–10 foto. Foto wajah orang asli dapat ditolak pemeriksaan keamanan.":
  "Siapkan 1–50 foto referensi dan prompt. Rasio hasil mengikuti media referensi.";
- const inputs=[model.max>0?"Foto: 1–"+model.max+" file":"",model.maxVideos>0?"Video: hingga "+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan"].filter(Boolean).join("\n");
+ const minImages=model.id==="wan3_ref_720p_30s"?0:(model.max>0?1:0);
+  const minVideos=["kling4_ref_720p_15s","wan3_ref_720p_30s"].includes(model.id)?0:(model.maxVideos>0?1:0);
+  const inputs=[model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan","Ukuran maksimal: 20 MB per file",model.id==="sd26_720p_30s"?"Audio: termasuk dalam hasil video":""].filter(Boolean).join("\n");
  const message="KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi hasil: "+model.duration+" detik\nResolusi: "+model.resolution+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.";
  await sayVideoGenerator(chatId,message,{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
