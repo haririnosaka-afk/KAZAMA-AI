@@ -39,16 +39,19 @@ export default function StudioPage() {
         const {data}=await supabase.auth.getUser();
         if(!data.user){router.replace("/login");return;}
         if(alive)setEmail(data.user.email||"");
-        const response=await fetch("/api/posbot/models",{cache:"no-store"});
-        const payload=await response.json();
-        if(!response.ok||!payload.ok)throw new Error("Daftar model belum dapat dimuat.");
-        if(alive){setModels(payload.models||[]);setModelId(payload.models?.[0]?.id||"");}
+        await loadModels(alive);
       } catch(e:any) {if(alive)setError(e?.message||"Studio belum dapat dibuka.");}
       finally {if(alive)setAuthLoading(false);}
     })();
     return ()=>{alive=false;};
   },[router]);
 
+  async function loadModels(alive=true) {
+    const response=await fetch("/api/posbot/models",{cache:"no-store"});
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok||!payload.ok)throw new Error("Daftar model belum dapat dimuat. Coba muat ulang.");
+    if(alive){setModels(payload.models||[]);setModelId(current=>current&&payload.models?.some((m:Model)=>m.id===current)?current:(payload.models?.[0]?.id||""));}
+  }
   const selected=useMemo(()=>models.find(m=>m.id===modelId)||null,[models,modelId]);
   function rupiah(n:number){return new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);}
   function clearFiles(){setImages([]);setVideos([]);setAudios([]);setResultUrl("");setError("");setProgress(0);setStatus("");}
@@ -103,17 +106,21 @@ export default function StudioPage() {
   if(authLoading)return <main className="shell"><p className="notice">Memeriksa akun...</p></main>;
   return (
     <main className="shell">
-      <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><nav className="nav"><span>{email}</span><button className="textButton" onClick={async()=>{await createSupabaseBrowserClient().auth.signOut();router.replace("/login");}}>Keluar</button></nav></header>
+      <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><nav className="nav"><Link href="/">Beranda</Link><span>{email}</span><button type="button" className="textButton" onClick={async()=>{await createSupabaseBrowserClient().auth.signOut();router.replace("/login");}}>Keluar</button></nav></header>
       <section className="hero" style={{maxWidth:900,paddingTop:48}}>
         <div className="eyebrow">KAZAMA workspace</div><h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>Studio Video</h1>
         <p>Pilih satu dari 10 model. Harga yang ditampilkan adalah harga pemakaian saldo.</p>
         {error&&<p className="notice" role="alert">{error}</p>}
         <form className="panel" onSubmit={generate}>
           <label>Model video
-            <select value={modelId} onChange={e=>{setModelId(e.target.value);clearFiles();}} disabled={busy}>
+            <select value={modelId} onChange={e=>{setModelId(e.target.value);clearFiles();}} disabled={busy||models.length===0}>
               {models.map(m=><option key={m.id} value={m.id} disabled={m.status==="offline"}>{m.name} — {rupiah(m.price_idr)}{m.status==="offline"?" · Tidak tersedia":""}</option>)}
             </select>
           </label>
+          <div className="actions" style={{marginTop:0}}>
+            <button type="button" className="button secondary" disabled={busy} onClick={async()=>{setError("");try{await loadModels(true);}catch(e:any){setError(e?.message||"Model belum dapat dimuat.");}}}>Muat ulang model</button>
+            <button type="button" className="button secondary" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={()=>{clearFiles();setPrompt("");}}>Bersihkan formulir</button>
+          </div>
           {selected&&<p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · Durasi: {selected.duration} detik</p>}
           {selected?.id==="sd26_720p_30s"&&<label>Mode
             <select value={mode} onChange={e=>setMode(e.target.value)}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select>
@@ -123,10 +130,11 @@ export default function StudioPage() {
           </label>}
           {selected?.id==="upscale_video"&&<div className="grid"><label>Skala<select value={scale} onChange={e=>setScale(e.target.value)}><option value="2">2x</option><option value="4">4x</option></select></label><label>FPS<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS</option><option value="30">30 FPS</option></select></label></div>}
           {selected&&selected.max_prompt_length>0&&<label>Prompt<textarea rows={5} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={selected.max_prompt_length} placeholder="Jelaskan video yang ingin dibuat..."/><span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span></label>}
-          {selected&&selected.max_images>0&&<label>Foto referensi (maksimal {selected.max_images})<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setImages(Array.from(e.target.files||[]).slice(0,selected.max_images))}/><span className="notice">{images.length} foto dipilih</span></label>}
-          {selected&&selected.max_videos>0&&<label>Video referensi (maksimal {selected.max_videos})<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple onChange={e=>setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos))}/><span className="notice">{videos.length} video dipilih</span></label>}
-          {selected&&selected.max_audio>0&&<label>Audio referensi (maksimal {selected.max_audio})<input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple onChange={e=>setAudios(Array.from(e.target.files||[]).slice(0,selected.max_audio))}/><span className="notice">{audios.length} audio dipilih</span></label>}
+          {selected&&selected.max_images>0&&<label>Foto referensi (maksimal {selected.max_images})<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e=>{setImages(Array.from(e.target.files||[]).slice(0,selected.max_images));e.currentTarget.value="";}}/><span className="notice">{images.length} foto dipilih</span>{images.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
+          {selected&&selected.max_videos>0&&<label>Video referensi (maksimal {selected.max_videos})<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={busy} onChange={e=>{setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos));e.currentTarget.value="";}}/><span className="notice">{videos.length} video dipilih</span>{videos.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
+          {selected&&selected.max_audio>0&&<label>Audio referensi (maksimal {selected.max_audio})<input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple disabled={busy} onChange={e=>{setAudios(Array.from(e.target.files||[]).slice(0,selected.max_audio));e.currentTarget.value="";}}/><span className="notice">{audios.length} audio dipilih</span>{audios.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setAudios(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           <button className="button" type="submit" disabled={busy||!selected||selected.status==="offline"}>{busy?"Memproses...":"Mulai generate"}</button>
+          <p className="notice">Tombol Muat ulang model memperbarui daftar model. Hapus mengeluarkan satu file referensi, sedangkan Bersihkan formulir mengosongkan semua input.</p>
           {status&&<p className="notice">{status} {busy&&progress>0?progress+"%":""}</p>}
           {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#8b5cf6",transition:"width .3s"}}/></div>}
           {resultUrl&&<div className="panel"><h2>Video selesai</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p><a className="button" href={resultUrl} target="_blank" rel="noreferrer">Buka video</a></p></div>}
