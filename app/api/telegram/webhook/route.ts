@@ -13,6 +13,7 @@ import { UNIVERSE_VIDEO_MODELS, getUniversePriceOptions, getUniverseModeRule, ge
 import { getUniverseAvailability } from "@/lib/universeai-availability";
 import { issueUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { POSBOT_MODEL_CATALOG, getPosbotModel } from "@/lib/posbot-catalog";
+import { getVideoInputSteps, isVideoSessionExpired } from "@/lib/telegram-video-generator";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -427,7 +428,7 @@ async function saveFlow(telegramId: number, chatId: number, flow: Flow | null) {
   const { error } = await db.from("telegram_video_sessions").upsert({
     telegram_user_id: telegramId,
     telegram_chat_id: chatId,
-    pending_action: JSON.stringify(flow),
+    pending_action: JSON.stringify(flow.provider === "posbot" ? { ...flow, last_activity_at: Date.now() } : flow),
     created_at: new Date().toISOString()
   }, { onConflict: "telegram_user_id" });
   if (error) {
@@ -444,7 +445,12 @@ async function readFlow(telegramId: number): Promise<Flow | null> {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : null;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (parsed.provider === "posbot" && isVideoSessionExpired(parsed)) {
+      await dbAdmin().from("telegram_video_sessions").delete().eq("telegram_user_id", telegramId);
+      return { provider: "posbot_expired" };
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -1212,8 +1218,9 @@ async function startPosbotFlow(chatId:number,telegramId:number,origin:string,mod
  const price=account.isAdmin?0:model.price;
  if(!account.isAdmin&&Number(account.credits||0)<price) { await say(chatId,"⚠️ Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.",{inline_keyboard:[[{text:"💰 ISI SALDO",callback_data:"menu_credits"}],[{text:"↩️ KEMBALI",callback_data:"pb_select:"+model.id}]]}); return; }
  const id=model.id;
- const step=id==="sd26_720p_30s"?"mode":id==="kling_30_std"?"motion_image":id==="upscale_video"?"upscale_video": "refs";
- const flow:any={provider:"posbot",step,model_id:id,label:model.name,credits:model.price,prompt_max:model.prompt,max_images:model.max,max_videos:model.maxVideos,max_audio:model.maxAudio,refs:{images:[],videos:[],audios:[]},duration:model.duration,supports_aspect:id==="happywan_480p_25s",mode:"r2v",video_durations:[]};
+ const steps=getVideoInputSteps(id);
+ const step=id==="sd26_720p_30s"?"mode":id==="kling_30_std"?"motion_image":id==="upscale_video"?"upscale_video":"refs";
+ const flow:any={provider:"posbot",step,workflow_steps:steps,model_id:id,label:model.name,credits:model.price,prompt_max:model.prompt,max_images:model.max,max_videos:model.maxVideos,max_audio:model.maxAudio,refs:{images:[],videos:[],audios:[]},duration:model.duration,supports_aspect:id==="happywan_480p_25s",mode:"r2v",video_durations:[],last_activity_at:Date.now()};
  await saveFlow(telegramId,chatId,flow);
  if(id==="sd26_720p_30s"){await say(chatId,"🎬 PILIH MODE · "+model.name+"\n\nPilih cara pembuatan video:",{inline_keyboard:[[{text:"TEKS KE VIDEO",callback_data:"pb_mode:t2v"}],[{text:"GAMBAR KE VIDEO",callback_data:"pb_mode:i2v"}],[{text:"REFERENSI",callback_data:"pb_mode:r2v"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
  if(id==="kling_30_std"){await say(chatId,"📷 LANGKAH 1/2 · FOTO KARAKTER\n\nKirim 1 foto karakter.\n\n",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
