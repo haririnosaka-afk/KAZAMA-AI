@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isIP } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getKazamaModel } from "@/lib/models";
@@ -17,8 +18,6 @@ type Body = {
   upscale?: "2x" | "4x";
   fps?: 30 | 60;
 };
-
-import { isIP } from "node:net";
 
 function safeMediaUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 4096) return false;
