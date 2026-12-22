@@ -22,3 +22,6 @@ Source code baru KAZAMA AI yang dibangun dari fondasi kosong.
 4. Jalur generasi aman dengan reservasi saldo, idempotensi, dan refund.
 5. Integrasi Telegram dan sinkronisasi riwayat.
 6. Pembayaran, pengujian, dan deployment terkontrol.
+
+
+Build checks run on every push to `fresh-rebuild`.
