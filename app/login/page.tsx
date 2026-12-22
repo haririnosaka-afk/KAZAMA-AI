@@ -60,7 +60,7 @@ export default function LoginPage() {
       } else {
         const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
         if(error)throw error;
-        router.replace(destination);
+        router.replace(getDestination());
       }
     } catch(error:any) {
       setMessage(error?.message||"Akun belum dapat diproses. Periksa email dan kata sandi.");
