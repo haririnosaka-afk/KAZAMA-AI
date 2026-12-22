@@ -86,8 +86,8 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
    else if(model.id==="upscale_video"){payload.video_url=videos[0];payload.scale=Number(body.scale||2);payload.fps=Number(body.fps||60);}
    else if(model.id==="happywan_480p_25s"){payload.image_urls=images;payload.image_url=images[0];payload.aspect_ratio=String(body.aspect_ratio||"9:16");}
    else if(model.id==="kling4_ref_720p_15s"){payload.image_urls=images;if(videos.length)payload.video_urls=videos;}
-   else if(model.id==="wan3_ref_720p_30s"){if(images.length)payload.reference_image_urls=images;if(videos.length)payload.reference_video_urls=videos;}
-   else if(model.id==="sd26_720p_30s"){payload.mode=mode;if(images.length)payload.image_urls=images;if(audioUrl)payload.audio_url=audioUrl;}
+   else if(model.id==="wan3_ref_720p_30s"){if(images.length)payload.reference_image_urls=images;if(videos.length)payload.video_urls=videos;}
+   else if(model.id==="sd26_720p_30s"){payload.mode=mode;if(images.length)payload.image_urls=images;}
    else payload.image_urls=images;
    const task=await api("/generate",{method:"POST",body:JSON.stringify(payload)},45000);
    const taskId=String(task.job_id||task.job_code||task.task_id||task.task_code||task.id||task.data?.job_id||task.data?.job_code||task.data?.task_id||task.data?.task_code||task.task?.job_id||task.task?.job_code||"");
