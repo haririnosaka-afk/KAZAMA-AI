@@ -33,15 +33,21 @@ export default function StudioPage() {
 
   useEffect(()=>{
     let alive=true;
+    const timeout=(ms:number)=>new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error("Pemeriksaan akun terlalu lama. Periksa koneksi lalu tekan Coba lagi.")),ms));
     (async()=>{
       try {
         const supabase=createSupabaseBrowserClient();
-        const {data}=await supabase.auth.getUser();
-        if(!data.user){router.replace("/login");return;}
-        if(alive)setEmail(data.user.email||"");
-        await loadModels(alive);
-      } catch(e:any) {if(alive)setError(e?.message||"Studio belum dapat dibuka.");}
-      finally {if(alive)setAuthLoading(false);}
+        const result=await Promise.race([supabase.auth.getUser(),timeout(10000)]);
+        if(!alive)return;
+        if(!result.data.user){router.replace("/login");return;}
+        setEmail(result.data.user.email||"");
+        try { await Promise.race([loadModels(alive),timeout(12000)]); }
+        catch(e:any) { if(alive)setError(e?.message||"Daftar model belum dapat dimuat. Tekan Muat ulang model."); }
+      } catch(e:any) {
+        if(alive)setError(e?.message||"Studio belum dapat dibuka. Coba lagi.");
+      } finally {
+        if(alive)setAuthLoading(false);
+      }
     })();
     return ()=>{alive=false;};
   },[router]);
@@ -103,7 +109,7 @@ export default function StudioPage() {
     finally {setBusy(false);}
   }
 
-  if(authLoading)return <main className="shell"><p className="notice">Memeriksa akun...</p></main>;
+  if(authLoading)return <main className="shell"><section className="panel" style={{maxWidth:620,margin:"48px auto",textAlign:"center"}}><p className="notice">Memeriksa akun dan menyiapkan Studio...</p><button type="button" className="button secondary" onClick={()=>window.location.reload()}>Muat ulang</button></section></main>;
   return (
     <main className="shell">
       <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><nav className="nav"><Link href="/">Beranda</Link><span>{email}</span><button type="button" className="textButton" onClick={async()=>{await createSupabaseBrowserClient().auth.signOut();router.replace("/login");}}>Keluar</button></nav></header>
