@@ -35,7 +35,7 @@ export default function Generator() {
         setJob({ id: job.id, status: data.status, progress: data.progress, result_url: data.result_url });
         if (data.status === "succeeded") { setProgress(100); setMessage("Video selesai dibuat."); }
         else if (data.status === "failed" || data.status === "blocked") { setMessage("Pembuatan belum berhasil. Jika saldo sudah terpotong, pengembalian akan diproses otomatis."); }
-        else setProgress(current => Math.max(current, Math.min(90, Number(data.progress ?? Math.min(90, current + 5)))));
+        else setProgress(current => data.progress == null ? Math.min(90, current + 5) : Math.max(current, Math.min(100, Number(data.progress))));
       } catch {
         if (!stopped) setMessage("Sedang menunggu pembaruan status. Proses tetap berjalan.");
       }
