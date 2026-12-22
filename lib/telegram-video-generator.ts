@@ -117,7 +117,7 @@ export function getPreviousVideoStep(modelId: string, currentStep: string, mode?
     upscale_video: { scale: "upscale_video", fps: "scale", confirm: "fps" },
     happywan_480p_25s: { prompt: "refs", aspect: "prompt", confirm: "aspect" },
     kling4_ref_720p_15s: { videos: "refs", prompt: "videos", confirm: "prompt" },
-    wan3_ref_720p_30s: { videos: "refs", prompt: "videos", duration: "prompt", confirm: "duration" },
+    wan3_ref_720p_30s: { prompt: "refs", duration: "prompt", confirm: "duration" },
     happywan_ref_720p_30s: { prompt: "refs", confirm: "prompt" },
     happywan_ref_480p_30s: { prompt: "refs", confirm: "prompt" },
     happywan_ref_720p_45s: { prompt: "refs", confirm: "prompt" },
