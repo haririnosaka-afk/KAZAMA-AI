@@ -28,14 +28,14 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ ok: true, job_id: job.id, status: job.status, result_url: job.result_url });
   }
   if (!providerKey || !url || !serviceKey || !job.provider_task_id) {
-    return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: 20 });
+    return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: null });
   }
 
   try {
     const response = await fetch("https://api.posbot.web.id/api/v1/status/" + encodeURIComponent(job.provider_task_id), {
       headers: { Authorization: "Bearer " + providerKey }, signal: AbortSignal.timeout(15000), cache: "no-store"
     });
-    if (!response.ok) return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: 45 });
+    if (!response.ok) return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: null });
     const data = await response.json() as { success?: boolean; status?: string; progress?: number; result_url?: string; video_url?: string };
     const providerStatus = String(data.status || "").toLowerCase();
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
