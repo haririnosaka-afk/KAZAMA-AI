@@ -13,7 +13,7 @@ export async function middleware(request: NextRequest) {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(values) {
+      setAll(values: Array<{ name: string; value: string; options?: any }>) {
         values.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request });
         values.forEach(({ name, value, options }) => {
@@ -23,7 +23,6 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  // Refresh and persist the session before the browser or server reads it.
   await supabase.auth.getUser();
   return response;
 }
