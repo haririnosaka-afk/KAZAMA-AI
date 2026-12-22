@@ -1329,6 +1329,8 @@ async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"i
  return data.signedUrl;
 }
 async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) {
+ const model=POSBOT_MODELS.find(x=>x.id===String(flow.model_id||""));
+ if(!model) throw new Error("Model tidak tersedia.");
  const account=await telegramAccount(telegramId);
  const admin=account.isAdmin===true;
  const balance=Math.max(0,Number(account.credits||0));
