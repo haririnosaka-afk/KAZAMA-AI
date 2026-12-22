@@ -607,36 +607,29 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}) {
   const displayName = [String(from?.first_name || ""), String(from?.last_name || "")].filter(Boolean).join(" ").trim()
     || (from?.username ? "@" + String(from.username) : "Pengguna Telegram");
   const rows: any[] = [
-    [{ text: "🎬  BUKA VIDEO GENERATOR  ·  10 MODEL", callback_data: "open_video" }],
+    [{ text: "🎬 Video Generator · 10 Model", callback_data: "open_video" }],
     [
-      { text: "💰 Saldo Saya", callback_data: "menu_credits" },
+      { text: "💰 Saldo", callback_data: "menu_credits" },
       { text: "➕ Isi Saldo", callback_data: "menu_credits" }
     ],
     [
-      { text: "🆘 Pusat Bantuan", callback_data: "menu_support" },
-      { text: "👤 My Account", callback_data: "menu_account" }
+      { text: "🆘 Bantuan", callback_data: "menu_support" },
+      { text: "👤 Akun", callback_data: "menu_account" }
     ],
-    [{ text: "🎁 SnAffiliate Telegram", callback_data: "menu_affiliate" }]
+    [{ text: "🎁 SnAffiliate", callback_data: "menu_affiliate" }]
   ];
   if (isAdmin) rows.push([{ text: "🛡️ Admin Panel", callback_data: "menu_admin" }]);
   await say(chatId,
-    "╭━━━━━━━━━━━━━━━━━━━━╮\\n" +
-    "       K A Z A M A  A I\\n" +
-    "      CREATIVE VIDEO STUDIO\\n" +
-    "╰━━━━━━━━━━━━━━━━━━━━╯\\n\\n" +
-    "Halo, " + displayName + "! 👋\\n" +
-    "Selamat datang di ruang kreatif KAZAMA AI.\\n" +
-    "Ubah ide dan referensimu menjadi video dengan mudah.\\n\\n" +
-    "╭────── 👤 PROFIL AKUN ──────╮\\n" +
-    "Nama       : " + displayName + "\\n" +
-    "Telegram ID: " + telegramId + "\\n" +
-    "Saldo      : Rp" + credits.toLocaleString("id-ID") + "\\n" +
-    "Status     : " + (isAdmin ? "🛡️ ADMIN" : "💎 MEMBER") + "\\n" +
-    "╰───────────────────────────╯\\n\\n" +
-    "╭────── ✨ MENU LAYANAN ──────╮\\n" +
-    "Pilih layanan yang ingin kamu buka.\\n" +
-    "Video Generator menyediakan 10 model AI.\\n" +
-    "╰────────────────────────────╯",
+    "✦ KAZAMA AI ✦\n" +
+    "VIDEO STUDIO\n\n" +
+    "Halo, " + displayName + "! 👋\n" +
+    "Studio kreatif untuk ide dan referensi videomu.\n\n" +
+    "👤 PROFIL\n" +
+    "Nama: " + displayName + "\n" +
+    "ID: " + telegramId + "\n" +
+    "Saldo: Rp" + credits.toLocaleString("id-ID") + "\n" +
+    "Status: " + (isAdmin ? "🛡️ Admin" : "💎 Member") + "\n\n" +
+    "Pilih menu:",
     { inline_keyboard: rows }
   );
 }
