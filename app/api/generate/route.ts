@@ -43,18 +43,23 @@ export async function POST(request: Request) {
   if (!key || !providerKey || !supabaseUrl) return fail("Layanan pembuatan belum siap. Silakan coba lagi nanti.", 503);
 
   const body = await request.json().catch(() => null) as Body | null;
-  if (!body || typeof body.model !== "string" || typeof body.prompt !== "string") return fail("Data permintaan belum lengkap.", 400);
+  if (!body || typeof body.model !== "string") return fail("Data permintaan belum lengkap.", 400);
   const model = getKazamaModel(body.model);
   if (!model) return fail("Model yang dipilih tidak tersedia.", 400);
-  const prompt = body.prompt.trim();
-  if (!prompt || prompt.length > 20000) return fail("Prompt harus diisi dan tidak boleh melebihi batas.", 400);
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  const promptRequired = model.input === "r2v";
+  const promptLimit = model.id === "wan3_ref_720p_30s" ? 10000 : model.id === "kling4_ref_720p_15s" || model.id === "kling_30_std" || model.id === "happywan_480p_25s" ? 2500 : 20000;
+  if ((promptRequired && !prompt) || prompt.length > promptLimit) return fail("Prompt belum diisi atau melebihi batas model.", 400);
 
   const images = Array.isArray(body.image_urls) ? body.image_urls : body.image_url ? [body.image_url] : [];
   const videos = Array.isArray(body.video_urls) ? body.video_urls : body.video_url ? [body.video_url] : [];
   if (images.length > model.maxImages || videos.length > model.maxVideos || images.some(x => !safeMediaUrl(x)) || videos.some(x => !safeMediaUrl(x))) {
     return fail("Referensi media tidak sesuai batas atau alamatnya tidak valid.", 400);
   }
-  if (model.input === "r2v" && images.length === 0 && videos.length === 0) return fail("Tambahkan media referensi terlebih dahulu.", 400);
+  if (model.input === "r2v" && model.id !== "sd26_720p_30s" && images.length === 0 && videos.length === 0) return fail("Tambahkan media referensi terlebih dahulu.", 400);
+  if (model.id === "kling4_ref_720p_15s" && images.length === 0) return fail("Model ini memerlukan minimal satu foto referensi.", 400);
+  if (model.id.startsWith("happywan_ref_") && images.length === 0) return fail("Tambahkan minimal satu foto referensi.", 400);
+  if (model.id === "happywan_480p_25s" && images.length !== 1) return fail("Tambahkan satu foto referensi.", 400);
   if (model.input === "motion-control" && (images.length !== 1 || videos.length !== 1)) return fail("Tambahkan satu foto karakter dan satu video gerakan.", 400);
   if (model.input === "upscale" && videos.length !== 1) return fail("Tambahkan satu video yang ingin ditingkatkan kualitasnya.", 400);
 
