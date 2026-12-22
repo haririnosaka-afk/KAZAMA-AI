@@ -1186,7 +1186,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const online=status==="online";
   const dot=offline?"🔴":online?"🟢":"🟠";
   const label=dot+" "+def.name+" · Rp"+def.price.toLocaleString("id-ID")+(offline?" · OFFLINE":"");
-  rows.push([{text:label.slice(0,64),callback_data:offline?"pb_offline":"pb_model:"+def.id}]);
+  rows.push([{text:(def.name+" - Rp"+def.price.toLocaleString("id-ID")).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  rows.push([{text:"⬅️ KEMBALI KE MENU",callback_data:"open_video"}]);
  await say(chatId,"🎬 GENERATOR EKONOMIS\nPilih model yang ingin kamu gunakan. Diurutkan dari harga termurah:",{inline_keyboard:rows});
@@ -1196,18 +1196,33 @@ async function promptPosbotReferences(chatId:number,flow:any) {
  if(Number(flow.max_images)>0)parts.push("foto: 0/"+Number(flow.max_images));
  if(Number(flow.max_videos)>0)parts.push("video: 0/"+Number(flow.max_videos));
  if(Number(flow.max_audio)>0)parts.push("audio: 0/"+Number(flow.max_audio));
- await say(chatId,"📎 KIRIM REFERENSI\n\n"+String(flow.label||"Model video")+"\n"+parts.join("\n")+"\n\nKirim file sesuai kebutuhan model. Setelah selesai tekan LANJUTKAN.",{inline_keyboard:[[{text:"✅ SELESAI & LANJUTKAN",callback_data:"pb_refs_done"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});
+ await say(chatId,"📎 KIRIM REFERENSI\n\n"+String(flow.label||"Model video")+"\n"+parts.join("\n")+"\n\nKirim file sesuai kebutuhan model. Setelah selesai tekan tombol selesai.",{inline_keyboard:[[{text:"✅ SELESAI KIRIM GAMBAR",callback_data:"pb_refs_done"}],[{text:"↩️ HAPUS TERAKHIR",callback_data:"pb_remove_last"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+}
+async function showPosbotModelCard(chatId:number,modelId:string) {
+ const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
+ const resolution=model.name.match(/\b(?:480p|720p|1080p)\b/i)?.[0]||"Sesuai video";
+ const needs=model.id==="kling_30_std"?"1 foto karakter dan 1 video gerakan (maksimal 30 detik), tanpa prompt.":
+ model.id==="upscale_video"?"1 video (maksimal 30 detik), pilihan skala dan FPS.":
+ model.id==="happywan_480p_25s"?"1–10 foto acuan dan prompt gerakan.":
+ model.id==="kling4_ref_720p_15s"?"1–10 gambar, opsional 0–5 video acuan, dan prompt.":
+ model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt.":
+ model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; lalu prompt.":
+ "1–50 gambar referensi dan prompt.";
+ await say(chatId,"🎬 "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\nResolusi: "+resolution+"\n\nYang perlu disiapkan:\n"+needs,{inline_keyboard:[[{text:"▶️ MULAI",callback_data:"pb_start:"+model.id},{text:"↩️ KEMBALI",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
  const account=await telegramAccount(telegramId);
  const price=account.isAdmin?0:model.price;
- if(!account.isAdmin&&Number(account.credits||0)<price) { await say(chatId,"⚠️ Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.",{inline_keyboard:[[{text:"💰 ISI SALDO",callback_data:"menu_credits"}]]}); return; }
- const supportsAspect=model.id==="happywan_480p_25s";
- const flow={provider:"posbot",step:supportsAspect?"aspect":model.id==="sd26_720p_30s"?"mode":"refs",model_id:model.id,label:model.name,credits:model.price,prompt_max:model.prompt,max_images:model.max,max_videos:model.maxVideos,max_audio:model.maxAudio,refs:{images:[],videos:[],audios:[]},duration:model.duration,supports_aspect:supportsAspect};
+ if(!account.isAdmin&&Number(account.credits||0)<price) { await say(chatId,"⚠️ Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.",{inline_keyboard:[[{text:"💰 ISI SALDO",callback_data:"menu_credits"}],[{text:"↩️ KEMBALI",callback_data:"pb_select:"+model.id}]]}); return; }
+ const id=model.id;
+ const step=id==="sd26_720p_30s"?"mode":id==="kling_30_std"?"motion_image":id==="upscale_video"?"upscale_video": "refs";
+ const flow:any={provider:"posbot",step,model_id:id,label:model.name,credits:model.price,prompt_max:model.prompt,max_images:model.max,max_videos:model.maxVideos,max_audio:model.maxAudio,refs:{images:[],videos:[],audios:[]},duration:model.duration,supports_aspect:id==="happywan_480p_25s",mode:"r2v",video_durations:[]};
  await saveFlow(telegramId,chatId,flow);
- if(supportsAspect){await say(chatId,"🎬 PILIH RASIO VIDEO · "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nTentukan rasio hasil video:",{inline_keyboard:[[{text:"9:16 · PORTRAIT",callback_data:"pb_ratio:9:16"},{text:"16:9 · LANDSCAPE",callback_data:"pb_ratio:16:9"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});return;}
- if(model.id==="sd26_720p_30s"){await say(chatId,"🎬 PILIH MODE · "+model.name+"\n\nPilih cara pembuatan video:",{inline_keyboard:[[{text:"TEKS KE VIDEO",callback_data:"pb_mode:t2v"}],[{text:"FOTO KE VIDEO",callback_data:"pb_mode:i2v"}],[{text:"REFERENSI KE VIDEO",callback_data:"pb_mode:r2v"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});return;}
+ if(id==="sd26_720p_30s"){await say(chatId,"🎬 PILIH MODE · "+model.name+"\n\nPilih cara pembuatan video:",{inline_keyboard:[[{text:"TEKS KE VIDEO",callback_data:"pb_mode:t2v"}],[{text:"GAMBAR KE VIDEO",callback_data:"pb_mode:i2v"}],[{text:"REFERENSI",callback_data:"pb_mode:r2v"}],[{text:"Batal",callback_data:"pb_cancel"}]]});return;}
+ if(id==="kling_30_std"){await say(chatId,"📷 LANGKAH 1/2 · FOTO KARAKTER\n\nKirim 1 foto karakter.\n\n",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
+ if(id==="upscale_video"){await say(chatId,"🎞 LANGKAH 1/3 · KIRIM VIDEO\n\nKirim 1 video dengan durasi maksimal 30 detik.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
+ if(id==="happywan_480p_25s"){await promptPosbotReferences(chatId,flow);return;}
  await promptPosbotReferences(chatId,flow);
 }
 async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio") {
@@ -2137,7 +2152,9 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await say(chatId,"🔴 Model sedang offline sementara. Silakan pilih model lain.");return;}
-  if(action.startsWith("pb_model:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
+  if(action.startsWith("pb_select:")){await showPosbotModelCard(chatId,action.slice(9));return;}
+  if(action.startsWith("pb_start:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
+  if(action==="pb_back"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"){await showPosbotModels(chatId,origin,"all");return;}await showPosbotModelCard(chatId,String(f.model_id));return;}
   if(action.startsWith("pb_mode:")){
     const f=await readFlow(telegramId),mode=action.slice(8);
     if(!f||f.provider!=="posbot"||f.step!=="mode"||!["t2v","i2v","r2v"].includes(mode))throw new Error("Pilihan mode tidak berlaku.");
@@ -2147,7 +2164,12 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     await promptPosbotReferences(chatId,next);return;
   }
   if(action.startsWith("pb_ratio:")){const f=await readFlow(telegramId);const ratio=action.slice(9);if(!f||f.provider!=="posbot"||f.step!=="aspect"||!f.supports_aspect||!["9:16","16:9"].includes(ratio))throw new Error("Pilihan rasio tidak berlaku.");await saveFlow(telegramId,chatId,{...f,ratio,step:"refs"});const model=POSBOT_MODELS.find(x=>x.id===String(f.model_id));await say(chatId,"Rasio dipilih: "+ratio+"\n\n🎬 "+String(f.label||model?.name||"Model video")+"\nKirim 1–"+Number(f.max_images||model?.max||1)+" foto referensi (satu per satu). Setelah selesai tekan tombol lanjut.\nVideo referensi tidak diperlukan.",{inline_keyboard:[[{text:"SELESAI REFERENSI & LANJUT",callback_data:"pb_refs_done"}],[{text:"BATALKAN",callback_data:"pb_cancel"}]]});return;}
-  if(action==="pb_cancel"){await saveFlow(telegramId,chatId,null);await showPosbotModels(chatId,origin,"all");return;}
+  if(action==="pb_cancel"){await saveFlow(telegramId,chatId,null);await say(chatId,"Sesi Video Generator dibatalkan.",{inline_keyboard:[[{text:"🎬 Video Generator",callback_data:"open_video"}],[{text:"Menu Utama",callback_data:"open_menu"}]]});return;}
+  if(action==="pb_skip_videos"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="videos")throw new Error("Tahap ini sudah berakhir.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await say(chatId,"✍️ TULIS PROMPT\n\nRujuk gambar dan video dengan @Image1, @Image2, @Video1, dan seterusnya.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
+  if(action==="pb_scale:2"||action==="pb_scale:4"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="scale")throw new Error("Pilihan skala tidak berlaku.");await saveFlow(telegramId,chatId,{...f,scale:Number(action.split(":")[1]),step:"fps"});await say(chatId,"PILIH FPS",{inline_keyboard:[[{text:"60 FPS",callback_data:"pb_fps:60"},{text:"30 FPS",callback_data:"pb_fps:30"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
+  if(action==="pb_fps:60"||action==="pb_fps:30"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="fps")throw new Error("Pilihan FPS tidak berlaku.");const next={...f,fps:Number(action.split(":")[1]),step:"confirm"};await saveFlow(telegramId,chatId,next);await showPosbotConfirmation(chatId,telegramId,next);return;}
+  if(action.startsWith("pb_duration:")){const f=await readFlow(telegramId);const duration=Number(action.slice(12));if(!f||f.provider!=="posbot"||f.step!=="duration"||!Number.isInteger(duration)||duration<5||duration>30||duration+Number(f.total_video_duration||0)>30)throw new Error("Durasi tidak sesuai batas video acuan.");const next={...f,duration,step:"confirm"};await saveFlow(telegramId,chatId,next);await showPosbotConfirmation(chatId,telegramId,next);return;}
+  if(action==="pb_ratio_back"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot")throw new Error("Sesi tidak berlaku.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await say(chatId,"✍️ TULIS PROMPT GERAKAN",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
   if(action==="pb_refs_done"){
     const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="refs")throw new Error("Sesi model tidak aktif.");
     const ni=Array.isArray(f.refs?.images)?f.refs.images.length:0,nv=Array.isArray(f.refs?.videos)?f.refs.videos.length:0,na=Array.isArray(f.refs?.audios)?f.refs.audios.length:0;
