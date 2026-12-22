@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { KAZAMA_MODELS } from "@/lib/models";
+import Generator from "./generator";
 
 function rupiah(value: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
@@ -38,6 +39,7 @@ export default async function StudioPage() {
         <h2>Saldo akun</h2>
         {balance === null ? <p className="muted">Saldo belum dapat dimuat. Silakan muat ulang beberapa saat lagi.</p> : <p style={{ fontSize: 32, fontWeight: 700 }}>{rupiah(balance)}</p>}
       </section>
+      <Generator />
       <section style={{ padding: "34px 0 70px" }}>
         <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
           <div><div className="eyebrow">KATALOG RESMI</div><h2 style={{ fontSize: 30, marginBottom: 6 }}>Model video</h2><p className="muted" style={{ marginTop: 0 }}>10 model tersedia dalam katalog. Harga sudah termasuk biaya layanan.</p></div>
@@ -50,11 +52,11 @@ export default async function StudioPage() {
               <h3>{model.name}</h3>
               <p className="model-duration">{model.durationSeconds} detik maksimal / sesuai model</p>
               <div className="model-price">{rupiah(model.priceIdr)}</div>
-              <button className="secondary" type="button" disabled aria-disabled="true">Segera tersedia</button>
+              <span className="muted" style={{ fontSize: 12 }}>Tersedia di formulir generator</span>
             </article>
           ))}
         </div>
-        <p className="muted" style={{ marginTop: 18 }}>Tombol pembuatan belum diaktifkan. Alur unggah referensi, pemotongan saldo, dan pemeriksaan hasil sedang diselesaikan agar saldo tidak terpotong keliru.</p>
+        <p className="muted" style={{ marginTop: 18 }}>Unggah referensi melalui URL publik yang dapat diakses. Pastikan media tidak memerlukan login atau akses khusus.</p>
       </section>
     </main>
   );
