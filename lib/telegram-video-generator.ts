@@ -37,19 +37,19 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
     case "upscale_video":
       return [
         videos(1, "Kirim 1 video sumber"),
-        { kind: "choice", key: "fps", title: "Pilih FPS", options: [{ label: "60 FPS", value: "60" }, { label: "30 FPS", value: "30" }] },
+        { kind: "choice", key: "fps", title: "Pilih kecepatan video (FPS)", options: [{ label: "60 FPS", value: "60" }, { label: "30 FPS", value: "30" }] },
         summary,
       ];
     case "happywan_480p_25s":
       return [
-        images(1, "Kirim 1–10 foto"),
+        images(1, "Kirim 1–10 foto referensi.."),
         { kind: "prompt", title: "Tulis prompt gerakan" },
         { kind: "choice", key: "ratio", title: "Pilih rasio video", options: [{ label: "9:16", value: "9:16" }, { label: "16:9", value: "16:9" }] },
         summary,
       ];
     case "kling4_ref_720p_15s":
       return [
-        images(1, "Kirim 1–10 foto referensi"),
+        images(1, "Kirim 1–10 foto referensi.. referensi"),
         videos(0, "Kirim hingga 5 video referensi (opsional)"),
         { kind: "prompt", title: "Tulis prompt dengan rujukan", guidance: "Gunakan @Image1, @Image2, dan @Video1 sesuai urutan file. Daftar rujukan dapat dibuka sebelum mengirim prompt." },
         summary,
@@ -59,7 +59,7 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
         images(0, "Kirim hingga 9 foto referensi (opsional)"),
         videos(0, "Kirim hingga 5 video referensi (opsional)"),
         { kind: "prompt", title: "Tulis prompt video", guidance: "Minimal satu file referensi. Durasi output ditambah total durasi video referensi tidak boleh melebihi 30 detik." },
-        { kind: "choice", key: "duration", title: "Pilih durasi output", options: [5, 10, 15, 20, 25, 30].filter((n) => n + totalVideoDuration <= 30).map((n) => ({ label: n + " detik", value: String(n) })) },
+        { kind: "choice", key: "duration", title: "Pilih durasi video hasil", options: [5, 10, 15, 20, 25, 30].filter((n) => n + totalVideoDuration <= 30).map((n) => ({ label: n + " detik", value: String(n) })) },
         summary,
       ];
     case "happywan_ref_480p_30s":
@@ -67,14 +67,14 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
     case "happywan_ref_480p_45s":
     case "happywan_ref_720p_45s":
       return [
-        images(1, "Kirim 1–50 foto referensi"),
+        images(1, "Kirim 1–50 foto referensi."),
         { kind: "prompt", title: "Tulis prompt video", guidance: "Rasio mengikuti media referensi. Tidak perlu memilih rasio secara manual." },
         summary,
       ];
     case "sd26_720p_30s":
       return [
-        { kind: "choice", key: "mode", title: "Pilih cara membuat video", options: [{ label: "Teks ke Video", value: "t2v" }, { label: "Gambar ke Video", value: "i2v" }, { label: "Referensi", value: "r2v" }] },
-        ...(mode === "t2v" ? [] : [images(1, "Kirim 1–10 foto referensi")]),
+        { kind: "choice", key: "mode", title: "Pilih mode pembuatan video", options: [{ label: "Teks ke Video", value: "t2v" }, { label: "Gambar ke Video", value: "i2v" }, { label: "Referensi", value: "r2v" }] },
+        ...(mode === "t2v" ? [] : [images(1, "Kirim 1–10 foto referensi.. referensi")]),
         { kind: "prompt", title: "Tulis prompt video", guidance: "Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan." },
         summary,
       ];
