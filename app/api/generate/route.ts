@@ -17,6 +17,7 @@ type Body = {
   aspect_ratio?: string;
   upscale?: "2x" | "4x";
   fps?: 30 | 60;
+  mode?: "t2v" | "i2v" | "r2v";
 };
 
 function safeMediaUrl(value: unknown): value is string {
@@ -110,7 +111,14 @@ export async function POST(request: Request) {
   if (model.input === "motion-control") { providerPayload.image_url = images[0]; providerPayload.video_url = videos[0]; }
   if (model.input === "upscale") { providerPayload.video_url = videos[0]; providerPayload.scale = body.upscale === "4x" ? "4x" : "2x"; providerPayload.fps = body.fps === 30 ? 30 : 60; }
   if (model.id === "happywan_480p_25s") { providerPayload.image_url = images[0]; providerPayload.aspect_ratio = aspect; }
-  if (model.id === "sd26_720p_30s") providerPayload.mode = videos.length ? "r2v" : images.length ? "i2v" : "t2v";
+  if (model.id === "sd26_720p_30s") {
+    const mode = body.mode || (images.length ? "i2v" : "t2v");
+    if (!["t2v", "i2v", "r2v"].includes(mode)) return fail("Mode pembuatan tidak valid.", 400);
+    if (mode === "t2v" && images.length) return fail("Mode teks tidak menggunakan foto referensi.", 400);
+    if (mode !== "t2v" && images.length === 0) return fail("Mode ini memerlukan foto referensi.", 400);
+    providerPayload.mode = mode;
+    await admin.from("generation_jobs").update({ model_mode: mode }).eq("id", jobId);
+  }
   if (model.id !== "happywan_ref_720p_30s" && model.id !== "happywan_ref_480p_30s" && model.id !== "happywan_ref_720p_45s" && model.id !== "happywan_ref_480p_45s") providerPayload.aspect_ratio = aspect;
 
   try {
