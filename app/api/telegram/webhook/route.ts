@@ -1241,7 +1241,7 @@ function telegramVideoPublicName(name:string) {
 }
 const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
  id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
- resolution:(String(model.name).match(/\\b(480p|720p|1080p|2k|4k)\\b/i)?.[1]|| (model.id==="upscale_video"?"Mengikuti video sumber":"Tidak ditentukan")),
+ resolution:(String(model.name).match(/\b(480p|720p|1080p|2k|4k)\b/i)?.[1]|| (model.id==="upscale_video"?"Mengikuti video sumber":"Tidak ditentukan")),
  maxVideos:model.max_videos,maxAudio:model.max_audio,requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
 }));
 async function showPosbotModels(chatId:number, origin:string, category:string) {
@@ -1297,7 +1297,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  model.id==="sd26_720p_30s"?"Pilih teks, gambar, atau referensi. Mode selain teks membutuhkan 1–10 foto. Foto wajah orang asli dapat ditolak pemeriksaan keamanan.":
  "Siapkan 1–50 foto referensi dan prompt. Rasio hasil mengikuti media referensi.";
  const inputs=[model.max>0?"Foto: 1–"+model.max+" file":"",model.maxVideos>0?"Video: hingga "+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan"].filter(Boolean).join("\n");
- const message="KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi hasil: "+model.duration+" detik\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.";
+ const message="KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi hasil: "+model.duration+" detik\nResolusi: "+model.resolution+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.";
  await sayVideoGenerator(chatId,message,{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
@@ -1389,7 +1389,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
   const hasRealProgress=providerProgress!==null&&providerProgress!==undefined&&Number.isFinite(Number(providerProgress));
   const percent=hasRealProgress?Math.max(0,Math.min(status==="completed"&&state.job?.url?100:99,Math.round(Number(providerProgress)))):Math.min(90,10+Math.floor((attempt+1)*80/60));
   if(progressMessageId){
-   const progressText="🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nStatus: "+(status==="queued"?"Dalam antrean":status==="processing"?"Sedang dibuat":status==="completed"?"Menyiapkan hasil":status)+"\n"+percent+"%\n"+telegramProgressBar(percent)+"\n\n"+(hasRealProgress?"Menggunakan progres proses yang tersedia.":"Sedang menunggu hasil proses. Progres akan beralih ke data asli jika tersedia.");
+   const progressText="🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nResolusi: "+model.resolution+"\nStatus: "+(status==="queued"?"Dalam antrean":status==="processing"?"Sedang dibuat":status==="completed"?"Menyiapkan hasil":status)+"\n"+percent+"%\n"+telegramProgressBar(percent)+"\n\n"+(hasRealProgress?"Menggunakan progres proses yang tersedia.":"Sedang menunggu hasil proses. Progres akan beralih ke data asli jika tersedia.");
    await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:progressText}).catch(()=>{});
   }
   if(state.job?.status==="completed"&&state.job?.url){finished=state.job;break;}
