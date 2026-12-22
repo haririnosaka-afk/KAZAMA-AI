@@ -1269,8 +1269,8 @@ async function startPosbotFlow(chatId:number,telegramId:number,origin:string,mod
  const flow:any={provider:"posbot",step,workflow_steps:steps,model_id:id,label:model.name,credits:model.price,prompt_max:model.prompt,max_images:model.max,max_videos:model.maxVideos,max_audio:model.maxAudio,refs:{images:[],videos:[],audios:[]},duration:model.duration,supports_aspect:id==="happywan_480p_25s",mode:"r2v",video_durations:[],last_activity_at:Date.now()};
  await saveFlow(telegramId,chatId,flow);
  if(id==="sd26_720p_30s"){await sayVideoGenerator(chatId,"⚠️ Wajah orang asli ditolak filter. Gunakan objek, produk, lanskap, atau karakter AI.\n\n🎬 PILIH MODE · "+model.name+"\n\nPilih cara pembuatan video:",{inline_keyboard:[[{text:"TEKS KE VIDEO",callback_data:"pb_mode:t2v"}],[{text:"GAMBAR KE VIDEO",callback_data:"pb_mode:i2v"}],[{text:"REFERENSI",callback_data:"pb_mode:r2v"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
- if(id==="kling_30_std"){await sayVideoGenerator(chatId,"📷 LANGKAH 1/2 · FOTO KARAKTER\n\nKirim 1 foto karakter.\n\n",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
- if(id==="upscale_video"){await sayVideoGenerator(chatId,"🎞 LANGKAH 1/3 · KIRIM VIDEO\n\nKirim 1 video dengan durasi maksimal 30 detik.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
+ if(id==="kling_30_std"){await sayVideoGenerator(chatId,"📷 KIRIM FOTO KARAKTER\n\nGambar 0/1\nKirim 1 foto karakter.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
+ if(id==="upscale_video"){await sayVideoGenerator(chatId,"🎞 KIRIM VIDEO\n\nVideo 0/1\nKirim 1 video dengan durasi maksimal 30 detik.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
  if(id==="happywan_480p_25s"){await promptPosbotReferences(chatId,flow);return;}
  await promptPosbotReferences(chatId,flow);
 }
@@ -2251,7 +2251,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     else if(step==="scale")await sayVideoGenerator(chatId,"PILIH SKALA VIDEO",{inline_keyboard:[[{text:"2x",callback_data:"pb_scale:2"},{text:"4x",callback_data:"pb_scale:4"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="fps")await sayVideoGenerator(chatId,"PILIH FPS",{inline_keyboard:[[{text:"60 FPS",callback_data:"pb_fps:60"},{text:"30 FPS",callback_data:"pb_fps:30"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="refs")await promptPosbotReferences(chatId,{...f,step});
-    else if(step==="videos")await sayVideoGenerator(chatId,"🎞 KIRIM 0–5 VIDEO ACUAN. Tekan Lewati jika tidak ada.",{inline_keyboard:[[{text:"Lewati",callback_data:"pb_skip_videos"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="videos")await promptPosbotReferences(chatId,{...f,step:"videos"});
     else if(step==="mode")await sayVideoGenerator(chatId,"PILIH MODE",{inline_keyboard:[[{text:"Teks ke Video",callback_data:"pb_mode:t2v"}],[{text:"Gambar ke Video",callback_data:"pb_mode:i2v"}],[{text:"Referensi",callback_data:"pb_mode:r2v"}],[{text:"Batal",callback_data:"pb_cancel"}]]});
     else if(step==="prompt")await sayVideoGenerator(chatId,"✍️ TULIS PROMPT VIDEO",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="duration"){const total=Number(f.total_video_duration||0),choices=[5,10,15,20,25,30].filter(x=>x+total<=30);await sayVideoGenerator(chatId,"PILIH DURASI OUTPUT",{inline_keyboard:[...choices.map(x=>[{text:x+" detik",callback_data:"pb_duration:"+x}]),[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});}
@@ -2285,7 +2285,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     if(id!=="kling4_ref_720p_15s"&&id!=="wan3_ref_720p_30s"&&!(ni>=1&&ni<=Number(f.max_images||0)))throw new Error("Jumlah gambar belum sesuai. Saat ini "+ni+"/"+Number(f.max_images||0)+".");
     if(id==="kling4_ref_720p_15s"||id==="wan3_ref_720p_30s"){
       await saveFlow(telegramId,chatId,{...f,step:"videos"});
-      await sayVideoGenerator(chatId,"🎞 VIDEO ACUAN (OPSIONAL)\n\nKamu dapat mengirim 0–5 video. Untuk melewati tahap ini tekan Lewati.",{inline_keyboard:[[{text:"Lewati",callback_data:"pb_skip_videos"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;
+      await promptPosbotReferences(chatId,{...f,step:"videos"});return;
     }
     await saveFlow(telegramId,chatId,{...f,step:"prompt"});
     await sayVideoGenerator(chatId,id==="sd26_720p_30s"?"⚠️ Wajah orang asli ditolak filter, gunakan objek, produk, lanskap, atau karakter AI.\n\n✍️ TULIS PROMPT VIDEO":"✍️ TULIS PROMPT VIDEO\n\nKirim prompt gerakan sesuai referensi.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;
