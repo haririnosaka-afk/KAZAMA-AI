@@ -41,7 +41,7 @@ export default function TopupPage() {
         <h2>QRIS pembayaran</h2><p>Total pembayaran: <strong>{rupiah(payment.amount_idr)}</strong></p>
         <p>Saldo yang akan ditambahkan: <strong>{rupiah(payment.credit_amount_idr)}</strong></p>
         <p className="muted">ID transaksi: {payment.transaction_id}</p>
-        <div style={{ overflowWrap: "anywhere", padding: 16, background: "#fff", color: "#111", borderRadius: 12 }}>{payment.qr_string}</div>
+        <img alt="QRIS pembayaran KAZAMA AI" width="300" height="300" src={`https://larabert-qrgen.hf.space/v1/create-qr-code?size=300x300&style=2&color=111111&data=${encodeURIComponent(payment.qr_string)}`} style={{ display: "block", maxWidth: "100%", height: "auto", background: "#fff", borderRadius: 12, padding: 12 }} /><details style={{ marginTop: 12 }}><summary>Lihat kode pembayaran</summary><p style={{ overflowWrap: "anywhere" }}>{payment.qr_string}</p></details>
         <p className="muted">QRIS berlaku sampai {new Date(payment.expires_at).toLocaleString("id-ID")}.</p>
       </div> : null}
     </section>
