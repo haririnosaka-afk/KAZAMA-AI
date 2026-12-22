@@ -41,8 +41,8 @@ export default function Generator() {
         if (!response.ok || !data.ok) throw new Error(data.error || "Unggah media gagal.");
         uploaded.push(data.url);
       }
-      if (kind === "image") setImages(previous => [...previous.split("\\n").map(x => x.trim()).filter(Boolean), ...uploaded].join("\\n"));
-      else setVideos(previous => [...previous.split("\\n").map(x => x.trim()).filter(Boolean), ...uploaded].join("\\n"));
+      if (kind === "image") setImages(previous => [...previous.split(String.fromCharCode(10)).map(x => x.trim()).filter(Boolean), ...uploaded].join(String.fromCharCode(10)));
+      else setVideos(previous => [...previous.split(String.fromCharCode(10)).map(x => x.trim()).filter(Boolean), ...uploaded].join(String.fromCharCode(10)));
       setUploadMessage(files.length + " file berhasil diunggah.");
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : "Unggah media gagal.");
