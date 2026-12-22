@@ -109,6 +109,8 @@ export default function Generator() {
         <small>Maksimal {model.maxImages} foto. Untuk mode teks, foto tidak diperlukan.</small><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading} onChange={e => { void uploadFiles(e.target.files, "image"); e.currentTarget.value = ""; }} />
       </label>}
       {model.id === "kling4_ref_720p_15s" && <small>Gunakan penanda @Image1 atau @Video1 di prompt untuk merujuk media.</small>}
+      {model.id === "wan3_ref_720p_30s" && <small>Total durasi video referensi ditambah durasi hasil tidak boleh melebihi 30 detik.</small>}
+      {model.id === "sd26_720p_30s" && <small>Mode ini mendukung audio. Foto wajah manusia asli dapat ditolak oleh pemeriksaan model.</small>}
       {model.maxVideos > 0 && <label>URL video referensi (satu URL per baris)
         <textarea value={videos} onChange={e => setVideos(e.target.value)} rows={3} placeholder="https://alamat-video-publik..." />
         <small>Maksimal {model.maxVideos} video.</small><input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={uploading} onChange={e => { void uploadFiles(e.target.files, "video"); e.currentTarget.value = ""; }} />
