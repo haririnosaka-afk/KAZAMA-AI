@@ -2236,8 +2236,8 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     await say(chatId,id==="sd26_720p_30s"?"⚠️ Wajah orang asli ditolak filter, gunakan objek, produk, lanskap, atau karakter AI.\n\n✍️ TULIS PROMPT VIDEO":"✍️ TULIS PROMPT VIDEO\n\nKirim prompt gerakan sesuai referensi.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;
   }
   if(action==="pb_remove_last"){
-    const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="refs")throw new Error("Tidak ada sesi referensi aktif.");
-    const refs={...(f.refs||{})};const field=refs.videos?.length?"videos":refs.images?.length?"images":refs.audios?.length?"audios":"";
+    const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||!["refs","videos"].includes(String(f.step)))throw new Error("Tidak ada sesi referensi aktif.");
+    const refs={...(f.refs||{})};const field=f.step==="videos"?(refs.videos?.length?"videos":""):refs.videos?.length?"videos":refs.images?.length?"images":refs.audios?.length?"audios":"";
     if(!field){await say(chatId,"Belum ada file yang bisa dihapus.");return;}
     refs[field]=refs[field].slice(0,-1);const durations=Array.isArray(f.video_durations)?f.video_durations.slice(0,Math.max(0,refs.videos?.length||0)):[];
     const next={...f,refs,video_durations:durations,total_video_duration:durations.reduce((a:number,b:number)=>a+Number(b||0),0)};
