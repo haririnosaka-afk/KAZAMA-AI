@@ -1245,17 +1245,17 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  let data:any={};
  try { const response=await fetch(origin+"/api/posbot/models",{cache:"no-store",signal:AbortSignal.timeout(8000)});data=await response.json().catch(()=>({}));if(!response.ok||!data.ok||!Array.isArray(data.models))data={}; } catch { data={}; }
  const rows:any[]=[];
- const allowed=POSBOT_MODELS.slice().sort((a:any,b:any)=>POSBOT_MODEL_CATALOG.findIndex((x:any)=>x.id===a.id)-POSBOT_MODEL_CATALOG.findIndex((x:any)=>x.id===b.id));
+ const allowed=POSBOT_MODELS.slice().sort((a:any,b:any)=>a.price-b.price||a.cost-b.cost);
  let online=0;
  for(const def of allowed){
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
   const offline=String(item?.status||"").toLowerCase()==="offline";
   if(!offline)online++;
-  const label="🟢 "+def.name+" · "+def.duration+" dtk · Rp"+def.price.toLocaleString("id-ID");
-  rows.push([{text:(offline?"🔴 "+def.name+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
+  const label=def.name+" — Rp"+def.price.toLocaleString("id-ID");
+  rows.push([{text:(offline?"🔴 "+def.name+" — OFFLINE":"🎬 "+label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
- const intro="✦ K A Z A M A  A I ✦\nSTUDIO VIDEO GENERATOR\n━━━━━━━━━━━━━━━━━━\n\nPilih model untuk mulai membuat video.\n\n🟢 Tersedia: "+online+" dari "+allowed.length+" model\n🔴 Offline: "+(allowed.length-online)+" model\n\nHarga dan kebutuhan input ditampilkan sebelum mulai.";
+ const intro="KAZAMA AI  /  VIDEO STUDIO\n━━━━━━━━━━━━━━━━━━\n\nPilih satu model untuk memulai.\nSetiap model akan memandu kamu sesuai foto, video, dan prompt yang dibutuhkan.\n\n"+online+" model tersedia dari "+allowed.length+". Harga ditampilkan dalam Rupiah.";
  await sayVideoGenerator(chatId,intro,{inline_keyboard:rows});
 }
 async function promptPosbotReferences(chatId:number,flow:any) {
@@ -1277,15 +1277,16 @@ async function promptPosbotReferences(chatId:number,flow:any) {
 }
 async function showPosbotModelCard(chatId:number,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
- const needs=model.id==="kling_30_std"?"1 foto karakter dan 1 video gerakan, maksimal 30 detik. Tanpa prompt.":
- model.id==="upscale_video"?"1 video maksimal 30 detik. Pilih skala 2x/4x dan FPS 60/30.":
- model.id==="happywan_480p_25s"?"1–10 foto acuan dan prompt gerakan. Durasi tetap 25 detik; rasio 9:16 atau 16:9.":
- model.id==="kling4_ref_720p_15s"?"1–10 gambar referensi, opsional 0–5 video acuan, dan prompt. Rujuk media dengan @Image1, @Video1, dan seterusnya.":
- model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt. Durasi output + total video acuan maksimal 30 detik.":
- model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; mode gambar/referensi memakai 1–10 gambar. Wajah orang asli ditolak filter.":
- "1–50 gambar referensi dan prompt. Rasio mengikuti media referensi.";
- const inputs=[model.max>0?"Foto: maksimal "+model.max+" file":"",model.maxVideos>0?"Video: maksimal "+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan"].filter(Boolean).join("\n");
- await sayVideoGenerator(chatId,"✦ DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n🎬 "+model.name+"\n\n💰 Harga: Rp"+model.price.toLocaleString("id-ID")+"\n⏱ Durasi: "+model.duration+" detik\n\n📥 KEBUTUHAN INPUT\n"+inputs+"\n\n📌 PETUNJUK\n"+needs+"\n\nSiapkan bahan terlebih dahulu, lalu mulai proses.",{inline_keyboard:[[{text:"▶️ MULAI BUAT VIDEO",callback_data:"pb_start:"+model.id}],[{text:"← PILIH MODEL LAIN",callback_data:"open_video"}]]});
+ const needs=model.id==="kling_30_std"?"Siapkan 1 foto karakter dan 1 video gerakan (maksimal 30 detik). Tidak perlu prompt.":
+ model.id==="upscale_video"?"Siapkan 1 video sumber (maksimal 30 detik). Kamu akan memilih skala 2x/4x dan FPS 60/30.":
+ model.id==="happywan_480p_25s"?"Siapkan 1–10 foto dan prompt gerakan. Durasi hasil 25 detik; rasio dapat dipilih.":
+ model.id==="kling4_ref_720p_15s"?"Siapkan 1–10 foto, hingga 5 video opsional, dan prompt. Gunakan @Image1, @Video1, dan seterusnya untuk menunjuk referensi.":
+ model.id==="wan3_ref_720p_30s"?"Siapkan hingga 9 foto dan 5 video. Minimal satu file referensi. Durasi hasil + total durasi video referensi maksimal 30 detik.":
+ model.id==="sd26_720p_30s"?"Pilih teks, gambar, atau referensi. Mode selain teks membutuhkan 1–10 foto. Foto wajah orang asli dapat ditolak pemeriksaan keamanan.":
+ "Siapkan 1–50 foto referensi dan prompt. Rasio hasil mengikuti media referensi.";
+ const inputs=[model.max>0?"Foto: 1–"+model.max+" file":"",model.maxVideos>0?"Video: hingga "+model.maxVideos+" file":"",model.prompt>0?"Prompt: diperlukan":"Prompt: tidak diperlukan"].filter(Boolean).join("\n");
+ const message="KAZAMA AI  /  DETAIL MODEL\n━━━━━━━━━━━━━━━━━━\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi hasil: "+model.duration+" detik\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika bahan sudah siap.";
+ await sayVideoGenerator(chatId,message,{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
@@ -1326,24 +1327,24 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  const imageCount=Array.isArray(refs.images)?refs.images.length:0;
  const videoCount=Array.isArray(refs.videos)?refs.videos.length:0;
  const audioCount=Array.isArray(refs.audios)?refs.audios.length:0;
- const ratio=flow.supports_aspect?String(flow.ratio||"Belum dipilih"):"Otomatis sesuai model";
  const prompt=String(flow.prompt||"");
- const promptInfo=!prompt?"\nPrompt: Tidak diperlukan":flow.prompt_from_file
-  ? "\n\n📄 Prompt dari file: "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)."
-  : "\n\nPrompt:\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
- const message="✦ RINGKASAN VIDEO\n━━━━━━━━━━━━━━━━━━\n\n"+
-  "Model: "+String(flow.label||"KAZAMA Video")+
-  "\nHarga: "+(admin?"GRATIS ADMIN":"Rp"+cost.toLocaleString("id-ID"))+
-  "\nSaldo sekarang: Rp"+balance.toLocaleString("id-ID")+
-  "\nSisa setelah generate: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\nKekurangan saldo: Rp"+(cost-balance).toLocaleString("id-ID"))+
-  "\nDurasi: "+Number(flow.duration||0)+" detik"+
-  (flow.model_id==="wan3_ref_720p_30s"?"\nTotal durasi video acuan: "+Number(flow.total_video_duration||0)+" detik":"")+
-  (["upscale_video","kling_30_std"].includes(String(flow.model_id))?"\nDurasi video input: "+Number(flow.total_video_duration||0)+" detik":"")+
-  (flow.model_id==="upscale_video"?"\nSkala: "+Number(flow.scale||2)+"x\nFPS: "+Number(flow.fps||60):"")+
-  "\nRasio: "+ratio+
-  "\nReferensi: "+imageCount+" foto · "+videoCount+" video · "+audioCount+" audio"+
+ const promptInfo=!prompt?"\\nPrompt: Tidak diperlukan":flow.prompt_from_file
+  ? "\\nPrompt: File "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)"
+  : "\\nPrompt:\\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
+ const ratioInfo=flow.supports_aspect?"\\nRasio: "+String(flow.ratio||"Belum dipilih"):"";
+ const optionsInfo=flow.model_id==="upscale_video"?"\\nSkala: "+Number(flow.scale||2)+"x\\nFPS: "+Number(flow.fps||60):"";
+ const durationInfo=flow.model_id==="wan3_ref_720p_30s"?"\\nDurasi video referensi: "+Number(flow.total_video_duration||0)+" detik":"";
+ const message="KAZAMA AI  /  KONFIRMASI GENERATE\\n━━━━━━━━━━━━━━━━━━\\n\\n"+
+  "MODEL\\n"+String(flow.label||"Video Generator")+
+  "\\n\\nBIAYA\\n"+(admin?"Gratis untuk admin":"Rp"+cost.toLocaleString("id-ID"))+
+  "\\nSaldo saat ini: Rp"+balance.toLocaleString("id-ID")+
+  "\\nSisa setelah proses: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\\nKekurangan: Rp"+(cost-balance).toLocaleString("id-ID"))+
+  "\\n\\nDETAIL\\nDurasi hasil: "+Number(flow.duration||0)+" detik"+
+  durationInfo+optionsInfo+ratioInfo+
+  "\\nFoto: "+imageCount+" file\\nVideo: "+videoCount+" file"+
+  (audioCount?"\\nAudio: "+audioCount+" file":"")+
   promptInfo+
-  "\n\n"+(enough?"Video hanya akan dibuat setelah tombol konfirmasi ditekan.":"⚠️ Saldo tidak cukup. Silakan isi saldo atau batalkan.");
+  "\\n\\n"+(enough?"Periksa detail di atas. Saldo baru dipotong setelah kamu menekan Generate.":"Saldo belum mencukupi. Input tetap disimpan; isi saldo untuk melanjutkan.");
  await saveFlow(telegramId,chatId,{...flow,step:"confirm"});
  const buttons:any[]=[];
  if(enough)buttons.push([{text:"Generate",callback_data:"pb_confirm"}]);
