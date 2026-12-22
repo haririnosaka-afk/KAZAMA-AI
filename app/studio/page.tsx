@@ -163,7 +163,7 @@ export default function StudioPage() {
             <button type="button" className="button secondary" disabled={busy} onClick={async()=>{setError("");try{await loadModels(true);}catch(e:any){setError(e?.message||"Model belum dapat dimuat.");}}}>Muat ulang daftar model</button>
             <button type="button" className="button secondary" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={()=>{clearFiles();setPrompt("");}}>Kosongkan formulir</button>
           </div>
-          {selected&&<><p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · Durasi hasil: {selected.duration} detik</p><p className="notice">{modelGuide(selected)}</p></>}
+          {selected&&<><p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · {selected.id==="wan3_ref_720p_30s"?"Durasi hasil: "+outputDuration+" detik":selected.id==="upscale_video"?"Durasi sumber maksimal 30 detik":selected.id==="kling_30_std"?"Durasi video gerakan maksimal 30 detik":"Durasi hasil: "+selected.duration+" detik"}</p><p className="notice">{modelGuide(selected)}</p></>}
           {selected?.id==="sd26_720p_30s"&&<label>Mode
             <select value={mode} onChange={e=>{setMode(e.target.value);if(e.target.value==="t2v")setImages([]);}}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select>
           </label>}
