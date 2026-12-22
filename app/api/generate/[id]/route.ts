@@ -55,6 +55,6 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     await admin.from("generation_jobs").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id);
     return NextResponse.json({ ok: true, job_id: job.id, status: "processing", progress: typeof data.progress === "number" ? Math.max(0, Math.min(100, data.progress)) : null });
   } catch {
-    return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: 45 });
+    return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: null });
   }
 }
