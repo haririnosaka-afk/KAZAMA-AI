@@ -33,7 +33,7 @@ export default function StudioPage() {
 
   useEffect(()=>{
     let alive=true;
-    const timeout=(ms:number)=>new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error("Pemeriksaan akun terlalu lama. Periksa koneksi lalu tekan Coba lagi.")),ms));
+    const timeout=(ms:number)=>new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error("Pemeriksaan akun memerlukan waktu lebih lama. Periksa koneksi, lalu coba kembali.")),ms));
     (async()=>{
       try {
         const supabase=createSupabaseBrowserClient();
@@ -45,7 +45,7 @@ export default function StudioPage() {
         if(!result.data.user){router.replace("/login");return;}
         setEmail(result.data.user.email||"");
       } catch(e:any) {
-        if(alive)setError(e?.message||"Studio belum dapat dibuka. Coba lagi.");
+        if(alive)setError(e?.message||"Studio belum dapat dibuka. Silakan coba kembali.");
       } finally {
         if(alive)setAuthLoading(false);
       }
@@ -56,7 +56,7 @@ export default function StudioPage() {
   async function loadModels(alive=true) {
     const response=await fetch("/api/posbot/models",{cache:"no-store"});
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error("Daftar model belum dapat dimuat. Coba muat ulang.");
+    if(!response.ok||!payload.ok)throw new Error("Daftar model belum berhasil dimuat. Silakan muat ulang.");
     if(alive){const sorted=(payload.models||[]).slice().sort((a:Model,b:Model)=>a.price_idr-b.price_idr||a.name.localeCompare(b.name));setModels(sorted);setModelId(current=>current&&sorted.some((m:Model)=>m.id===current)?current:(sorted[0]?.id||""));}
   }
   const selected=useMemo(()=>models.find(m=>m.id===modelId)||null,[models,modelId]);
@@ -67,7 +67,7 @@ export default function StudioPage() {
     const form=new FormData();form.append("file",file);
     const response=await fetch("/api/posbot/upload",{method:"POST",body:form});
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok||!payload.url)throw new Error(payload.error||"File referensi belum dapat diunggah.");
+    if(!response.ok||!payload.ok||!payload.url)throw new Error(payload.error||"File referensi gagal diunggah. Periksa file, lalu coba kembali.");
     return String(payload.url);
   }
 
@@ -87,31 +87,31 @@ export default function StudioPage() {
     event.preventDefault();if(!selected||busy)return;
     setError("");setResultUrl("");setProgress(0);
     const imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
-    if(prompt.trim().length>Number(selected.max_prompt_length||0)&&Number(selected.max_prompt_length||0)>0){setError("Prompt melebihi batas model.");return;}
-    if(Number(selected.max_prompt_length||0)>0&&!prompt.trim()){setError("Prompt wajib diisi.");return;}
-    if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah referensi melebihi batas model.");return;}
-    if(selected.id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Kirim minimal satu foto atau video referensi.");return;}
-    if(selected.id==="kling4_ref_720p_15s"&&images.length<1){setError("KLING 4 membutuhkan minimal satu foto referensi.");return;}
-    if(selected.id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Motion Control membutuhkan satu foto dan satu video.");return;}
-    if(selected.id==="upscale_video"&&videos.length!==1){setError("Upscale Video membutuhkan satu video.");return;}
-    if(selected.id==="sd26_720p_30s"&&mode!=="t2v"&&images.length<1){setError("Mode Foto/Referensi ke Video membutuhkan minimal satu foto.");return;}
-    if(!["wan3_ref_720p_30s","kling4_ref_720p_15s","kling_30_std","upscale_video","sd26_720p_30s"].includes(selected.id)&&imageMax>0&&images.length<1){setError("Model ini membutuhkan minimal satu foto referensi.");return;}
+    if(prompt.trim().length>Number(selected.max_prompt_length||0)&&Number(selected.max_prompt_length||0)>0){setError("Prompt melebihi batas karakter model yang dipilih.");return;}
+    if(Number(selected.max_prompt_length||0)>0&&!prompt.trim()){setError("Silakan isi prompt terlebih dahulu.");return;}
+    if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah file referensi melebihi batas model yang dipilih.");return;}
+    if(selected.id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Tambahkan minimal satu foto atau video referensi.");return;}
+    if(selected.id==="kling4_ref_720p_15s"&&images.length<1){setError("Model KLING 4 memerlukan minimal satu foto referensi.");return;}
+    if(selected.id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Model Motion Control memerlukan tepat satu foto karakter dan satu video gerakan.");return;}
+    if(selected.id==="upscale_video"&&videos.length!==1){setError("Tambahkan satu video yang ingin ditingkatkan kualitasnya.");return;}
+    if(selected.id==="sd26_720p_30s"&&mode!=="t2v"&&images.length<1){setError("Mode Foto ke Video dan Referensi ke Video memerlukan minimal satu foto.");return;}
+    if(!["wan3_ref_720p_30s","kling4_ref_720p_15s","kling_30_std","upscale_video","sd26_720p_30s"].includes(selected.id)&&imageMax>0&&images.length<1){setError("Model yang dipilih memerlukan minimal satu foto referensi.");return;}
     let totalVideoDuration=0;
     try {
       if(videos.length){const durations=await Promise.all(videos.map(getVideoDuration));totalVideoDuration=durations.reduce((sum,value)=>sum+value,0);}
     } catch(e:any) {setError(e?.message||"Durasi video referensi tidak dapat dibaca.");return;}
-    if(["kling_30_std","upscale_video"].includes(selected.id)&&totalVideoDuration>30){setError("Durasi video maksimal 30 detik.");return;}
-    if(selected.id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){setError("Durasi output ditambah total video acuan maksimal 30 detik.");return;}
-    setBusy(true);setStatus("Mengunggah referensi...");
+    if(["kling_30_std","upscale_video"].includes(selected.id)&&totalVideoDuration>30){setError("Durasi video sumber maksimal 30 detik.");return;}
+    if(selected.id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){setError("Jumlah durasi video hasil dan seluruh video referensi maksimal 30 detik.");return;}
+    setBusy(true);setStatus("Mengunggah file referensi...");
     try {
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([
         Promise.all(images.map(upload)),Promise.all(videos.map(upload)),Promise.all(audios.map(upload))
       ]);
-      setStatus("Mengirim permintaan...");
+      setStatus("Mengirim permintaan pembuatan video...");
       const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:selected.id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,aspect_ratio:ratio,fps:Number(fps),duration:selected.id==="wan3_ref_720p_30s"?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration})});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
-      setStatus("Video sedang diproses...");
+      setStatus("Video sedang dibuat. Mohon tunggu...");
       for(let attempt=0;attempt<60;attempt++){
         await delay(5000);
         const poll=await fetch("/api/posbot/generate?id="+encodeURIComponent(String(payload.job_id)),{cache:"no-store"});
@@ -120,10 +120,10 @@ export default function StudioPage() {
         const job=state.job||{};
         const p=job.progress;
         setProgress(p===null||p===undefined?Math.min(90,10+Math.floor((attempt+1)*80/60)):Math.min(99,Math.round(Number(p))));
-        if(job.status==="completed"&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video selesai.");return;}
-        if(job.status==="failed")throw new Error("Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis.");
+        if(job.status==="completed"&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video berhasil dibuat.");return;}
+        if(job.status==="failed")throw new Error("Video gagal dibuat. Jika saldo terpotong, pengembalian akan diproses otomatis.");
       }
-      setStatus("Proses masih berjalan. Buka kembali riwayat beberapa saat lagi.");
+      setStatus("Video masih diproses. Silakan periksa kembali melalui riwayat beberapa saat lagi.");
     } catch(e:any) {setError(e?.message||"Video belum berhasil diproses.");setStatus("");}
     finally {setBusy(false);}
   }
@@ -134,7 +134,7 @@ export default function StudioPage() {
       <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><nav className="nav"><Link href="/">Beranda</Link><span>{email}</span><button type="button" className="textButton" onClick={async()=>{await createSupabaseBrowserClient().auth.signOut();router.replace("/login");}}>Keluar</button></nav></header>
       <section className="hero" style={{maxWidth:900,paddingTop:48}}>
         <div className="eyebrow">KAZAMA workspace</div><h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>Studio Video</h1>
-        <p>Pilih satu dari 10 model. Harga yang ditampilkan adalah harga pemakaian saldo.</p>
+        <p>Pilih salah satu dari 10 model video. Harga akan dipotong dari saldo saat proses dimulai.</p>
         {error&&<p className="notice" role="alert">{error}</p>}
         <form className="panel" onSubmit={generate}>
           <label>Model video
@@ -143,24 +143,24 @@ export default function StudioPage() {
             </select>
           </label>
           <div className="actions" style={{marginTop:0}}>
-            <button type="button" className="button secondary" disabled={busy} onClick={async()=>{setError("");try{await loadModels(true);}catch(e:any){setError(e?.message||"Model belum dapat dimuat.");}}}>Muat ulang model</button>
-            <button type="button" className="button secondary" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={()=>{clearFiles();setPrompt("");}}>Bersihkan formulir</button>
+            <button type="button" className="button secondary" disabled={busy} onClick={async()=>{setError("");try{await loadModels(true);}catch(e:any){setError(e?.message||"Model belum dapat dimuat.");}}}>Muat ulang daftar model</button>
+            <button type="button" className="button secondary" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={()=>{clearFiles();setPrompt("");}}>Kosongkan formulir</button>
           </div>
           {selected&&<p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · {selected.id==="kling_30_std"?"Video gerakan maks. 30 detik":selected.id==="upscale_video"?"Video sumber maks. 30 detik":`Durasi: ${selected.duration} detik`}</p>}
           {selected?.id==="sd26_720p_30s"&&<label>Mode
             <select value={mode} onChange={e=>setMode(e.target.value)}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select>
           </label>}
-          {selected?.id==="wan3_ref_720p_30s"&&<label>Durasi output<select value={outputDuration} onChange={e=>setOutputDuration(e.target.value)}>{[5,10,15,20,25,30].map(value=><option key={value} value={value}>{value} detik</option>)}</select><span className="notice">Durasi output + total durasi video acuan maksimal 30 detik.</span></label>}
+          {selected?.id==="wan3_ref_720p_30s"&&<label>Durasi video hasil<select value={outputDuration} onChange={e=>setOutputDuration(e.target.value)}>{[5,10,15,20,25,30].map(value=><option key={value} value={value}>{value} detik</option>)}</select><span className="notice">Durasi video hasil + total durasi video acuan maksimal 30 detik.</span></label>}
           {selected?.id==="happywan_480p_25s"&&<label>Rasio video
             <select value={ratio} onChange={e=>setRatio(e.target.value)}><option value="9:16">9:16 · Portrait</option><option value="16:9">16:9 · Landscape</option></select>
           </label>}
           {selected?.id==="upscale_video"&&<><p className="notice">Peningkatan otomatis 2x/4x mengikuti resolusi video sumber (maksimal 4K).</p><label>FPS<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS · Default</option><option value="30">30 FPS</option></select></label></>}
-          {selected&&selected.max_prompt_length>0&&<label>Prompt<textarea rows={5} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={selected.max_prompt_length} placeholder="Jelaskan video yang ingin dibuat..."/><span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span>{selected.id==="kling4_ref_720p_15s"&&<span className="notice">Untuk merujuk media, gunakan @Image1, @Image2, @Video1, dan seterusnya.</span>}</label>}
+          {selected&&selected.max_prompt_length>0&&<label>Prompt<textarea rows={5} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={selected.max_prompt_length} placeholder="Ceritakan video yang ingin kamu buat: subjek, suasana, gerakan, dan gaya visual."/><span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span>{selected.id==="kling4_ref_720p_15s"&&<span className="notice">Untuk menyebut file referensi di dalam prompt, gunakan @Image1, @Image2, @Video1, dan seterusnya.</span>}</label>}
           {selected&&selected.max_images>0&&<label>Foto referensi (maksimal {selected.max_images})<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e=>{setImages(Array.from(e.target.files||[]).slice(0,selected.max_images));e.currentTarget.value="";}}/><span className="notice">{images.length} foto dipilih</span>{images.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           {selected&&selected.max_videos>0&&<label>Video referensi (maksimal {selected.max_videos})<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={busy} onChange={e=>{setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos));e.currentTarget.value="";}}/><span className="notice">{videos.length} video dipilih</span>{videos.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           {selected&&selected.max_audio>0&&<label>Audio referensi (maksimal {selected.max_audio})<input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple disabled={busy} onChange={e=>{setAudios(Array.from(e.target.files||[]).slice(0,selected.max_audio));e.currentTarget.value="";}}/><span className="notice">{audios.length} audio dipilih</span>{audios.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setAudios(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           <button className="button" type="submit" disabled={busy||!selected||selected.status==="offline"}>{busy?"Memproses...":"Mulai generate"}</button>
-          <p className="notice">Tombol Muat ulang model memperbarui daftar model. Hapus mengeluarkan satu file referensi, sedangkan Bersihkan formulir mengosongkan semua input.</p>
+          <p className="notice">Tombol Muat ulang daftar model memperbarui daftar model. Hapus mengeluarkan satu file referensi, sedangkan Kosongkan formulir mengosongkan semua input.</p>
           {status&&<p className="notice">{status} {busy&&progress>0?progress+"%":""}</p>}
           {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#8b5cf6",transition:"width .3s"}}/></div>}
           {resultUrl&&<div className="panel"><h2>Video selesai</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p><a className="button" href={resultUrl} target="_blank" rel="noreferrer">Buka video</a></p></div>}
