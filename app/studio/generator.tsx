@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { KAZAMA_MODELS } from "@/lib/models";
 
 type Job = { id: string; status: string; progress?: number; result_url?: string | null };
 const money = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 
 export default function Generator() {
+  const router = useRouter();
   const [modelId, setModelId] = useState(KAZAMA_MODELS[0].id);
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState("");
@@ -60,8 +62,8 @@ export default function Generator() {
         if (stopped) return;
         if (!response.ok || !data.ok) throw new Error(data.error || "Status belum dapat diperiksa.");
         setJob({ id: job.id, status: data.status, progress: data.progress, result_url: data.result_url });
-        if (data.status === "succeeded") { setProgress(100); setMessage("Video selesai dibuat."); }
-        else if (data.status === "failed" || data.status === "blocked") { setMessage("Pembuatan belum berhasil. Jika saldo sudah terpotong, pengembalian akan diproses otomatis."); }
+        if (data.status === "succeeded") { setProgress(100); setMessage("Video selesai dibuat."); router.refresh(); }
+        else if (data.status === "failed" || data.status === "blocked") { setMessage("Pembuatan belum berhasil. Jika saldo sudah terpotong, pengembalian akan diproses otomatis."); router.refresh(); }
         else if (typeof data.progress === "number") { setProviderProgressSeen(true); setProgress(Math.max(0, Math.min(100, data.progress))); }
         else if (!providerProgressSeen) setProgress(current => Math.min(90, current + 5));
       } catch {
@@ -84,7 +86,7 @@ export default function Generator() {
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || "Permintaan belum dapat dikirim.");
       setJob({ id: data.job_id, status: data.status, progress: 10 });
-      if (data.status === "failed") { setMessage(data.message || "Pembuatan gagal. Saldo telah dikembalikan."); setProgress(100); }
+      if (data.status === "failed") { setMessage(data.message || "Pembuatan gagal. Saldo telah dikembalikan."); setProgress(100); router.refresh(); }
       else if (data.status === "refund_pending") { setMessage(data.message || "Pengembalian saldo sedang diproses."); setProgress(95); }
       else { setMessage("Permintaan diterima. Sedang menyiapkan video."); setProgress(15); }
     } catch (error) {
