@@ -297,6 +297,7 @@ async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
   const markup=styleTelegramReplyMarkup(replyMarkup);
   const flowButtons=Array.isArray(markup?.inline_keyboard)&&markup.inline_keyboard.flat().some((button:any)=>/^pb_(?!select:|start:|again:|offline$)/.test(String(button?.callback_data||"")));
   if(flowButtons){
+    if(markup?.inline_keyboard&&!markup.inline_keyboard.flat().some((button:any)=>button?.callback_data==="pb_restart"))markup.inline_keyboard.push([{text:"Ulangi dari Awal",callback_data:"pb_restart"}]);
     const {data:session}=await dbAdmin().from("telegram_video_sessions").select("pending_action").eq("telegram_chat_id",chatId).maybeSingle();
     try{
       const flow=JSON.parse(String(session?.pending_action||""));
@@ -2630,7 +2631,7 @@ export async function POST(req: NextRequest) {
       if (!chatId || !telegramId) return NextResponse.json({ ok: true });
       const callbackMessageId = Number(callback.message?.message_id || 0);
       const action = String(callback.data || "");
-      if (/^(pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_scale:|pb_fps:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_refs_list)/.test(action)) { const current = await readFlow(telegramId); if (!current || current.provider !== "posbot") { await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return NextResponse.json({ ok: true }); } }
+      if (/^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_scale:|pb_fps:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_refs_list)/.test(action)) { const current = await readFlow(telegramId); if (!current || current.provider !== "posbot") { await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return NextResponse.json({ ok: true }); } }
       const isGroupChat = ["group", "supergroup"].includes(String(callback.message?.chat?.type || ""));
       if (isGroupChat && !(await isTelegramAdmin(telegramId))) {
         // Ignore every group button tap from non-admins, including stale menus and topic buttons.
