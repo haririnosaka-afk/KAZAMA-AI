@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   if (!model) return fail("Model yang dipilih tidak tersedia.", 400);
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   const promptRequired = model.input === "r2v" && model.id !== "sd26_720p_30s" ? true : model.id === "sd26_720p_30s";
-  const promptLimit = model.id === "wan3_ref_720p_30s" ? 10000 : model.id === "kling4_ref_720p_15s" || model.id === "kling_30_std" || model.id === "happywan_480p_25s" ? 2500 : 20000;
+  const promptLimit = model.id === "wan3_ref_720p_30s" ? 10000 : model.id.startsWith("happywan_ref_") ? 8000 : model.id === "kling4_ref_720p_15s" || model.id === "kling_30_std" || model.id === "happywan_480p_25s" ? 2500 : 20000;
   if ((promptRequired && !prompt) || prompt.length > promptLimit) return fail("Prompt belum diisi atau melebihi batas model.", 400);
 
   const images = Array.isArray(body.image_urls) ? body.image_urls : body.image_url ? [body.image_url] : [];
