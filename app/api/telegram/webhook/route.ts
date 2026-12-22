@@ -1277,6 +1277,14 @@ async function promptPosbotReferences(chatId:number,flow:any) {
  rows.push([{text:"Ulangi dari Awal",callback_data:"pb_restart"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]);
  await sayVideoGenerator(chatId,"✦ INPUT REFERENSI\n━━━━━━━━━━━━━━━━━━\n"+String(flow.label||"Model video")+"\n\n"+(isVideoStep?"🎞 VIDEO ACUAN":"🖼 FOTO REFERENSI")+"\nProgress file: "+current+"/"+max+"\n\nKirim "+label+" satu per satu. File maksimal 20 MB. Setelah semua terkirim, tekan tombol selesai.",{inline_keyboard:rows});
 }
+async function showPosbotPrompt(chatId:number,flow:any) {
+ const rows:any[]=[];
+ if(flow.model_id==="kling4_ref_720p_15s")rows.push([{text:"📋 Lihat Daftar Rujukan",callback_data:"pb_refs_list"}]);
+ rows.push([{text:"💡 Contoh Prompt",callback_data:"pb_prompt_example"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]);
+ const warning=flow.model_id==="sd26_720p_30s"?"⚠️ Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan.\n\n":"";
+ const guidance=flow.model_id==="kling4_ref_720p_15s"?"Gunakan @Image1, @Image2, dan @Video1 untuk menunjuk file referensi.":flow.model_id==="wan3_ref_720p_30s"?"Gunakan @Image1 atau @Video1 untuk menunjuk referensi. Durasi hasil + total durasi video referensi maksimal 30 detik.":"Jelaskan subjek, gerakan, suasana, dan gerakan kamera yang diinginkan.";
+ await sayVideoGenerator(chatId,warning+"LANGKAH PROMPT\n\n"+guidance+"\n\nKetik prompt video lalu kirim sebagai pesan. Maksimal "+Number(flow.prompt_max||0).toLocaleString("id-ID")+" karakter.",{inline_keyboard:rows});
+}
 async function showPosbotModelCard(chatId:number,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
  const needs=model.id==="kling_30_std"?"1 foto karakter dan 1 video gerakan, maksimal 30 detik. Tanpa prompt.":
@@ -2287,7 +2295,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     else if(step==="refs")await promptPosbotReferences(chatId,{...f,step});
     else if(step==="videos")await promptPosbotReferences(chatId,{...f,step:"videos"});
     else if(step==="mode")await sayVideoGenerator(chatId,"PILIH MODE",{inline_keyboard:[[{text:"Teks ke Video",callback_data:"pb_mode:t2v"}],[{text:"Gambar ke Video",callback_data:"pb_mode:i2v"}],[{text:"Referensi",callback_data:"pb_mode:r2v"}],[{text:"Batal",callback_data:"pb_cancel"}]]});
-    else if(step==="prompt")await sayVideoGenerator(chatId,"✦ LANGKAH PROMPT VIDEO\n━━━━━━━━━━━━━━━━━━\n✍️ Tulis deskripsi adegan, gerakan kamera, suasana, dan detail yang kamu inginkan.",{inline_keyboard:[[{text:"✕ BATAL",callback_data:"pb_cancel"}],[{text:"← KEMBALI",callback_data:"pb_back"}]]});
+    else if(step==="prompt")await showPosbotPrompt(chatId,f);
     else if(step==="duration"){const total=Number(f.total_video_duration||0),choices=[5,10,15,20,25,30].filter(x=>x+total<=30);await sayVideoGenerator(chatId,"PILIH DURASI OUTPUT",{inline_keyboard:[...choices.map(x=>[{text:x+" detik",callback_data:"pb_duration:"+x}]),[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});}
     else if(step==="aspect")await sayVideoGenerator(chatId,"PILIH RASIO VIDEO",{inline_keyboard:[[{text:"9:16",callback_data:"pb_ratio:9:16"},{text:"16:9",callback_data:"pb_ratio:16:9"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else await showPosbotModelCard(chatId,id);
