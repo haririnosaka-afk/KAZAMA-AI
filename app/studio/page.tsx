@@ -18,7 +18,6 @@ export default function StudioPage() {
   const [prompt,setPrompt]=useState("");
   const [mode,setMode]=useState("t2v");
   const [ratio,setRatio]=useState("9:16");
-  const [scale,setScale]=useState("2");
   const [fps,setFps]=useState("60");
   const [outputDuration,setOutputDuration]=useState("30");
   const [images,setImages]=useState<File[]>([]);
@@ -109,7 +108,7 @@ export default function StudioPage() {
         Promise.all(images.map(upload)),Promise.all(videos.map(upload)),Promise.all(audios.map(upload))
       ]);
       setStatus("Mengirim permintaan...");
-      const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:selected.id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,aspect_ratio:ratio,scale:Number(scale),fps:Number(fps),duration:selected.id==="wan3_ref_720p_30s"?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration})});
+      const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:selected.id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,aspect_ratio:ratio,fps:Number(fps),duration:selected.id==="wan3_ref_720p_30s"?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration})});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
       setStatus("Video sedang diproses...");
@@ -155,7 +154,7 @@ export default function StudioPage() {
           {selected?.id==="happywan_480p_25s"&&<label>Rasio video
             <select value={ratio} onChange={e=>setRatio(e.target.value)}><option value="9:16">9:16 · Portrait</option><option value="16:9">16:9 · Landscape</option></select>
           </label>}
-          {selected?.id==="upscale_video"&&<div className="grid"><label>Skala<select value={scale} onChange={e=>setScale(e.target.value)}><option value="2">2x</option><option value="4">4x</option></select></label><label>FPS<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS</option><option value="30">30 FPS</option></select></label></div>}
+          {selected?.id==="upscale_video"&&<><p className="notice">Peningkatan otomatis 2x/4x mengikuti resolusi video sumber (maksimal 4K).</p><label>FPS<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS · Default</option><option value="30">30 FPS</option></select></label></>}
           {selected&&selected.max_prompt_length>0&&<label>Prompt<textarea rows={5} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={selected.max_prompt_length} placeholder="Jelaskan video yang ingin dibuat..."/><span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span>{selected.id==="kling4_ref_720p_15s"&&<span className="notice">Untuk merujuk media, gunakan @Image1, @Image2, @Video1, dan seterusnya.</span>}</label>}
           {selected&&selected.max_images>0&&<label>Foto referensi (maksimal {selected.max_images})<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e=>{setImages(Array.from(e.target.files||[]).slice(0,selected.max_images));e.currentTarget.value="";}}/><span className="notice">{images.length} foto dipilih</span>{images.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           {selected&&selected.max_videos>0&&<label>Video referensi (maksimal {selected.max_videos})<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={busy} onChange={e=>{setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos));e.currentTarget.value="";}}/><span className="notice">{videos.length} video dipilih</span>{videos.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
