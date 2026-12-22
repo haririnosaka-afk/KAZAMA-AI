@@ -1,0 +1,36 @@
+name: Stage 2 foundation build
+
+on:
+  pull_request:
+    paths:
+      - "app/admin/**"
+      - "app/studio/layout.tsx"
+      - "app/login/page.tsx"
+      - "middleware.ts"
+      - "lib/supabase-server.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/stage2-foundation.yml"
+  push:
+    branches:
+      - "feature/stage-2-foundation"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build application
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: stage2-build-placeholder
+          NEXT_PUBLIC_SITE_URL: https://example.invalid
