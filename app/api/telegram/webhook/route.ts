@@ -1251,27 +1251,27 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  const audioCount=Array.isArray(refs.audios)?refs.audios.length:0;
  const ratio=flow.supports_aspect?String(flow.ratio||"Belum dipilih"):"Otomatis sesuai model";
  const prompt=String(flow.prompt||"");
- const promptInfo=!prompt?"":flow.prompt_from_file
-  ? "\n\n📄 Prompt dari file: "+String(flow.prompt_file_name||"prompt.txt")+
-    "\nSeluruh isi file berhasil dibaca ("+prompt.length.toLocaleString("id-ID")+" karakter)."+
-    "\nIsi prompt lengkap akan digunakan saat generate."
-  : "\n\n📝 Prompt sudah tersimpan ("+prompt.length.toLocaleString("id-ID")+" karakter)."+
-    "\nIsi prompt lengkap akan digunakan saat generate.";
+ const promptInfo=!prompt?"\nPrompt: Tidak diperlukan":flow.prompt_from_file
+  ? "\n\n📄 Prompt dari file: "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)."
+  : "\n\nPrompt:\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
  const message="🧾 KONFIRMASI GENERATE VIDEO\n\n"+
   "Model: "+String(flow.label||"KAZAMA Video")+
   "\nHarga: "+(admin?"GRATIS ADMIN":"Rp"+cost.toLocaleString("id-ID"))+
   "\nSaldo sekarang: Rp"+balance.toLocaleString("id-ID")+
   "\nSisa setelah generate: Rp"+remaining.toLocaleString("id-ID")+
   "\nDurasi: "+Number(flow.duration||0)+" detik"+
+  (flow.model_id==="wan3_ref_720p_30s"?"\nTotal durasi video acuan: "+Number(flow.total_video_duration||0)+" detik":"")+
+  (flow.model_id==="upscale_video"?"\nSkala: "+Number(flow.scale||2)+"x\nFPS: "+Number(flow.fps||60):"")+
   "\nRasio: "+ratio+
   "\nReferensi: "+imageCount+" foto · "+videoCount+" video · "+audioCount+" audio"+
   promptInfo+
   "\n\n"+(enough?"Video hanya akan dibuat setelah tombol konfirmasi ditekan.":"⚠️ Saldo tidak cukup. Silakan isi saldo atau batalkan.");
  await saveFlow(telegramId,chatId,{...flow,step:"confirm"});
  const buttons:any[]=[];
- if(enough)buttons.push([{text:"✅ YA, GENERATE SEKARANG",callback_data:"pb_confirm"}]);
+ if(enough)buttons.push([{text:"Generate",callback_data:"pb_confirm"}]);
+ else buttons.push([{text:"Isi Saldo",callback_data:"menu_credits"}]);
  if(Number(flow.prompt_max||0)>0)buttons.push([{text:"✏️ UBAH PROMPT",callback_data:"pb_edit_prompt"}]);
- buttons.push([{text:"❌ BATALKAN GENERATE",callback_data:"pb_cancel"}]);
+ buttons.push([{text:"Batal",callback_data:"pb_cancel"}]);
  await say(chatId,message,{inline_keyboard:buttons});
 }
 async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,flow:any) {
@@ -1306,6 +1306,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  if(!finished) { await saveFlow(telegramId,chatId,null); await say(chatId,"⏳ Video masih diproses. Periksa riwayat KAZAMA AI beberapa saat lagi."); return; }
  await sendUniverseAiVideo(chatId,String(finished.url),"✅ VIDEO SELESAI · "+model.name+"\nKAZAMA AI");
  await saveFlow(telegramId,chatId,null);
+ await say(chatId,"Video berhasil dibuat. Mau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Generate Lagi",callback_data:"pb_again:"+model.id}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});
 }
 
 async function showVideoModels(chatId: number, telegramId: number, origin: string) {
@@ -2177,6 +2178,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if(action==="pb_offline"){await say(chatId,"🔴 Model sedang offline sementara. Silakan pilih model lain.");return;}
   if(action.startsWith("pb_select:")){await showPosbotModelCard(chatId,action.slice(9));return;}
   if(action.startsWith("pb_start:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
+  if(action.startsWith("pb_again:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
   if(action==="pb_back"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"){await showPosbotModels(chatId,origin,"all");return;}await showPosbotModelCard(chatId,String(f.model_id));return;}
   if(action.startsWith("pb_mode:")){
     const f=await readFlow(telegramId),mode=action.slice(8);
