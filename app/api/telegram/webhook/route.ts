@@ -482,9 +482,8 @@ async function showAffiliate(chatId: number, telegramId: number, origin: string)
     "Penarikan tidak langsung dikirim. Setiap pengajuan menunggu pemeriksaan dan persetujuan admin terlebih dahulu.\n\n" +
     "RIWAYAT PENARIKAN\n" + (recent || "Belum ada pengajuan penarikan.") + "\n\nSaldo affiliate Telegram terpisah dari Website.",
     { inline_keyboard: [
-      [{ text: "💸 AJUKAN PENARIKAN", callback_data: "affiliate_withdraw_start" }],
-      [{ text: "🔄 PERBARUI STATUS", callback_data: "menu_affiliate" }],
-      [{ text: "↩️ MENU UTAMA", callback_data: "open_menu" }]
+      [{ text: "💸 Tarik", callback_data: "affiliate_withdraw_start" }, { text: "🔄 Perbarui", callback_data: "menu_affiliate" }],
+      [{ text: "↩️ Menu Utama", callback_data: "open_menu" }]
     ] }
   );
   if (data.admin_totals && Array.isArray(data.admin_accounts)) {
@@ -521,11 +520,13 @@ async function showCredits(chatId: number, telegramId: number) {
     ["CREATOR · PALING LARIS", 100000, 100000], ["STUDIO", 200000, 200000],
     ["BUSINESS", 500000, 500000], ["ULTIMATE", 1000000, 1000000]
   ];
-  const rows = packages.map(([name, credits, price], index) => [{ text: String(name) + " · Rp" + Number(price).toLocaleString("id-ID"), callback_data: "topup_pkg:" + index }]);
+  const rows: any[] = [];
+  for (let i = 0; i < packages.length; i += 2) {
+    rows.push(packages.slice(i, i + 2).map(([name, credits, price], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · " + (Number(price) / 1000) + "K", callback_data: "topup_pkg:" + (i + offset) })));
+  }
   const pendingGenerator = await readFlow(telegramId);
   if (pendingGenerator?.provider === "posbot" && pendingGenerator.step === "confirm") rows.push([{ text: "↩️ Lanjutkan Generate", callback_data: "pb_check_balance" }]);
-  rows.push([{ text: "🆘 Bantuan pembayaran", callback_data: "support_category:payment_issue" }]);
-  rows.push([{ text: "↩️ MENU UTAMA", callback_data: "open_menu" }]);
+  rows.push([{ text: "🆘 Bantuan Pembayaran", callback_data: "support_category:payment_issue" }, { text: "↩️ Menu Utama", callback_data: "open_menu" }]);
   await say(chatId,
     "💳 SALDO & HARGA RUPIAH\n\nSaldo tersedia: Rp" + account.credits.toLocaleString("id-ID") + "\n\nPAKET ISI SALDO KAZAMA AI\n" +
     packages.map(([name, credits, price]) => "• " + name + ": Rp" + Number(price).toLocaleString("id-ID")).join("\n") +
@@ -552,8 +553,7 @@ async function showAccount(chatId: number, telegramId: number, from: any = {}) {
     "\nDibuat: " + new Date(account.profile.created_at).toLocaleDateString("id-ID") +
     "\n\nRIWAYAT SALDO RUPIAH TERBARU\n" + history,
     { inline_keyboard: [
-      [{ text: "💰 Refresh Saldo Rupiah", callback_data: "menu_credits" }],
-      [{ text: "↩️ MENU UTAMA", callback_data: "open_menu" }]
+      [{ text: "💰 Refresh Saldo", callback_data: "menu_credits" }, { text: "↩️ Menu Utama", callback_data: "open_menu" }]
     ] }
   );
 }
@@ -562,13 +562,10 @@ async function showHelp(chatId: number) {
   await say(chatId,
     "🆘 PUSAT BANTUAN · KAZAMA AI\n\nPilih kategori kendala untuk membuat laporan langsung ke tim admin.\n\n• Video gagal dibuat\n• Rupiah atau saldo bermasalah\n• Upload foto / video / audio\n• Akun Telegram\n• Pembayaran dan top up",
     { inline_keyboard: [
-      [{ text: "🎬 Video gagal dibuat", callback_data: "support_category:generation_failed" }],
-      [{ text: "💳 Rupiah / saldo", callback_data: "support_category:credit_issue" }],
-      [{ text: "📎 Upload referensi", callback_data: "support_category:upload_issue" }],
-      [{ text: "👤 Akun / login", callback_data: "support_category:account_issue" }],
-      [{ text: "💰 Pembayaran / top up", callback_data: "support_category:payment_issue" }],
-      [{ text: "Lainnya", callback_data: "support_category:other" }],
-      [{ text: "↩️ MENU UTAMA", callback_data: "open_menu" }]
+      [{ text: "🎬 Video Gagal", callback_data: "support_category:generation_failed" }, { text: "💳 Saldo", callback_data: "support_category:credit_issue" }],
+      [{ text: "📎 Upload", callback_data: "support_category:upload_issue" }, { text: "👤 Akun", callback_data: "support_category:account_issue" }],
+      [{ text: "💰 Pembayaran", callback_data: "support_category:payment_issue" }, { text: "Lainnya", callback_data: "support_category:other" }],
+      [{ text: "↩️ Menu Utama", callback_data: "open_menu" }]
     ] }
   );
 }
@@ -591,8 +588,7 @@ async function showAdminPanel(chatId: number, telegramId: number, origin: string
     "\nLaporan bantuan aktif: " + Number(tickets || 0).toLocaleString("id-ID") +
     "\nSaldo Rupiah pelanggan dikelola melalui sistem dompet KAZAMA.\n\nPilih pemeriksaan:",
     { inline_keyboard: [
-      [{ text: "📨 Lihat laporan bantuan terbaru", callback_data: "admin_tickets" }],
-      [{ text: "↩️ MENU UTAMA", callback_data: "open_menu" }]
+      [{ text: "📨 Laporan Bantuan", callback_data: "admin_tickets" }, { text: "↩️ Menu Utama", callback_data: "open_menu" }]
     ] }
   );
 }
