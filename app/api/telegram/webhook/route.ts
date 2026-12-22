@@ -1,17 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { request as httpsRequest } from "node:https";
-import { once } from "node:events";
 import { createClient } from "@supabase/supabase-js";
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import ffmpegPath from "ffmpeg-static";
-import { UNIVERSE_VIDEO_MODELS, getUniversePriceOptions, getUniverseModeRule, getUniverseVideoModel } from "@/lib/universeai-video-catalog";
-import { getUniverseAvailability } from "@/lib/universeai-availability";
-import { issueUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { POSBOT_MODEL_CATALOG, getPosbotModel } from "@/lib/posbot-catalog";
 import { getVideoInputSteps, getVideoStepIndex, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
 
@@ -107,35 +97,6 @@ async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:strin
   if (!response.ok || !data.ok) throw new Error("Telegram belum dapat menerima file video. Hasil tetap tersimpan di riwayat KAZAMA.");
   return data;
 }
-function telegramModelLabel(value:any) {
-  const raw=String(value||"KAZAMA AI").trim();
-  if (/^Seedance 2\.5 (?:Omni Reference|G1|G2|S1) 30s$|^Seedance 2\.5 30s$/i.test(raw)) return raw;
-  const normalized=raw.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-  const aliases:[RegExp,string][]=[
-    [/seedance 2 5 tk 480p|seedance 2 5 prime s1 30s(?: 480p)?/,"KAZAMA Video Engine 2.5 PRIME S1 30s"],
-    [/seedance 2 5 jw flash 720p|seedance 2 5 flash s1 30s(?: 720p)?/,"KAZAMA Video Engine 2.5 Flash S1 30s"],
-    [/seedance 2 5 7 720p|seedance 2 5 s1 30s/,"KAZAMA Video Engine 2.5 S1 30s"],
-    [/seedance 2 5 ty 480p|seedance 2 5 vip 30s(?: 480p)?/,"KAZAMA Video Engine 2.5 VIP 30s"],
-    [/seedance 2 5 ty xc 480p|seedance 2 5 vip2 30s(?: 480p)?/,"KAZAMA Video Engine 2.5 VIP2 30s"],
-    [/seedance 2 5 max 720p|seedance 2 5 max s1/,"KAZAMA Video Engine 2.5 MAX S1"],
-    [/seedance 2 5 mo 720p|seedance 2 5 max s3/,"KAZAMA Video Engine 2.5 MAX S3"],
-    [/seedance 2 5 zh 720p 2|seedance 2 5 max s4/,"KAZAMA Video Engine 2.5 MAX S4"],
-    [/wan 4 0 am 480p|happywan hemat 20s/,"KAZAMA Video Engine Hemat 20s"],
-    [/hj happywan 480p|happywan s1 45s/,"KAZAMA Video Engine S1 45s"],
-    [/wan 4 0 plus 1 720p|happywan hd 30s|happywan 30s hd/,"KAZAMA Video Engine 30s"],
-    [/hj happywan 1080p|happywan s3 45s/,"KAZAMA Video Engine S3 45s"]
-  ];
-  const match=aliases.find(([pattern])=>pattern.test(normalized));
-  if(match)return match[1];
-  const matchMuse=raw.match(/^a?-?mu1musevideo(\d+)s[-_](?:\d+p)$/i);
-  if(matchMuse)return "Muse Video "+matchMuse[1]+"s";
-  const clean=raw.replace(/seedance(?:\s*of\s*legends)?|happy\s*wan|muse\s*ai/ig,"KAZAMA Video Engine").replace(/nexa\s*bot|relayrouter|dola(?:\s*pool)?|agnes(?:\s*ai)?/ig,"KAZAMA Video Engine").replace(/\b\d{3,4}\s*p\b/gi,"").replace(/\b(?:SD|HD|FHD|QHD|UHD)\b/gi,"").replace(/\s*[·|:/_-]\s*/g," ").replace(/\s{2,}/g," ").trim(); 
-  return clean.replace(/universe\s*ai|universeai|universal\s*ai/ig,"KAZAMA Video Engine")||"KAZAMA AI";
-}
-
-type CallbackMessageContext = { messageId: number };
-const callbackMessageContext = new AsyncLocalStorage<CallbackMessageContext>();
-
 async function rememberMenuMessage(chatId: number, messageId: number) {
   try {
     const { error } = await dbAdmin().from("telegram_menu_messages").upsert({ chat_id: chatId, message_id: messageId, updated_at: new Date().toISOString() }, { onConflict: "chat_id" });
