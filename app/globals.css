@@ -47,3 +47,94 @@ button, input { font: inherit; }
 .form input[type="file"] { padding:10px; font-size:13px; }
 .form button:disabled { opacity:.6; cursor:not-allowed; }
 .textButton { background:transparent; color:#c4b5fd; border:0; padding:0; cursor:pointer; font-weight:700; }
+
+
+/* Studio form layout */
+form.panel {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  max-width: 900px;
+}
+form.panel > label {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+}
+form.panel > label > .notice {
+  margin: 0;
+}
+form.panel input,
+form.panel select,
+form.panel textarea {
+  min-width: 0;
+  width: 100%;
+}
+form.panel input[type="file"] {
+  display: block;
+  padding: 12px;
+  border: 1px dashed rgba(196,181,253,.35);
+  border-radius: 12px;
+  background: rgba(23,32,51,.72);
+  color: var(--muted);
+}
+form.panel textarea {
+  min-height: 132px;
+  resize: vertical;
+}
+form.panel > .actions {
+  margin: 0;
+  gap: 10px;
+}
+form.panel > .actions .button {
+  flex: 1 1 180px;
+}
+form.panel > .grid {
+  padding: 0;
+  gap: 14px;
+}
+form.panel > button[type="submit"] {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 2px;
+  cursor: pointer;
+}
+form.panel .panel {
+  min-width: 0;
+  padding: 16px;
+}
+form.panel video {
+  display: block;
+  max-height: 560px;
+  background: #000;
+}
+form.panel .notice[role="alert"] {
+  padding: 12px 14px;
+  border: 1px solid rgba(248,113,113,.35);
+  border-radius: 12px;
+  background: rgba(127,29,29,.16);
+  color: #fecaca;
+}
+.nav {
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.nav span {
+  max-width: min(42vw, 260px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .shell { width: min(100% - 28px, 1080px); }
+  .topbar { gap: 12px; padding: 17px 0; }
+  .brand { font-size: 17px; }
+  .nav { gap: 10px; font-size: 12px; }
+  form.panel { padding: 16px; gap: 16px; border-radius: 16px; }
+  form.panel > .actions .button { flex: 1 1 100%; }
+  form.panel .notice[style] { overflow-wrap: anywhere; }
+}
