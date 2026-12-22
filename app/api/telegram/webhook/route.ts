@@ -1236,7 +1236,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  const audioCount=Array.isArray(refs.audios)?refs.audios.length:0;
  const ratio=flow.supports_aspect?String(flow.ratio||"Belum dipilih"):"Otomatis sesuai model";
  const prompt=String(flow.prompt||"");
- const promptInfo=flow.prompt_from_file
+ const promptInfo=!prompt?"":flow.prompt_from_file
   ? "\n\n📄 Prompt dari file: "+String(flow.prompt_file_name||"prompt.txt")+
     "\nSeluruh isi file berhasil dibaca ("+prompt.length.toLocaleString("id-ID")+" karakter)."+
     "\nIsi prompt lengkap akan digunakan saat generate."
@@ -2137,9 +2137,26 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await say(chatId,"🔴 Model sedang offline sementara. Silakan pilih model lain.");return;}
   if(action.startsWith("pb_model:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
+  if(action.startsWith("pb_mode:")){
+    const f=await readFlow(telegramId),mode=action.slice(8);
+    if(!f||f.provider!=="posbot"||f.step!=="mode"||!["t2v","i2v","r2v"].includes(mode))throw new Error("Pilihan mode tidak berlaku.");
+    const next={...f,mode,step:mode==="t2v"?"prompt":"refs"};
+    await saveFlow(telegramId,chatId,next);
+    if(mode==="t2v"){await say(chatId,"✍️ TULIS PROMPT VIDEO\n\nMaksimal "+Number(f.prompt_max).toLocaleString("id-ID")+" karakter.");return;}
+    await promptPosbotReferences(chatId,next);return;
+  }
   if(action.startsWith("pb_ratio:")){const f=await readFlow(telegramId);const ratio=action.slice(9);if(!f||f.provider!=="posbot"||f.step!=="aspect"||!f.supports_aspect||!["9:16","16:9"].includes(ratio))throw new Error("Pilihan rasio tidak berlaku.");await saveFlow(telegramId,chatId,{...f,ratio,step:"refs"});const model=POSBOT_MODELS.find(x=>x.id===String(f.model_id));await say(chatId,"Rasio dipilih: "+ratio+"\n\n🎬 "+String(f.label||model?.name||"Model video")+"\nKirim 1–"+Number(f.max_images||model?.max||1)+" foto referensi (satu per satu). Setelah selesai tekan tombol lanjut.\nVideo referensi tidak diperlukan.",{inline_keyboard:[[{text:"SELESAI REFERENSI & LANJUT",callback_data:"pb_refs_done"}],[{text:"BATALKAN",callback_data:"pb_cancel"}]]});return;}
   if(action==="pb_cancel"){await saveFlow(telegramId,chatId,null);await showPosbotModels(chatId,origin,"all");return;}
-  if(action==="pb_refs_done"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="refs")throw new Error("Sesi model tidak aktif.");const n=Array.isArray(f.refs?.images)?f.refs.images.length:0;if(n<1||n>Number(f.max_images))throw new Error("Kirim minimal 1 foto referensi dan jangan melebihi batas model.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await say(chatId,"✍️ PILIH CARA MENGIRIM PROMPT\n\nKamu bisa mengetik prompt langsung atau mengirim file .txt.",{inline_keyboard:[[{text:"✍️ TULIS PROMPT",callback_data:"pb_prompt_text"}],[{text:"📄 KIRIM FILE TXT",callback_data:"pb_prompt_file"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});return;}
+  if(action==="pb_refs_done"){
+    const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="refs")throw new Error("Sesi model tidak aktif.");
+    const ni=Array.isArray(f.refs?.images)?f.refs.images.length:0,nv=Array.isArray(f.refs?.videos)?f.refs.videos.length:0,na=Array.isArray(f.refs?.audios)?f.refs.audios.length:0;
+    const id=String(f.model_id||"");
+    const valid=id==="wan3_ref_720p_30s"?(ni+nv>=1&&ni<=9&&nv<=5):id==="kling4_ref_720p_15s"?(ni>=1&&ni<=10&&nv<=5):id==="kling_30_std"?(ni===1&&nv===1):id==="upscale_video"?(nv===1):id==="sd26_720p_30s"?(ni<=10&&na<=1):((ni>=1&&ni<=Number(f.max_images||0)));
+    if(!valid)throw new Error("Jumlah foto, video, atau audio referensi belum sesuai persyaratan model.");
+    if(Number(f.prompt_max||0)<=0){await saveFlow(telegramId,chatId,{...f,prompt:"",step:"confirm"});await showPosbotConfirmation(chatId,telegramId,{...f,prompt:""});return;}
+    await saveFlow(telegramId,chatId,{...f,step:"prompt"});
+    await say(chatId,"✍️ PILIH CARA MENGIRIM PROMPT\n\nKamu bisa mengetik prompt langsung atau mengirim file .txt.",{inline_keyboard:[[{text:"✍️ TULIS PROMPT",callback_data:"pb_prompt_text"}],[{text:"📄 KIRIM FILE TXT",callback_data:"pb_prompt_file"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});return;
+  }
   if(action==="pb_edit_prompt"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="confirm")throw new Error("Sesi ubah prompt sudah tidak berlaku.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await say(chatId,"✏️ UBAH PROMPT VIDEO\n\nPilih cara mengirim prompt baru.",{inline_keyboard:[[{text:"✍️ TULIS PROMPT",callback_data:"pb_prompt_text"}],[{text:"📄 KIRIM FILE TXT",callback_data:"pb_prompt_file"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});return;}
   if(action==="pb_prompt_text"||action==="pb_prompt_file"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="prompt")throw new Error("Tahap prompt sudah tidak berlaku.");await saveFlow(telegramId,chatId,f);await say(chatId,action==="pb_prompt_file"?"📄 KIRIM FILE PROMPT .TXT\n\nLampirkan file .txt sebagai dokumen. File harus berformat UTF-8 dan maksimal 128 KB.":"✍️ TULIS PROMPT VIDEO\n\nKetik prompt video lalu kirim sebagai pesan. Maksimal "+Number(f.prompt_max).toLocaleString("id-ID")+" karakter.");return;}
   if(action==="pb_confirm"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="confirm")throw new Error("Konfirmasi sudah tidak berlaku.");await sendPosbotGenerate(chatId,telegramId,origin,f);return;}
