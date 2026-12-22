@@ -109,9 +109,9 @@ export async function POST(request: Request) {
       method: "POST", headers: { Authorization: "Bearer " + providerKey, "Content-Type": "application/json" },
       body: JSON.stringify(providerPayload), signal: AbortSignal.timeout(30000)
     });
-    const data = await response.json().catch(() => ({})) as { ok?: boolean; job_id?: string; status?: string };
-    if (!response.ok || data.ok === false || !data.job_id) throw new Error("submit_failed");
-    await admin.from("generation_jobs").update({ status: "submitted", provider_task_id: data.job_id, provider_job_id: data.job_id, updated_at: new Date().toISOString() }).eq("id", jobId);
+    const data = await response.json().catch(() => ({})) as { success?: boolean; job_code?: string; status?: string };
+    if (!response.ok || data.success !== true || !data.job_code) throw new Error("submit_failed");
+    await admin.from("generation_jobs").update({ status: "submitted", provider_task_id: data.job_code, provider_job_id: data.job_code, updated_at: new Date().toISOString() }).eq("id", jobId);
     return NextResponse.json({ ok: true, job_id: jobId, status: data.status || "submitted", price_idr: model.priceIdr, model_label: model.name });
   } catch {
     await admin.from("generation_jobs").update({ status: "failed", error_message: "Permintaan gagal dikirim.", updated_at: new Date().toISOString() }).eq("id", jobId);
