@@ -809,9 +809,9 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
   if(state.job?.status==="failed") { const failure:any=new Error("Video belum berhasil diproses. Pengembalian biaya sedang diproses."); failure.retryWithNewKey=true; throw failure; }
  }
  if(!finished) { await saveFlow(telegramId,chatId,null); await sayVideoGenerator(chatId,"⏳ Video masih diproses. Periksa riwayat KAZAMA AI beberapa saat lagi."); return; }
- await sendUniverseAiVideo(chatId,String(finished.url),"✅ VIDEO SELESAI · "+model.name+"\nKAZAMA AI");
+ await sendUniverseAiVideo(chatId,String(finished.url),"VIDEO SELESAI · "+model.name+"\nResolusi: "+model.resolution+"\nKAZAMA AI");
  await saveFlow(telegramId,chatId,null);
- await sayVideoGenerator(chatId,"Video berhasil dibuat. Mau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Generate Lagi dengan Model Ini",callback_data:"pb_again:"+model.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});
+ await sayVideoGenerator(chatId,"Video berhasil dibuat.\nModel: "+model.name+"\nResolusi: "+model.resolution+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Generate Lagi dengan Model Ini",callback_data:"pb_again:"+model.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});
 }
 
 async function showVideoModels(chatId: number, telegramId: number, origin: string) {
