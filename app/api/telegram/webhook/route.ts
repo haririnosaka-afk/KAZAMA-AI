@@ -1622,7 +1622,32 @@ async function sendSeedanceGenerate(chatId: number, telegramId: number, origin: 
 async function handleMediaMessage(chatId: number, telegramId: number, origin: string, message: any) {
   const flow = await readFlow(telegramId);
   if (flow?.provider === "universeai") return handleUniverseMediaMessage(chatId, telegramId, origin, flow, message);
-  if(flow?.provider==="posbot"){if(flow.step!=="refs") {await say(chatId,"Tahap foto referensi sudah selesai. Kirim prompt video.");return true;}const photoId=message.photo?.length?String(message.photo[message.photo.length-1].file_id):"";const doc=message.document;const isImage=photoId|| (doc?.file_id&&/^image\\//i.test(String(doc.mime_type||"")));if(!isImage){await say(chatId,"Model ini hanya menerima foto referensi. Kirim JPG, PNG, atau WEBP.");return true;}const refs=Array.isArray(flow.refs?.images)?flow.refs.images:[];if(refs.length>=Number(flow.max_images)) {await say(chatId,"Batas foto referensi model sudah tercapai.");return true;}const kindLabel="Foto";const progress=await say(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+kindLabel+"\nProgres unggah: 5%\n"+telegramProgressBar(5)+"\n\nBot sedang menyiapkan file. Tunggu konfirmasi selesai.");const progressId=Number(progress?.result?.message_id||0);let pct=5;const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(progressId)updateTelegramUploadProgress(chatId,progressId,pct,kindLabel);},700);let url="";try{url=await uploadPosbotTelegramImage(telegramId,photoId||String(doc.file_id));}finally{clearInterval(ticker);}if(progressId)updateTelegramUploadProgress(chatId,progressId,100,kindLabel);await saveFlow(telegramId,chatId,{...flow,refs:{images:[...refs,url]}});await say(chatId,"✅ FOTO REFERENSI BERHASIL DIUNGGAH\n\nFoto "+(refs.length+1)+" dari "+Number(flow.max_images)+" tersimpan.\nKirim foto berikutnya atau tekan tombol selesai.",{inline_keyboard:[[{text:"✅ SELESAI & LANJUTKAN",callback_data:"pb_refs_done"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});return true;}
+  if(flow?.provider==="posbot"){
+    if(flow.step!=="refs"){await say(chatId,"Tahap referensi sudah selesai. Lanjutkan sesuai instruksi bot.");return true;}
+    const photoId=message.photo?.length?String(message.photo[message.photo.length-1].file_id):"";
+    const videoId=message.video?.file_id||message.video_note?.file_id||message.animation?.file_id?String(message.video?.file_id||message.video_note?.file_id||message.animation?.file_id):"";
+    const audioId=message.audio?.file_id||message.voice?.file_id||(String(message.document?.mime_type||"").startsWith("audio/")?message.document?.file_id:"");
+    const doc=message.document||{},documentId=String(doc.file_id||"");
+    let kind:"image"|"video"|"audio"|""="",fileId="";
+    if(photoId){kind="image";fileId=photoId;} else if(videoId){kind="video";fileId=videoId;} else if(audioId){kind="audio";fileId=String(audioId);}
+    else if(documentId){const mime=String(doc.mime_type||"").toLowerCase(),name=String(doc.file_name||"").toLowerCase();if(mime.startsWith("image/")||/\.(jpe?g|png|webp)$/i.test(name)){kind="image";fileId=documentId;}else if(mime.startsWith("video/")||/\.(mp4|mov|m4v|webm)$/i.test(name)){kind="video";fileId=documentId;}else if(mime.startsWith("audio/")||/\.(mp3|m4a|aac|ogg|wav)$/i.test(name)){kind="audio";fileId=documentId;}}
+    if(!kind||!fileId){await say(chatId,"Jenis file belum sesuai. Kirim foto, video, atau audio sesuai kebutuhan model.");return true;}
+    const field=kind==="image"?"images":kind==="video"?"videos":"audios";
+    const limit=Number(kind==="image"?flow.max_images:kind==="video"?flow.max_videos:flow.max_audio)||0;
+    const current=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
+    if(limit<1||current.length>=limit){await say(chatId,"Batas referensi "+field+" untuk model ini sudah tercapai atau jenis file tidak didukung.");return true;}
+    const label=kind==="image"?"Foto":kind==="video"?"Video":"Audio";
+    const progress=await say(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+label+"\nProgres unggah: 5%\n"+telegramProgressBar(5)+"\n\nBot sedang menyiapkan file.");
+    const progressId=Number(progress?.result?.message_id||0);let pct=5;
+    const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(progressId)updateTelegramUploadProgress(chatId,progressId,pct,label);},700);
+    let url="";try{url=await uploadPosbotTelegramMedia(telegramId,fileId,kind);}finally{clearInterval(ticker);}
+    if(progressId)updateTelegramUploadProgress(chatId,progressId,100,label);
+    const nextRefs={...(flow.refs||{}),[field]:[...current,url]};
+    await saveFlow(telegramId,chatId,{...flow,refs:nextRefs});
+    const counts=["images","videos","audios"].filter(k=>Number(flow[k==="images"?"max_images":k==="videos"?"max_videos":"max_audio"])>0).map(k=>k+": "+nextRefs[k].length+"/"+Number(flow[k==="images"?"max_images":k==="videos"?"max_videos":"max_audio"])).join("\n");
+    await say(chatId,"✅ "+label.toUpperCase()+" REFERENSI BERHASIL DIUNGGAH\n\n"+counts+"\nKirim file berikutnya atau tekan selesai.",{inline_keyboard:[[{text:"✅ SELESAI & LANJUTKAN",callback_data:"pb_refs_done"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});
+    return true;
+  }
   if (flow?.provider === "seedance") { await saveFlow(telegramId, chatId, null); await say(chatId, "Model tersebut sudah tidak tersedia. Ketik /video untuk memilih model yang aktif."); return true; }
   if (flow && flow.provider !== "seedance") { await saveFlow(telegramId, chatId, null); return false; }
   if (flow?.step === "refs_uploading") return true;
