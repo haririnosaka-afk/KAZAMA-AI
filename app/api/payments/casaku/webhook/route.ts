@@ -12,6 +12,7 @@ export async function POST(request: Request) {
   if (!secret || !supabaseUrl || !serviceKey) return NextResponse.json({ ok: false }, { status: 503 });
 
   const rawBody = Buffer.from(await request.arrayBuffer());
+  if (rawBody.length === 0 || rawBody.length > 1024 * 1024) return NextResponse.json({ ok: false }, { status: 400 });
   const signature = request.headers.get("x-casaku-signature") || "";
   if (!/^[a-fA-F0-9]{64}$/.test(signature)) return NextResponse.json({ ok: false }, { status: 401 });
 
@@ -21,11 +22,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 
-  const payload = JSON.parse(rawBody.toString("utf8")) as {
-    transactionId?: string; amount?: number; status?: string;
-  };
-  if (payload.status !== "paid" || typeof payload.transactionId !== "string" || !Number.isSafeInteger(payload.amount)) {
-    return NextResponse.json({ ok: true, ignored: true });
+  let payload: { transactionId?: string; amount?: number; status?: string };
+  try {
+    payload = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+  if (payload.status !== "paid") return NextResponse.json({ ok: true, ignored: true });
+  if (typeof payload.transactionId !== "string" || payload.transactionId.length < 1 ||
+      payload.transactionId.length > 200 || !Number.isSafeInteger(payload.amount) || Number(payload.amount) <= 0) {
+    return NextResponse.json({ ok: false }, { status: 400 });
   }
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
