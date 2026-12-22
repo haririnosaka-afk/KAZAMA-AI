@@ -14,6 +14,12 @@ export default function LoginPage() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [mode,setMode] = useState<"login"|"signup">("login");
+  const [nextPath,setNextPath] = useState("/studio");
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("next") || "/studio";
+    setNextPath(requested.startsWith("/") && !requested.startsWith("//") ? requested : "/studio");
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -49,9 +55,9 @@ export default function LoginPage() {
     try {
       const supabase=createSupabaseBrowserClient();
       if(mode==="signup") {
-        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next=/studio"}});
+        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(nextPath)}});
         if(error)throw error;
-        if(data.session)router.replace("/studio");
+        if(data.session)router.replace(nextPath);
         else setMessage("Pendaftaran berhasil. Periksa email untuk mengonfirmasi akun.");
       } else {
         const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
