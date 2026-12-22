@@ -10,17 +10,17 @@ export default function HomePage() {
         </nav>
       </header>
       <section className="hero">
-        <div className="eyebrow">Creative AI workspace</div>
-        <h1>Wujudkan ide.<br />Ciptakan karya.</h1>
-        <p>KAZAMA AI adalah ruang kreatif untuk membuat dan mengelola karya berbasis AI.</p>
+        <div className="eyebrow">RUANG KREATIF BERBASIS AI</div>
+        <h1>Mulai dari ide.<br />Jadikan karya.</h1>
+        <p>Buat video kreatif dengan alur yang praktis melalui satu akun KAZAMA AI.</p>
         <div className="actions">
           <Link className="button" href="/login">Buka Studio</Link>
         </div>
       </section>
       <section className="grid">
-        <article className="panel"><h2>Studio kreatif</h2><p>Ruang kerja untuk membuat karya berbasis AI.</p></article>
-        <article className="panel"><h2>Akun terpadu</h2><p>Masuk ke akun untuk mengakses Studio dan saldo.</p></article>
-        <article className="panel"><h2>Web dan Telegram</h2><p>Gunakan akun KAZAMA untuk pengalaman yang terhubung.</p></article>
+        <article className="panel"><h2>Buat karya dengan AI</h2><p>Pilih model dan mulai buat video sesuai kebutuhanmu.</p></article>
+        <article className="panel"><h2>Satu akun untuk semua</h2><p>Akses Studio dan saldo menggunakan akun KAZAMA AI.</p></article>
+        <article className="panel"><h2>Terhubung di web dan Telegram</h2><p>Nikmati pengalaman KAZAMA AI melalui website dan bot Telegram.</p></article>
       </section>
       <footer className="footer">© {new Date().getFullYear()} KAZAMA AI</footer>
     </main>

@@ -17,7 +17,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.has("telegram_error")) setMessage("Login Telegram tidak berhasil atau kedaluwarsa. Silakan coba lagi.");
+    if (params.has("telegram_error")) setMessage("Login Telegram gagal atau sesi telah kedaluwarsa. Silakan coba kembali.");
     (window as any).onTelegramAuth = async (telegramUser: Record<string, unknown>) => {
       setBusy(true); setMessage("");
       try {
@@ -76,21 +76,21 @@ export default function LoginPage() {
     <main className="shell">
       <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><Link className="nav" href="/">Beranda</Link></header>
       <section className="hero" style={{maxWidth:520}}>
-        <div className="eyebrow">Akun KAZAMA</div>
-        <h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>{mode==="login"?"Masuk akun":"Buat akun"}</h1>
+        <div className="eyebrow">AKUN KAZAMA AI</div>
+        <h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>{mode==="login"?"Masuk ke akun":"Daftar akun"}</h1>
         <div className="panel">
           <form className="form" onSubmit={submit}>
-            <label>Email<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label>
-            <label>Kata sandi<input type="password" autoComplete={mode==="login"?"current-password":"new-password"} minLength={6} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimal 6 karakter"/></label>
-            <button className="button" type="submit" disabled={busy}>{busy?"Memproses...":mode==="login"?"Masuk":"Daftar"}</button>
+            <label>Alamat email<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label>
+            <label>Kata sandi<input type="password" autoComplete={mode==="login"?"current-password":"new-password"} minLength={6} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Masukkan minimal 6 karakter"/></label>
+            <button className="button" type="submit" disabled={busy}>{busy?"Sedang diproses...":mode==="login"?"Masuk":"Daftar"}</button>
           </form>
-          <button className="button secondary" style={{width:"100%",marginTop:12}} onClick={google} disabled={busy}>Lanjutkan dengan Google</button>
+          <button className="button secondary" style={{width:"100%",marginTop:12}} onClick={google} disabled={busy}>Masuk dengan Google</button>
           <div style={{marginTop:18,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:12}}>
-            <p className="notice" style={{margin:0}}>Atau masuk dengan Telegram</p>
+            <p className="notice" style={{margin:0}}>Atau masuk menggunakan Telegram</p>
             <div ref={telegramMount} style={{width:"100%",minHeight:44,display:"flex",justifyContent:"center",alignItems:"center"}} />
           </div>
           {message&&<p className="notice" role="status">{message}</p>}
-          <p className="notice">{mode==="login"?"Belum punya akun?":"Sudah punya akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Daftar sekarang":"Masuk"}</button></p>
+          <p className="notice">{mode==="login"?"Belum memiliki akun?":"Sudah memiliki akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Buat akun":"Masuk"}</button></p>
         </div>
       </section>
     </main>
