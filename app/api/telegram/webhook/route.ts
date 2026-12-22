@@ -142,7 +142,7 @@ async function isRequiredGroupMember(telegramId: number, forceRefresh = false) {
 function isGeneratorCallbackAction(action: string) {
   return action === "open_video" || action === "open_universe" || action === "tool_video" || action.startsWith("pb_cat:") || action === "pb_refs_done" || action === "pb_confirm" || action === "pb_cancel" || action === "pb_prompt_text" || action === "pb_prompt_file" || action === "pb_offline" || action.startsWith("pb_") ||
     action === "seed_categories" || action === "ua_categories" || action.startsWith("seed_category:") ||
-    action === "cancel_flow" || action === "refs_done" || action === "remove_last_ref" ||
+    action === "cancel_flow" || action === "refs_done" || action === "remove_last_ref" || action === "refs_retry_hint" ||
     action === "edit_prompt" || action === "cancel_confirmation" ||
     action === "show_confirmation" || action === "confirm_generate" || action === "wan18_accept" || action === "sdur_back" || action.startsWith("seed_offline:") ||
     /^(seed_model|sdmodel|sdur|sratio|ua_model|ua_mode|ua_duration|ua_resolution|ua_aspect):/.test(action) || action.startsWith("ua_cat:") || action.startsWith("ua_page:") || action === "mc_category" || action.startsWith("mc_page:") || action.startsWith("mc_model:");
