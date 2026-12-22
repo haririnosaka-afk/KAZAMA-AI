@@ -20,7 +20,7 @@ export default async function StudioPage() {
   // Customer rupiah balance is stored in profiles.balance. wallets.balance_idr is not the active balance source.
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("display_name,balance")
+    .select("display_name,balance,is_admin")
     .eq("user_id", userId)
     .maybeSingle();
   const balance = profileError ? null : Number(profile?.balance ?? 0);
@@ -29,7 +29,7 @@ export default async function StudioPage() {
     <main className="shell">
       <nav className="nav">
         <Link className="brand" href="/">KAZAMA<span> AI</span></Link>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}><span className="muted">{claimsData.claims.email ?? ""}</span><LogoutButton /></div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}><span className="muted">{claimsData.claims.email ?? ""}</span>{profile?.is_admin ? <Link className="pill" href="/admin">Admin</Link> : null}<LogoutButton /></div>
       </nav>
       <section className="hero" style={{ paddingTop: 54 }}>
         <div className="eyebrow">WORKSPACE</div>
