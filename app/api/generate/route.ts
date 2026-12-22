@@ -1,0 +1,116 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { getKazamaModel } from "@/lib/models";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Body = {
+  model?: string;
+  prompt?: string;
+  image_urls?: string[];
+  video_urls?: string[];
+  image_url?: string;
+  video_url?: string;
+  aspect_ratio?: string;
+  upscale?: "2x" | "4x";
+  fps?: 30 | 60;
+};
+
+function safeMediaUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 4096) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !!url.hostname &&
+      url.hostname !== "localhost" && !url.hostname.endsWith(".local") &&
+      !/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url.hostname);
+  } catch { return false; }
+}
+
+function fail(message: string, status: number) {
+  return NextResponse.json({ ok: false, error: message }, { status });
+}
+
+export async function POST(request: Request) {
+  const supabase = await createSupabaseServerClient();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) return fail("Silakan masuk kembali untuk melanjutkan.", 401);
+
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const providerKey = process.env.POSBOT_API_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!key || !providerKey || !supabaseUrl) return fail("Layanan pembuatan belum siap. Silakan coba lagi nanti.", 503);
+
+  const body = await request.json().catch(() => null) as Body | null;
+  if (!body || typeof body.model !== "string" || typeof body.prompt !== "string") return fail("Data permintaan belum lengkap.", 400);
+  const model = getKazamaModel(body.model);
+  if (!model) return fail("Model yang dipilih tidak tersedia.", 400);
+  const prompt = body.prompt.trim();
+  if (!prompt || prompt.length > 20000) return fail("Prompt harus diisi dan tidak boleh melebihi batas.", 400);
+
+  const images = Array.isArray(body.image_urls) ? body.image_urls : body.image_url ? [body.image_url] : [];
+  const videos = Array.isArray(body.video_urls) ? body.video_urls : body.video_url ? [body.video_url] : [];
+  if (images.length > model.maxImages || videos.length > model.maxVideos || images.some(x => !safeMediaUrl(x)) || videos.some(x => !safeMediaUrl(x))) {
+    return fail("Referensi media tidak sesuai batas atau alamatnya tidak valid.", 400);
+  }
+  if (model.input === "r2v" && images.length === 0 && videos.length === 0) return fail("Tambahkan media referensi terlebih dahulu.", 400);
+  if (model.input === "motion-control" && (images.length !== 1 || videos.length !== 1)) return fail("Tambahkan satu foto karakter dan satu video gerakan.", 400);
+  if (model.input === "upscale" && videos.length !== 1) return fail("Tambahkan satu video yang ingin ditingkatkan kualitasnya.", 400);
+
+  const admin = createClient(supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const idempotencyKey = request.headers.get("Idempotency-Key") || crypto.randomUUID();
+  if (!/^[a-zA-Z0-9_-]{12,100}$/.test(idempotencyKey)) return fail("Permintaan tidak valid. Silakan coba kembali.", 400);
+  const { data: existing } = await admin.from("generation_jobs").select("id,status,provider_task_id,result_url").eq("user_id", auth.user.id).eq("request_idempotency_key", idempotencyKey).maybeSingle();
+  if (existing) return NextResponse.json({ ok: true, job_id: existing.id, status: existing.status, result_url: existing.result_url });
+
+  const jobId = crypto.randomUUID();
+  const referenceId = "kazama-" + jobId;
+  const duration = model.durationSeconds;
+  const resolution = model.internalResolution;
+  const aspect = body.aspect_ratio === "9:16" ? "9:16" : body.aspect_ratio === "1:1" ? "1:1" : "16:9";
+  const referenceFiles = [...images.map(url => ({ type: "image", url })), ...videos.map(url => ({ type: "video", url }))];
+  const { error: chargeError } = await admin.rpc("charge_rupiah", {
+    p_user_id: auth.user.id,
+    p_reference_id: referenceId,
+    p_amount_idr: model.priceIdr,
+    p_description: "Pembuatan " + model.name
+  });
+  if (chargeError) return fail("Saldo tidak mencukupi atau transaksi belum dapat diproses.", 402);
+
+  const { error: insertError } = await admin.from("generation_jobs").insert({
+    id: jobId, user_id: auth.user.id, status: "queued", provider: "posbot",
+    model: model.id, resolution, duration_seconds: duration, aspect_ratio: aspect,
+    prompt, reference_files: referenceFiles, customer_price_idr: model.priceIdr,
+    provider_cost_idr: model.providerCostIdr, source: "website",
+    request_idempotency_key: idempotencyKey, token_reference: referenceId
+  });
+  if (insertError) {
+    await admin.rpc("refund_rupiah", { p_user_id: auth.user.id, p_reference_id: referenceId, p_reason: "Permintaan tidak dapat disimpan" });
+    return fail("Permintaan belum dapat disimpan. Saldo akan dikembalikan otomatis.", 500);
+  }
+
+  const providerPayload: Record<string, unknown> = { model: model.id, prompt };
+  if (images.length) providerPayload.image_urls = images;
+  if (videos.length) providerPayload.video_urls = videos;
+  if (model.input === "motion-control") { providerPayload.image_url = images[0]; providerPayload.video_url = videos[0]; }
+  if (model.input === "upscale") { providerPayload.video_url = videos[0]; providerPayload.scale = body.upscale === "4x" ? "4x" : "2x"; providerPayload.fps = body.fps === 30 ? 30 : 60; }
+  if (model.id === "happywan_480p_25s") { providerPayload.image_url = images[0]; providerPayload.aspect_ratio = aspect; }
+  if (model.id === "sd26_720p_30s") providerPayload.mode = videos.length ? "r2v" : images.length ? "i2v" : "t2v";
+  if (model.id !== "happywan_ref_720p_30s" && model.id !== "happywan_ref_480p_30s" && model.id !== "happywan_ref_720p_45s" && model.id !== "happywan_ref_480p_45s") providerPayload.aspect_ratio = aspect;
+
+  try {
+    const response = await fetch("https://api.posbot.web.id/api/v1/generate", {
+      method: "POST", headers: { Authorization: "Bearer " + providerKey, "Content-Type": "application/json" },
+      body: JSON.stringify(providerPayload), signal: AbortSignal.timeout(30000)
+    });
+    const data = await response.json().catch(() => ({})) as { ok?: boolean; job_id?: string; status?: string };
+    if (!response.ok || data.ok === false || !data.job_id) throw new Error("submit_failed");
+    await admin.from("generation_jobs").update({ status: "submitted", provider_task_id: data.job_id, provider_job_id: data.job_id, updated_at: new Date().toISOString() }).eq("id", jobId);
+    return NextResponse.json({ ok: true, job_id: jobId, status: data.status || "submitted", price_idr: model.priceIdr, model_label: model.name });
+  } catch {
+    await admin.from("generation_jobs").update({ status: "failed", error_message: "Permintaan gagal dikirim.", updated_at: new Date().toISOString() }).eq("id", jobId);
+    await admin.rpc("refund_rupiah", { p_user_id: auth.user.id, p_reference_id: referenceId, p_reason: "Pembuatan gagal dikirim" });
+    return fail("Video belum berhasil dimulai. Saldo dikembalikan otomatis.", 502);
+  }
+}
