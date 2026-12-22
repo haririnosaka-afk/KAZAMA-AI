@@ -75,8 +75,15 @@ export function getVideoInputSteps(modelId: string, mode?: string): VideoInputSt
 }
 
 export function getVideoStepIndex(steps: VideoInputStep[], step: string): number {
-  const key = step === "confirm" ? "summary" : step;
-  const index = steps.findIndex((item) => item.kind === key || (item.kind === "choice" && item.key === step));
+  const aliases: Record<string, string> = {
+    confirm: "summary",
+    motion_image: "images",
+    motion_video: "videos",
+    upscale_video: "videos",
+    aspect: "ratio"
+  };
+  const key = aliases[step] || step;
+  const index = steps.findIndex((item) => item.kind === key || (item.kind === "choice" && item.key === key));
   return index < 0 ? 0 : index;
 }
 
