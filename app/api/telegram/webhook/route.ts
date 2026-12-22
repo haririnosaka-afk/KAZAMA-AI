@@ -13,7 +13,7 @@ import { UNIVERSE_VIDEO_MODELS, getUniversePriceOptions, getUniverseModeRule, ge
 import { getUniverseAvailability } from "@/lib/universeai-availability";
 import { issueUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { POSBOT_MODEL_CATALOG, getPosbotModel } from "@/lib/posbot-catalog";
-import { getVideoInputSteps, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
+import { getVideoInputSteps, getVideoStepIndex, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -295,6 +295,19 @@ async function say(chatId: number, text: string, replyMarkup?: any) {
 
 async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
   const markup=styleTelegramReplyMarkup(replyMarkup);
+  const flowButtons=Array.isArray(markup?.inline_keyboard)&&markup.inline_keyboard.flat().some((button:any)=>/^pb_(?!select:|start:|again:|offline$)/.test(String(button?.callback_data||"")));
+  if(flowButtons){
+    const {data:session}=await dbAdmin().from("telegram_video_sessions").select("pending_action").eq("telegram_chat_id",chatId).maybeSingle();
+    try{
+      const flow=JSON.parse(String(session?.pending_action||""));
+      if(flow?.provider==="posbot"&&flow.step!=="submitting"&&flow.step!=="generating"){
+        const steps=getVideoInputSteps(String(flow.model_id||""),String(flow.mode||""));
+        const index=getVideoStepIndex(steps,String(flow.step||""));
+        const title=String(steps[index]?.title||"Input");
+        text="Langkah "+(index+1)+"/"+Math.max(1,steps.length)+" - "+title+"\n\n"+text;
+      }
+    }catch{}
+  }
   const db=dbAdmin();
   const {data}=await db.from("telegram_menu_messages").select("message_id").eq("chat_id",chatId).maybeSingle();
   const messageId=Number(data?.message_id||0);
