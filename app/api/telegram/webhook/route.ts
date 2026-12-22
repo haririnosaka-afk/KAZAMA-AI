@@ -1218,11 +1218,16 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  await sayVideoGenerator(chatId,"🎬 GENERATOR EKONOMIS\nPilih model yang ingin kamu gunakan. Diurutkan dari harga termurah:",{inline_keyboard:rows});
 }
 async function promptPosbotReferences(chatId:number,flow:any) {
- const parts:string[]=[];
- if(Number(flow.max_images)>0)parts.push("foto: 0/"+Number(flow.max_images));
- if(Number(flow.max_videos)>0)parts.push("video: 0/"+Number(flow.max_videos));
- if(Number(flow.max_audio)>0)parts.push("audio: 0/"+Number(flow.max_audio));
- await sayVideoGenerator(chatId,"📎 KIRIM REFERENSI\n\n"+String(flow.label||"Model video")+"\n"+parts.join("\n")+"\n\nKirim file sesuai kebutuhan model. Setelah selesai tekan tombol selesai.",{inline_keyboard:[[{text:"✅ SELESAI KIRIM GAMBAR",callback_data:"pb_refs_done"}],[{text:"↩️ HAPUS TERAKHIR",callback_data:"pb_remove_last"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+ const images=Array.isArray(flow.refs?.images)?flow.refs.images.length:0;
+ const videos=Array.isArray(flow.refs?.videos)?flow.refs.videos.length:0;
+ const isVideoStep=String(flow.step)==="videos";
+ const max=isVideoStep?Number(flow.max_videos||0):Number(flow.max_images||0);
+ const current=isVideoStep?videos:images;
+ const label=isVideoStep?"video acuan":"gambar";
+ const min=flow.model_id==="wan3_ref_720p_30s"?0:1;
+ const lines=[String(flow.label||"Model video"),(isVideoStep?"Video":"Gambar")+" "+current+"/"+max];
+ if(flow.model_id==="wan3_ref_720p_30s")lines.push("Minimal total 1 file gambar atau video.");
+ await sayVideoGenerator(chatId,"📎 KIRIM "+(isVideoStep?"VIDEO ACUAN":"GAMBAR REFERENSI")+"\n\n"+lines.join("\n")+"\n\nKirim "+label+" sesuai batas. Setelah selesai tekan tombol selesai.",{inline_keyboard:[[{text:"✅ SELESAI KIRIM",callback_data:isVideoStep?"pb_skip_videos":"pb_refs_done"}],...(current>0?[[{text:"↩️ HAPUS TERAKHIR",callback_data:"pb_remove_last"}]]:[]),[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
 }
 async function showPosbotModelCard(chatId:number,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
@@ -1239,7 +1244,6 @@ async function startPosbotFlow(chatId:number,telegramId:number,origin:string,mod
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
  const account=await telegramAccount(telegramId);
  const price=account.isAdmin?0:model.price;
- if(!account.isAdmin&&Number(account.credits||0)<price) { await sayVideoGenerator(chatId,"⚠️ Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.",{inline_keyboard:[[{text:"💰 ISI SALDO",callback_data:"menu_credits"}],[{text:"↩️ KEMBALI",callback_data:"pb_select:"+model.id}]]}); return; }
  const id=model.id;
  const steps=getVideoInputSteps(id);
  const step=id==="sd26_720p_30s"?"mode":id==="kling_30_std"?"motion_image":id==="upscale_video"?"upscale_video":"refs";
@@ -1667,7 +1671,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
   if (flow?.provider === "posbot_expired") { await sayVideoGenerator(chatId, "Sesi berakhir karena tidak ada aktivitas selama 30 menit.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return true; }
   if (flow?.provider === "universeai") return handleUniverseMediaMessage(chatId, telegramId, origin, flow, message);
   if(flow?.provider==="posbot"){
-    const expectedKind=flow.step==="motion_image"?"image":(["motion_video","upscale_video","videos"].includes(String(flow.step))?"video":flow.step==="refs"&&flow.model_id!=="wan3_ref_720p_30s"?"image":"refs");
+    const expectedKind=flow.step==="motion_image"?"image":(["motion_video","upscale_video","videos"].includes(String(flow.step))?"video":flow.step==="refs"?"image":"refs");
     if(!["refs","motion_image","motion_video","upscale_video","videos"].includes(String(flow.step))){await sayVideoGenerator(chatId,"Tahap yang sedang berjalan: "+String(flow.step)+". Gunakan tombol yang tersedia untuk melanjutkan.");return true;}
     const photoId=message.photo?.length?String(message.photo[message.photo.length-1].file_id):"";
     const videoId=message.video?.file_id||message.video_note?.file_id||message.animation?.file_id?String(message.video?.file_id||message.video_note?.file_id||message.animation?.file_id):"";
