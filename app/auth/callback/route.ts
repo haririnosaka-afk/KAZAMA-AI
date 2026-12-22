@@ -12,7 +12,7 @@ export async function GET(request:NextRequest) {
     const supabase=createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
       cookies:{
         getAll(){return jar.getAll();},
-        setAll(values){try{values.forEach(({name,value,options})=>jar.set(name,value,options));}catch{}}
+        setAll(values: Array<{name:string;value:string;options?:any}>){try{values.forEach(({name,value,options})=>jar.set(name,value,options));}catch{}}
       }
     });
     await supabase.auth.exchangeCodeForSession(code);
