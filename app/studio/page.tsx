@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { KAZAMA_MODELS } from "@/lib/models";
 import Generator from "./generator";
+import LogoutButton from "./logout-button";
 
 function rupiah(value: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
@@ -28,7 +29,7 @@ export default async function StudioPage() {
     <main className="shell">
       <nav className="nav">
         <Link className="brand" href="/">KAZAMA<span> AI</span></Link>
-        <span className="muted">{claimsData.claims.email ?? ""}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}><span className="muted">{claimsData.claims.email ?? ""}</span><LogoutButton /></div>
       </nav>
       <section className="hero" style={{ paddingTop: 54 }}>
         <div className="eyebrow">WORKSPACE</div>
