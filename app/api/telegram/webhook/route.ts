@@ -1258,6 +1258,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
   "\nSisa setelah generate: Rp"+remaining.toLocaleString("id-ID")+
   "\nDurasi: "+Number(flow.duration||0)+" detik"+
   (flow.model_id==="wan3_ref_720p_30s"?"\nTotal durasi video acuan: "+Number(flow.total_video_duration||0)+" detik":"")+
+  (["upscale_video","kling_30_std"].includes(String(flow.model_id))?"\nDurasi video input: "+Number(flow.total_video_duration||0)+" detik":"")+
   (flow.model_id==="upscale_video"?"\nSkala: "+Number(flow.scale||2)+"x\nFPS: "+Number(flow.fps||60):"")+
   "\nRasio: "+ratio+
   "\nReferensi: "+imageCount+" foto · "+videoCount+" video · "+audioCount+" audio"+
