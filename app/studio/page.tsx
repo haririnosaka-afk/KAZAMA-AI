@@ -62,6 +62,22 @@ export default function StudioPage() {
   const selected=useMemo(()=>models.find(m=>m.id===modelId)||null,[models,modelId]);
   function rupiah(n:number){return new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);}
   function clearFiles(){setImages([]);setVideos([]);setAudios([]);setResultUrl("");setError("");setProgress(0);setStatus("");}
+  function modelGuide(model:Model|null){
+    if(!model)return "";
+    switch(model.id){
+      case "wan3_ref_720p_30s": return "Wajib isi prompt. Tambahkan minimal satu referensi: 1–9 foto dan/atau 1–5 video gerakan. Durasi video hasil ditambah total durasi seluruh video referensi tidak boleh lebih dari 30 detik.";
+      case "kling4_ref_720p_15s": return "Wajib isi prompt dan unggah 1–10 foto. Video referensi bersifat opsional, maksimal 5 video. Sebut file di prompt dengan penanda seperti @Image1, @Image2, @Video1, dan seterusnya.";
+      case "happywan_ref_720p_30s":
+      case "happywan_ref_480p_30s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Rasio video mengikuti media referensi, jadi tidak perlu memilih format video.";
+      case "happywan_ref_720p_45s":
+      case "happywan_ref_480p_45s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Rasio video mengikuti media referensi, jadi tidak perlu memilih format video.";
+      case "happywan_480p_25s": return "Wajib isi prompt dan unggah 1–10 foto referensi. Durasi hasil tetap 25 detik. Pilih format tegak 9:16 atau mendatar 16:9.";
+      case "sd26_720p_30s": return mode==="t2v"?"Mode Teks ke Video: cukup isi prompt, tanpa foto referensi.": "Mode "+(mode==="i2v"?"Foto ke Video":"Referensi ke Video")+": isi prompt dan unggah 1–10 foto referensi.";
+      case "kling_30_std": return "Unggah tepat 1 foto karakter dan 1 video gerakan. Durasi video gerakan maksimal 30 detik.";
+      case "upscale_video": return "Unggah 1 video sumber dengan durasi maksimal 30 detik. Peningkatan otomatis 2x atau 4x mengikuti resolusi video sumber; hasil maksimal 4K. FPS tersedia 60 (default) atau 30.";
+      default: return "Isi prompt dan unggah file sesuai kolom input yang tersedia.";
+    }
+  }
 
   async function upload(file:File) {
     const form=new FormData();form.append("file",file);
@@ -138,7 +154,7 @@ export default function StudioPage() {
         {error&&<p className="notice" role="alert">{error}</p>}
         <form className="panel" onSubmit={generate}>
           <label>Pilih model video
-            <select value={modelId} onChange={e=>{setModelId(e.target.value);clearFiles();}} disabled={busy||models.length===0}>
+            <select value={modelId} onChange={e=>{setModelId(e.target.value);clearFiles();setPrompt("");setMode("t2v");setRatio("9:16");setFps("60");setOutputDuration("30");}} disabled={busy||models.length===0}>
               {models.map(m=><option key={m.id} value={m.id} disabled={m.status==="offline"}>{m.name} — {rupiah(m.price_idr)}{m.status==="offline"?" · Tidak tersedia":""}</option>)}
             </select>
           </label>
@@ -146,7 +162,7 @@ export default function StudioPage() {
             <button type="button" className="button secondary" disabled={busy} onClick={async()=>{setError("");try{await loadModels(true);}catch(e:any){setError(e?.message||"Model belum dapat dimuat.");}}}>Muat ulang daftar model</button>
             <button type="button" className="button secondary" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={()=>{clearFiles();setPrompt("");}}>Kosongkan formulir</button>
           </div>
-          {selected&&<p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · {selected.id==="kling_30_std"?"Video gerakan maks. 30 detik":selected.id==="upscale_video"?"Video sumber maks. 30 detik":`Durasi: ${selected.duration} detik`}</p>}
+          {selected&&<><p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · Durasi hasil: {selected.duration} detik</p><p className="notice">{modelGuide(selected)}</p></>}
           {selected?.id==="sd26_720p_30s"&&<label>Mode
             <select value={mode} onChange={e=>setMode(e.target.value)}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select>
           </label>}
@@ -154,13 +170,13 @@ export default function StudioPage() {
           {selected?.id==="happywan_480p_25s"&&<label>Format video
             <select value={ratio} onChange={e=>setRatio(e.target.value)}><option value="9:16">9:16 · Tegak</option><option value="16:9">16:9 · Mendatar</option></select>
           </label>}
-          {selected?.id==="upscale_video"&&<><p className="notice">Pilih peningkatan kualitas 2x atau 4x sesuai kebutuhan.</p><label>Kecepatan video (FPS)<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS · Standar</option><option value="30">30 FPS</option></select></label></>}
+          {selected?.id==="upscale_video"&&<label>FPS video hasil<select value={fps} onChange={e=>setFps(e.target.value)}><option value="60">60 FPS · Default</option><option value="30">30 FPS</option></select><span className="notice">Peningkatan 2x atau 4x ditentukan otomatis dari video sumber. Resolusi hasil maksimal 4K.</span></label>}
           {selected&&selected.max_prompt_length>0&&<label>Prompt<textarea rows={5} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={selected.max_prompt_length} placeholder="Ceritakan video yang ingin kamu buat: subjek, suasana, gerakan, dan gaya visual."/><span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span>{selected.id==="kling4_ref_720p_15s"&&<span className="notice">Untuk menyebut file referensi di dalam prompt, gunakan @Image1, @Image2, @Video1, dan seterusnya.</span>}</label>}
-          {selected&&selected.max_images>0&&<label>Foto referensi (maksimal {selected.max_images})<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e=>{setImages(Array.from(e.target.files||[]).slice(0,selected.max_images));e.currentTarget.value="";}}/><span className="notice">{images.length} foto dipilih</span>{images.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
-          {selected&&selected.max_videos>0&&<label>Video referensi (maksimal {selected.max_videos})<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={busy} onChange={e=>{setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos));e.currentTarget.value="";}}/><span className="notice">{videos.length} video dipilih</span>{videos.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
+          {selected&&selected.max_images>0&&!(selected.id==="sd26_720p_30s"&&mode==="t2v")&&<label>{selected.id==="wan3_ref_720p_30s"?"Foto referensi (opsional, maks. 9)":selected.id==="kling4_ref_720p_15s"?"Foto referensi (wajib 1–10)":selected.id==="kling_30_std"?"Foto karakter (wajib tepat 1)":selected.id==="upscale_video"?"":"Foto referensi (wajib "+(selected.id==="sd26_720p_30s"?"1–10":selected.id==="happywan_480p_25s"?"1–10":"1–"+selected.max_images)+")"}<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e=>{setImages(Array.from(e.target.files||[]).slice(0,selected.max_images));e.currentTarget.value="";}}/><span className="notice">{images.length} foto dipilih{selected.id==="wan3_ref_720p_30s"?" · minimal 1 foto atau video":""}</span>{images.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
+          {selected&&selected.max_videos>0&&<label>{selected.id==="wan3_ref_720p_30s"?"Video gerakan/referensi (opsional, maks. 5)":selected.id==="kling4_ref_720p_15s"?"Video referensi (opsional, maks. 5)":selected.id==="kling_30_std"?"Video gerakan (wajib tepat 1)":selected.id==="upscale_video"?"Video sumber (wajib 1)":"Video referensi (maks. "+selected.max_videos+")"}<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={busy} onChange={e=>{setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos));e.currentTarget.value="";}}/><span className="notice">{videos.length} video dipilih</span>{videos.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           {selected&&selected.max_audio>0&&<label>Audio referensi (maksimal {selected.max_audio})<input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple disabled={busy} onChange={e=>{setAudios(Array.from(e.target.files||[]).slice(0,selected.max_audio));e.currentTarget.value="";}}/><span className="notice">{audios.length} audio dipilih</span>{audios.map((file,index)=><div key={file.name+file.size+index} className="notice" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,border:"1px solid var(--border)",borderRadius:10,padding:10}}><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setAudios(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}</label>}
           <button className="button" type="submit" disabled={busy||!selected||selected.status==="offline"}>{busy?"Sedang memproses...":"Buat Video"}</button>
-          <p className="notice">Gunakan Muat ulang daftar model untuk memperbarui pilihan. Hapus untuk membuang satu file, atau Kosongkan formulir untuk menghapus seluruh input.</p>
+          <p className="notice">Pilih model untuk melihat persyaratan inputnya. Gunakan Hapus untuk membuang satu file, atau Kosongkan formulir untuk menghapus seluruh input.</p>
           {status&&<p className="notice">{status} {busy&&progress>0?progress+"%":""}</p>}
           {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#8b5cf6",transition:"width .3s"}}/></div>}
           {resultUrl&&<div className="panel"><h2>Video berhasil dibuat</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p><a className="button" href={resultUrl} target="_blank" rel="noreferrer">Lihat video</a></p></div>}
