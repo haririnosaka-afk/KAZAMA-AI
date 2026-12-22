@@ -22,7 +22,7 @@ export async function getCurrentAccess() {
     .eq("id", data.user.id)
     .maybeSingle();
 
-  const allowlist = (process.env.KAZAMA_STUDIO_ALLOWED_EMAILS || process.env.KAZAMA_ADMIN_EMAIL || "")
+  const allowlist = (process.env.KAZAMA_ADMIN_EMAIL || "")
     .split(",")
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
