@@ -69,7 +69,8 @@ export default function StudioPage() {
     if(Number(selected.max_prompt_length||0)>0&&!prompt.trim()){setError("Prompt wajib diisi.");return;}
     if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah referensi melebihi batas model.");return;}
     if(selected.id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Kirim minimal satu foto atau video referensi.");return;}
-    if(selected.id==="kling4_ref_720p_15s"&&images.length<1){setError("KLING 4 membutuhkan minimal satu foto referensi.");return;}\n    if(selected.id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Motion Control membutuhkan satu foto dan satu video.");return;}
+    if(selected.id==="kling4_ref_720p_15s"&&images.length<1){setError("KLING 4 membutuhkan minimal satu foto referensi.");return;}
+    if(selected.id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Motion Control membutuhkan satu foto dan satu video.");return;}
     if(selected.id==="upscale_video"&&videos.length!==1){setError("Upscale Video membutuhkan satu video.");return;}
     if(selected.id==="sd26_720p_30s"&&mode!=="t2v"&&images.length<1){setError("Mode Foto/Referensi ke Video membutuhkan minimal satu foto.");return;}
     if(!["wan3_ref_720p_30s","kling4_ref_720p_15s","kling_30_std","upscale_video","sd26_720p_30s"].includes(selected.id)&&imageMax>0&&images.length<1){setError("Model ini membutuhkan minimal satu foto referensi.");return;}
