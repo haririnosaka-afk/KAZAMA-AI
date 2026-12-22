@@ -650,7 +650,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   rows.push([{text:(offline?"🔴 "+def.name+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
- const intro="KAZAMA AI  /  VIDEO STUDIO\n━━━━━━━━━━━━━━━━━━\n\nPilih satu model untuk memulai.\nSetiap model akan memandu kamu sesuai foto, video, dan prompt yang dibutuhkan.\n\n"+online+" model tersedia dari "+allowed.length+". Nama, resolusi, dan harga mengikuti katalog.";
+ const intro="KAZAMA AI  /  VIDEO STUDIO\n━━━━━━━━━━━━━━━━━━\n\nPilih satu model untuk memulai.\nSetiap model akan memandu kamu sesuai foto, video, dan prompt yang dibutuhkan.\n\n"+online+" model tersedia dari "+allowed.length+". Nama dan harga mengikuti katalog.";
  await sayVideoGenerator(chatId,intro,{inline_keyboard:rows});
 }
 async function promptPosbotReferences(chatId:number,flow:any) {
