@@ -9,17 +9,18 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const supabase = await createSupabaseServerClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.json({ ok: false, error: "Silakan masuk kembali." }, { status: 401 });
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return NextResponse.json({ ok: false, error: "Layanan belum siap." }, { status: 503 });
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { id } = await context.params;
-  const { data: job, error } = await supabase.from("generation_jobs")
+  const { data: job, error } = await admin.from("generation_jobs")
     .select("id,status,model,provider_task_id,result_url,error_message,token_reference")
     .eq("id", id).eq("user_id", auth.user.id).maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Riwayat pembuatan tidak ditemukan." }, { status: 404 });
 
   const providerKey = process.env.POSBOT_API_KEY;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (job.status === "failed" && job.token_reference && url && serviceKey) {
-    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (job.status === "failed" && job.token_reference) {
     const { error: refundError } = await admin.rpc("refund_rupiah", { p_user_id: auth.user.id, p_reference_id: job.token_reference, p_reason: "Pembuatan video gagal" });
     if (refundError) return NextResponse.json({ ok: true, job_id: job.id, status: "refund_pending" });
     return NextResponse.json({ ok: true, job_id: job.id, status: "failed" });
@@ -38,7 +39,6 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     if (!response.ok) return NextResponse.json({ ok: true, job_id: job.id, status: job.status, progress: null });
     const data = await response.json() as { success?: boolean; status?: string; progress?: number; result_url?: string; video_url?: string };
     const providerStatus = String(data.status || "").toLowerCase();
-    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     if (["completed", "succeeded", "success"].includes(providerStatus) && (data.result_url || data.video_url)) {
       const resultUrl = data.result_url || data.video_url || null;
       await admin.from("generation_jobs").update({ status: "succeeded", result_url: resultUrl, updated_at: new Date().toISOString() }).eq("id", job.id);
