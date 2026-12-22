@@ -23,7 +23,7 @@ function safeMediaUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 4096) return false;
   try {
     const url = new URL(value);
-    const hostname = url.hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+    const hostname = url.hostname.replace("[", "").replace("]", "").toLowerCase();
     return (url.protocol === "https:" || url.protocol === "http:") &&
       !!hostname && !isIP(hostname) && hostname !== "localhost" &&
       !hostname.endsWith(".local") && !hostname.endsWith(".localhost");
