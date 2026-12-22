@@ -2133,6 +2133,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     await say(chatId, "📝 BUAT LAPORAN BANTUAN\n\nKirim judul singkat masalahmu (3–120 karakter).\nContoh: Foto referensi gagal diunggah.");
     return;
   }
+  if (action.startsWith("ua_") || action.startsWith("mc_") || action.startsWith("seed_")) { await say(chatId, "Model lama sudah tidak tersedia. Silakan pilih salah satu dari 10 model KAZAMA AI yang aktif.", { inline_keyboard: [[{ text: "🎬 BUKA 10 MODEL", callback_data: "open_video" }]] }); return; }
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await say(chatId,"🔴 Model sedang offline sementara. Silakan pilih model lain.");return;}
