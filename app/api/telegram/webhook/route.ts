@@ -922,6 +922,33 @@ function serializePosbotMedia<T>(telegramId:number, task:()=>Promise<T>):Promise
  posbotMediaQueues.set(telegramId,current);
  return current.finally(()=>{if(posbotMediaQueues.get(telegramId)===current)posbotMediaQueues.delete(telegramId);});
 }
+type PosbotMediaAlbum = { messages:any[]; timer:ReturnType<typeof setTimeout>; promise:Promise<void>; resolve:()=>void };
+const posbotMediaAlbums = new Map<string,PosbotMediaAlbum>();
+function enqueuePosbotMediaAlbum(chatId:number,telegramId:number,origin:string,message:any):Promise<void>{
+ const key=String(telegramId)+":"+String(message.media_group_id||"");
+ let album=posbotMediaAlbums.get(key);
+ if(!album){
+  let resolve!:()=>void;
+  const promise=new Promise<void>(done=>{resolve=done;});
+  album={messages:[],timer:setTimeout(()=>{},0),promise,resolve};
+  posbotMediaAlbums.set(key,album);
+ }
+ album.messages.push(message);
+ clearTimeout(album.timer);
+ album.timer=setTimeout(()=>{
+  posbotMediaAlbums.delete(key);
+  const batch=album!.messages.slice().sort((a,b)=>Number(a.message_id||0)-Number(b.message_id||0));
+  void serializePosbotMedia(telegramId,async()=>{
+   for(const item of batch) await handleMediaMessage(chatId,telegramId,origin,item);
+  }).then(()=>album!.resolve()).catch(async error=>{
+   console.error("[KAZAMA TELEGRAM] media album processing failed",error instanceof Error?error.message:"unknown");
+   await sayVideoGenerator(chatId,"Album belum dapat diproses sepenuhnya. Periksa file yang sudah diterima, lalu kirim ulang file yang belum masuk.");
+   album!.resolve();
+  });
+ },800);
+ return album.promise;
+}
+
 
 async function handleMediaMessage(chatId: number, telegramId: number, origin: string, message: any) {
   const flow = await readFlow(telegramId);
@@ -1567,9 +1594,15 @@ export async function POST(req: NextRequest) {
       await handlePromptTextFile(chatId, telegramId, origin, message);
     } else if (message.photo?.length || message.video || message.video_note || message.animation || message.audio || message.voice || message.document) {
       const activeMediaFlow=await readFlow(telegramId);
-      const handled = activeMediaFlow?.provider==="posbot" || activeMediaFlow?.provider==="posbot_expired"
-        ? await serializePosbotMedia(telegramId,()=>handleMediaMessage(chatId,telegramId,origin,message))
-        : await handleMediaMessage(chatId, telegramId, origin, message);
+      let handled:boolean;
+      if(activeMediaFlow?.provider==="posbot"&&message.media_group_id){
+        await enqueuePosbotMediaAlbum(chatId,telegramId,origin,message);
+        handled=true;
+      } else if(activeMediaFlow?.provider==="posbot"||activeMediaFlow?.provider==="posbot_expired"){
+        handled=await serializePosbotMedia(telegramId,()=>handleMediaMessage(chatId,telegramId,origin,message));
+      } else {
+        handled=await handleMediaMessage(chatId,telegramId,origin,message);
+      }
       if (!handled) await say(chatId, "Belum ada sesi referensi yang aktif. Ketik /video untuk mulai memilih model.");
     } else if (text && !text.startsWith("/")) {
       await processText(chatId, telegramId, origin, text);
