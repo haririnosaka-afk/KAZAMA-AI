@@ -9,7 +9,7 @@ export async function supabaseServer() {
   return createServerClient(url, anon, {
     cookies: {
       getAll() { return jar.getAll(); },
-      setAll(values) {
+      setAll(values: Array<{ name: string; value: string; options?: any }>) {
         try {
           values.forEach(({ name, value, options }) => jar.set(name, value, options));
         } catch {
