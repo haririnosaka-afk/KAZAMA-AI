@@ -55,6 +55,6 @@ export async function GET() {
       available:status!=="offline",
       sort_order:model.sort_order
     };
-  });
+  }).sort((a,b)=>a.price_idr-b.price_idr||a.sort_order-b.sort_order);
   return NextResponse.json({ok:true,models,checked_at:new Date().toISOString(),status_mode:"provider"}, {headers:{"Cache-Control":"no-store"}});
 }
