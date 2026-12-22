@@ -97,6 +97,9 @@ async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:strin
   if (!response.ok || !data.ok) throw new Error("Telegram belum dapat menerima file video. Hasil tetap tersimpan di riwayat KAZAMA.");
   return data;
 }
+type CallbackMessageContext = { messageId: number };
+const callbackMessageContext = new AsyncLocalStorage<CallbackMessageContext>();
+
 async function rememberMenuMessage(chatId: number, messageId: number) {
   try {
     const { error } = await dbAdmin().from("telegram_menu_messages").upsert({ chat_id: chatId, message_id: messageId, updated_at: new Date().toISOString() }, { onConflict: "chat_id" });
