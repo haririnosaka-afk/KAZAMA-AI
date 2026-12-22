@@ -72,7 +72,7 @@ export default function Generator() {
     const timer = window.setInterval(poll, 7000);
     void poll();
     return () => { stopped = true; window.clearInterval(timer); };
-  }, [job?.id, job?.status]);
+  }, [job?.id, job?.status, providerProgressSeen]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
