@@ -238,7 +238,7 @@ async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
     try{
       const flow=JSON.parse(String(session?.pending_action||""));
       if(flow?.provider==="posbot"&&flow.step!=="submitting"&&flow.step!=="generating"){
-        const steps=getVideoInputSteps(String(flow.model_id||""),String(flow.mode||""));
+        const steps=getVideoInputSteps(String(flow.model_id||""),String(flow.mode||""),Number(flow.total_video_duration||0));
         const index=getVideoStepIndex(steps,String(flow.step||""));
         const title=String(steps[index]?.title||"Input");
         text="Langkah "+(index+1)+"/"+Math.max(1,steps.length)+" - "+title+"\n\n"+text;
