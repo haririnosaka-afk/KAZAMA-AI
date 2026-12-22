@@ -119,7 +119,7 @@ export default function Generator() {
         <small>Maksimal {model.maxVideos} video.</small><input type="file" accept="video/mp4,video/quicktime,video/webm" multiple disabled={uploading} onChange={e => { void uploadFiles(e.target.files, "video"); e.currentTarget.value = ""; }} />
       </label>}
       {model.id !== "happywan_ref_720p_30s" && model.id !== "happywan_ref_480p_30s" && model.id !== "happywan_ref_720p_45s" && model.id !== "happywan_ref_480p_45s" && <label>Rasio video
-        <select value={aspect} onChange={e => setAspect(e.target.value)}><option value="9:16">Vertikal 9:16</option><option value="16:9">Horizontal 16:9</option><option value="1:1">Kotak 1:1</option></select>
+        <select value={aspect} onChange={e => setAspect(e.target.value)}><option value="9:16">Vertikal 9:16</option><option value="16:9">Horizontal 16:9</option>{model.id !== "happywan_480p_25s" && <option value="1:1">Kotak 1:1</option>}</select>
       </label>}
       {model.input === "upscale" && <div className="generator-options"><label>Skala<select value={upscale} onChange={e => setUpscale(e.target.value as "2x" | "4x")}><option value="2x">2x</option><option value="4x">4x</option></select></label><label>FPS<select value={fps} onChange={e => setFps(Number(e.target.value) as 30 | 60)}><option value={60}>60 FPS</option><option value={30}>30 FPS</option></select></label></div>}
       <div className="generator-summary"><span>Biaya pembuatan</span><strong>{money(model.priceIdr)}</strong></div>
