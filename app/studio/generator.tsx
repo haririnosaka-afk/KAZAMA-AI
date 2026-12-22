@@ -12,7 +12,6 @@ export default function Generator() {
   const [images, setImages] = useState("");
   const [videos, setVideos] = useState("");
   const [aspect, setAspect] = useState("9:16");
-  const [upscale, setUpscale] = useState<"2x" | "4x">("2x");
   const [fps, setFps] = useState<30 | 60>(60);
   const [mode, setMode] = useState<"t2v" | "i2v" | "r2v">("t2v");
   const [busy, setBusy] = useState(false);
@@ -80,7 +79,7 @@ export default function Generator() {
     try {
       const response = await fetch("/api/generate", {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ model: model.id, prompt, image_urls: imageList, video_urls: videoList, aspect_ratio: aspect, upscale, fps, mode })
+        body: JSON.stringify({ model: model.id, prompt, image_urls: imageList, video_urls: videoList, aspect_ratio: aspect, fps, mode })
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || "Permintaan belum dapat dikirim.");
@@ -121,7 +120,7 @@ export default function Generator() {
       {model.id !== "happywan_ref_720p_30s" && model.id !== "happywan_ref_480p_30s" && model.id !== "happywan_ref_720p_45s" && model.id !== "happywan_ref_480p_45s" && <label>Rasio video
         <select value={aspect} onChange={e => setAspect(e.target.value)}><option value="9:16">Vertikal 9:16</option><option value="16:9">Horizontal 16:9</option>{model.id !== "happywan_480p_25s" && <option value="1:1">Kotak 1:1</option>}</select>
       </label>}
-      {model.input === "upscale" && <div className="generator-options"><label>Skala<select value={upscale} onChange={e => setUpscale(e.target.value as "2x" | "4x")}><option value="2x">2x</option><option value="4x">4x</option></select></label><label>FPS<select value={fps} onChange={e => setFps(Number(e.target.value) as 30 | 60)}><option value={60}>60 FPS</option><option value={30}>30 FPS</option></select></label></div>}
+      {model.input === "upscale" && <div className="generator-options"><p className="muted">Peningkatan otomatis 2x/4x, maksimal 4K.</p><label>FPS<select value={fps} onChange={e => setFps(Number(e.target.value) as 30 | 60)}><option value={60}>60 FPS</option><option value={30}>30 FPS</option></select></label></div>}
       <div className="generator-summary"><span>Biaya pembuatan</span><strong>{money(model.priceIdr)}</strong></div>
       <button className="primary" type="submit" disabled={busy || uploading || !!job && !["succeeded","failed","blocked"].includes(job.status)}>{busy ? "Mengirim..." : "Mulai buat video"}</button>
     </form>
