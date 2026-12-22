@@ -146,7 +146,7 @@ export default function StudioPage() {
             <button type="button" className="button secondary" disabled={busy} onClick={async()=>{setError("");try{await loadModels(true);}catch(e:any){setError(e?.message||"Model belum dapat dimuat.");}}}>Muat ulang model</button>
             <button type="button" className="button secondary" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={()=>{clearFiles();setPrompt("");}}>Bersihkan formulir</button>
           </div>
-          {selected&&<p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · Durasi: {selected.duration} detik</p>}
+          {selected&&<p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · {selected.id==="kling_30_std"?"Video gerakan maks. 30 detik":selected.id==="upscale_video"?"Video sumber maks. 30 detik":`Durasi: ${selected.duration} detik`}</p>}
           {selected?.id==="sd26_720p_30s"&&<label>Mode
             <select value={mode} onChange={e=>setMode(e.target.value)}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select>
           </label>}
