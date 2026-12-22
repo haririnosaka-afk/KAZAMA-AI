@@ -7,7 +7,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Model = {
   id:string; name:string; category:string; max_images:number; max_videos:number; max_audio:number;
-  max_prompt_length:number; modes:string[]; duration:number; price_idr:number; required_inputs:string[]; optional_inputs:string[];
+  max_prompt_length:number; modes:string[]; duration:number; price_idr:number; required_inputs:string[]; optional_inputs:string[]; status?:string;
 };
 const delay=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -69,7 +69,7 @@ export default function StudioPage() {
     if(Number(selected.max_prompt_length||0)>0&&!prompt.trim()){setError("Prompt wajib diisi.");return;}
     if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah referensi melebihi batas model.");return;}
     if(selected.id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Kirim minimal satu foto atau video referensi.");return;}
-    if(selected.id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Motion Control membutuhkan satu foto dan satu video.");return;}
+    if(selected.id==="kling4_ref_720p_15s"&&images.length<1){setError("KLING 4 membutuhkan minimal satu foto referensi.");return;}\n    if(selected.id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Motion Control membutuhkan satu foto dan satu video.");return;}
     if(selected.id==="upscale_video"&&videos.length!==1){setError("Upscale Video membutuhkan satu video.");return;}
     if(selected.id==="sd26_720p_30s"&&mode!=="t2v"&&images.length<1){setError("Mode Foto/Referensi ke Video membutuhkan minimal satu foto.");return;}
     if(!["wan3_ref_720p_30s","kling4_ref_720p_15s","kling_30_std","upscale_video","sd26_720p_30s"].includes(selected.id)&&imageMax>0&&images.length<1){setError("Model ini membutuhkan minimal satu foto referensi.");return;}
@@ -110,7 +110,7 @@ export default function StudioPage() {
         <form className="panel" onSubmit={generate}>
           <label>Model video
             <select value={modelId} onChange={e=>{setModelId(e.target.value);clearFiles();}} disabled={busy}>
-              {models.map(m=><option key={m.id} value={m.id}>{m.name} — {rupiah(m.price_idr)}</option>)}
+              {models.map(m=><option key={m.id} value={m.id} disabled={m.status==="offline"}>{m.name} — {rupiah(m.price_idr)}{m.status==="offline"?" · Tidak tersedia":""}</option>)}
             </select>
           </label>
           {selected&&<p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · Durasi: {selected.duration} detik</p>}
@@ -125,7 +125,7 @@ export default function StudioPage() {
           {selected&&selected.max_images>0&&<label>Foto referensi (maksimal {selected.max_images})<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setImages(Array.from(e.target.files||[]).slice(0,selected.max_images))}/><span className="notice">{images.length} foto dipilih</span></label>}
           {selected&&selected.max_videos>0&&<label>Video referensi (maksimal {selected.max_videos})<input type="file" accept="video/mp4,video/quicktime,video/webm" multiple onChange={e=>setVideos(Array.from(e.target.files||[]).slice(0,selected.max_videos))}/><span className="notice">{videos.length} video dipilih</span></label>}
           {selected&&selected.max_audio>0&&<label>Audio referensi (maksimal {selected.max_audio})<input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple onChange={e=>setAudios(Array.from(e.target.files||[]).slice(0,selected.max_audio))}/><span className="notice">{audios.length} audio dipilih</span></label>}
-          <button className="button" type="submit" disabled={busy||!selected}>{busy?"Memproses...":"Mulai generate"}</button>
+          <button className="button" type="submit" disabled={busy||!selected||selected.status==="offline"}>{busy?"Memproses...":"Mulai generate"}</button>
           {status&&<p className="notice">{status} {busy&&progress>0?progress+"%":""}</p>}
           {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#8b5cf6",transition:"width .3s"}}/></div>}
           {resultUrl&&<div className="panel"><h2>Video selesai</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p><a className="button" href={resultUrl} target="_blank" rel="noreferrer">Buka video</a></p></div>}
