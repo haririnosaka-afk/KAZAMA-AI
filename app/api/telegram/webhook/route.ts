@@ -1651,7 +1651,8 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     if(!kind||!fileId){await say(chatId,"Jenis file belum dikenali. Kirim file yang diminta pada langkah ini.");return true;}
     if(expectedKind!=="refs"&&kind!==expectedKind){await say(chatId,expectedKind==="image"?"❌ Langkah ini meminta FOTO. Kirim gambar, bukan video.":"❌ Langkah ini meminta VIDEO. Kirim video, bukan foto.");return true;}
     const durationSeconds=Number(message.video?.duration||message.video_note?.duration||0);
-    if(kind==="video"&&["motion_video","upscale_video"].includes(String(flow.step))&&durationSeconds>30){await say(chatId,"❌ Video terlalu panjang. Maksimal 30 detik. Kirim video yang lebih pendek.");return true;}
+    if(kind==="video"&&["motion_video","upscale_video"].includes(String(flow.step))&&(!durationSeconds||durationSeconds>30)){await say(chatId,"❌ Durasi video tidak valid atau lebih dari 30 detik. Kirim video Telegram dengan durasi maksimal 30 detik.");return true;}
+    if(kind==="video"&&flow.model_id==="wan3_ref_720p_30s"&&!durationSeconds){await say(chatId,"❌ Durasi video acuan tidak terbaca. Kirim video langsung sebagai video Telegram, bukan dokumen.");return true;}
     const field=kind==="image"?"images":kind==="video"?"videos":"audios";
     const limit=Number(kind==="image"?flow.max_images:kind==="video"?flow.max_videos:flow.max_audio)||0;
     const current=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
