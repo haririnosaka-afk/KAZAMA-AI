@@ -68,7 +68,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  if(model.id==="kling4_ref_720p_15s"&&(images.length<1||images.length>10||videos.length>5))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–10 foto dan maksimal 5 video acuan."},{status:400});
  if(model.id==="wan3_ref_720p_30s"&&(images.length>9||videos.length>5||images.length+videos.length<1))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–9 foto dan/atau maksimal 5 video acuan."},{status:400});
  if(["happywan_ref_480p_30s","happywan_ref_480p_45s","happywan_ref_720p_30s","happywan_ref_720p_45s"].includes(model.id)&&(images.length<1||images.length>50))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–50 foto referensi."},{status:400});
- if(model.id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||images.length>10||(mode!=="t2v"&&images.length<1)))return NextResponse.json({ok:false,error:"Pilih mode Teks ke Video, Foto ke Video, atau Referensi ke Video dengan jumlah foto yang sesuai."},{status:400});
+ if(model.id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||images.length>10||(mode==="t2v"&&images.length>0)||(mode!=="t2v"&&images.length<1)))return NextResponse.json({ok:false,error:"Pilih mode Teks ke Video, Foto ke Video, atau Referensi ke Video dengan jumlah foto yang sesuai."},{status:400});
  const db=dbAdmin(),admin=user.is_admin===true,idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||crypto.randomUUID()).slice(0,120),ref=admin?null:"posbot-"+user.id+"-"+idem,price=model.price_idr;
  try{
   // Do not block every generation on a separate balance request.
