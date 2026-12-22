@@ -129,7 +129,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, job_id: jobId, status: data.status || "submitted", price_idr: model.priceIdr, model_label: model.name });
   } catch {
     await admin.from("generation_jobs").update({ status: "failed", error_message: "Permintaan gagal dikirim.", updated_at: new Date().toISOString() }).eq("id", jobId);
-    await admin.rpc("refund_rupiah", { p_user_id: auth.user.id, p_reference_id: referenceId, p_reason: "Pembuatan gagal dikirim" });
-    return fail("Video belum berhasil dimulai. Saldo dikembalikan otomatis.", 502);
+    const { error: refundError } = await admin.rpc("refund_rupiah", { p_user_id: auth.user.id, p_reference_id: referenceId, p_reason: "Pembuatan gagal dikirim" });
+    return NextResponse.json({
+      ok: true,
+      job_id: jobId,
+      status: refundError ? "refund_pending" : "failed",
+      message: refundError ? "Pembuatan gagal. Pengembalian saldo sedang diproses." : "Pembuatan gagal. Saldo telah dikembalikan."
+    });
   }
 }
