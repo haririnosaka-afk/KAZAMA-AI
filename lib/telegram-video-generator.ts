@@ -8,28 +8,22 @@ export type VideoInputStep =
   | { kind: "summary"; title: string };
 
 const summary: VideoInputStep = { kind: "summary", title: "Ringkasan" };
-const choice = (key: string, title: string, values: Array<string | number>): VideoInputStep => ({
-  kind: "choice",
-  key,
-  title,
-  options: values.map((value) => ({ label: key === "duration" ? value + " detik" : String(value), value: String(value) })),
-});
-
 /** The shared catalog remains the only source of model names, prices and file limits. */
 export function getVideoGeneratorModel(id: string) {
   return getPosbotModel(id) || null;
 }
 
 /** Workflow-only definitions. No prices, provider IDs or duplicated model catalog live here. */
-export function getVideoInputSteps(modelId: string, mode?: string): VideoInputStep[] {
+export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDuration = 0): VideoInputStep[] {
   const model = getPosbotModel(modelId);
   if (!model) return [];
 
   const images = (min: number, title: string): VideoInputStep => ({
     kind: "images", min, max: model.max_images, title,
   });
+  const videoMaxDuration = modelId === "kling_30_std" || modelId === "upscale_video" || modelId === "wan3_ref_720p_30s" ? 30 : 0;
   const videos = (min: number, title: string): VideoInputStep => ({
-    kind: "videos", min, max: model.max_videos, maxDuration: model.duration, title,
+    kind: "videos", min, max: model.max_videos, maxDuration: videoMaxDuration, title,
   });
   const prompt: VideoInputStep = { kind: "prompt", title: "Tulis prompt video" };
 
@@ -66,7 +60,7 @@ export function getVideoInputSteps(modelId: string, mode?: string): VideoInputSt
         images(0, "Kirim hingga 9 foto referensi (opsional)"),
         videos(0, "Kirim hingga 5 video referensi (opsional)"),
         { kind: "prompt", title: "Tulis prompt video", guidance: "Minimal satu file referensi. Durasi output ditambah total durasi video referensi tidak boleh melebihi 30 detik." },
-        { kind: "choice", key: "duration", title: "Pilih durasi output", options: [5, 10, 15, 20, 25, 30].map((n) => ({ label: n + " detik", value: String(n) })) },
+        { kind: "choice", key: "duration", title: "Pilih durasi output", options: [5, 10, 15, 20, 25, 30].filter((n) => n + totalVideoDuration <= 30).map((n) => ({ label: n + " detik", value: String(n) })) },
         summary,
       ];
     case "happywan_ref_480p_30s":
