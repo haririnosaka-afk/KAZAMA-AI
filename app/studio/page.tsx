@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { KAZAMA_MODELS } from "@/lib/models";
 
 function rupiah(value: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
@@ -31,12 +32,29 @@ export default async function StudioPage() {
       <section className="hero" style={{ paddingTop: 54 }}>
         <div className="eyebrow">WORKSPACE</div>
         <h1 style={{ fontSize: 52 }}>Studio kamu.</h1>
-        <p className="lead">Selamat datang{profile?.display_name ? ", " + profile.display_name : ""}. Fondasi studio baru sedang disiapkan.</p>
+        <p className="lead">Selamat datang{profile?.display_name ? ", " + profile.display_name : ""}. Pilih model yang ingin kamu gunakan.</p>
       </section>
       <section className="panel">
         <h2>Saldo akun</h2>
         {balance === null ? <p className="muted">Saldo belum dapat dimuat. Silakan muat ulang beberapa saat lagi.</p> : <p style={{ fontSize: 32, fontWeight: 700 }}>{rupiah(balance)}</p>}
-        <p className="muted">Fitur generator akan dibuka setelah seluruh alur biaya dan pengembalian diuji.</p>
+      </section>
+      <section style={{ padding: "34px 0 70px" }}>
+        <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
+          <div><div className="eyebrow">KATALOG RESMI</div><h2 style={{ fontSize: 30, marginBottom: 6 }}>Model video</h2><p className="muted" style={{ marginTop: 0 }}>10 model tersedia dalam katalog. Harga sudah termasuk biaya layanan.</p></div>
+          <span className="pill">10 model</span>
+        </div>
+        <div className="model-grid">
+          {KAZAMA_MODELS.map((model) => (
+            <article className="model-card" key={model.id}>
+              <div className="model-type">{model.input === "motion-control" ? "MOTION CONTROL" : model.input === "upscale" ? "VIDEO ENHANCER" : "VIDEO GENERATOR"}</div>
+              <h3>{model.name}</h3>
+              <p className="model-duration">{model.durationSeconds} detik maksimal / sesuai model</p>
+              <div className="model-price">{rupiah(model.priceIdr)}</div>
+              <button className="secondary" type="button" disabled aria-disabled="true">Segera tersedia</button>
+            </article>
+          ))}
+        </div>
+        <p className="muted" style={{ marginTop: 18 }}>Tombol pembuatan belum diaktifkan. Alur unggah referensi, pemotongan saldo, dan pemeriksaan hasil sedang diselesaikan agar saldo tidak terpotong keliru.</p>
       </section>
     </main>
   );
