@@ -14,8 +14,10 @@ export default function LoginPage() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [mode,setMode] = useState<"login"|"signup">("login");
-  const nextPath = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("next") : null;
-  const destination = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/studio";
+  function getDestination() {
+    const nextPath = new URLSearchParams(window.location.search).get("next");
+    return nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/studio";
+  }
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -51,9 +53,9 @@ export default function LoginPage() {
     try {
       const supabase=createSupabaseBrowserClient();
       if(mode==="signup") {
-        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(destination)}});
+        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(getDestination())}});
         if(error)throw error;
-        if(data.session)router.replace(destination);
+        if(data.session)router.replace(getDestination());
         else setMessage("Pendaftaran berhasil. Periksa email untuk mengonfirmasi akun.");
       } else {
         const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
@@ -69,7 +71,7 @@ export default function LoginPage() {
     setBusy(true);setMessage("");
     try {
       const supabase=createSupabaseBrowserClient();
-      const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(destination)}});
+      const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(getDestination())}});
       if(error)throw error;
     } catch(error:any) {setMessage(error?.message||"Login Google belum dapat diproses.");setBusy(false);}
   }
