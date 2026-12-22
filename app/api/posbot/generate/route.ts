@@ -29,8 +29,9 @@ async function api(path:string,init:RequestInit={},timeoutMs=30000){
 function selected(id:string){return getPosbotModel(id)}
 function posbotStoragePaths(references:any):string[]{
  const images=Array.isArray(references?.images)?references.images:[];
+ const videos=Array.isArray(references?.videos)?references.videos:[];
  const paths:string[]=[];
- for(const raw of images){
+ for(const raw of [...images,...videos]){
   try{
    const url=new URL(String(raw));
    const marker="/storage/v1/object/sign/universeai-inputs/";
