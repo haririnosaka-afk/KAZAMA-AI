@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import Script from "next/script";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export default function LoginPage() {
   const router = useRouter();
+  const telegramMount = useRef<HTMLDivElement>(null);
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [busy,setBusy] = useState(false);
@@ -30,7 +30,18 @@ export default function LoginPage() {
         setBusy(false);
       }
     };
-    return () => { delete (window as any).onTelegramAuth; };
+    const telegramScript = document.createElement("script");
+    telegramScript.src = "https://telegram.org/js/telegram-widget.js?22";
+    telegramScript.async = true;
+    telegramScript.setAttribute("data-telegram-login", "KazamaAIBot");
+    telegramScript.setAttribute("data-size", "large");
+    telegramScript.setAttribute("data-onauth", "onTelegramAuth(user)");
+    telegramScript.setAttribute("data-request-access", "write");
+    telegramMount.current?.appendChild(telegramScript);
+    return () => {
+      telegramScript.remove();
+      delete (window as any).onTelegramAuth;
+    };
   }, []);
 
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -74,9 +85,9 @@ export default function LoginPage() {
             <button className="button" type="submit" disabled={busy}>{busy?"Memproses...":mode==="login"?"Masuk":"Daftar"}</button>
           </form>
           <button className="button secondary" style={{width:"100%",marginTop:12}} onClick={google} disabled={busy}>Lanjutkan dengan Google</button>
-          <div style={{marginTop:18,textAlign:"center"}}>
-            <p className="notice">Atau masuk dengan Telegram</p>
-            <Script src="https://telegram.org/js/telegram-widget.js?22" strategy="afterInteractive" data-telegram-login="KazamaAIBot" data-size="large" data-onauth="onTelegramAuth(user)" data-request-access="write" />
+          <div style={{marginTop:18,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:12}}>
+            <p className="notice" style={{margin:0}}>Atau masuk dengan Telegram</p>
+            <div ref={telegramMount} style={{width:"100%",minHeight:44,display:"flex",justifyContent:"center",alignItems:"center"}} />
           </div>
           {message&&<p className="notice" role="status">{message}</p>}
           <p className="notice">{mode==="login"?"Belum punya akun?":"Sudah punya akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Daftar sekarang":"Masuk"}</button></p>
