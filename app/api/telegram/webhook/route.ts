@@ -2258,7 +2258,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     const id=String(f.model_id||"");
     if(id==="kling_30_std"||id==="upscale_video")throw new Error("Kirim video dan foto sesuai langkah yang diminta.");
     if(id==="kling4_ref_720p_15s"&&!(ni>=1&&ni<=10))throw new Error("Kirim minimal 1 dan maksimal 10 gambar referensi terlebih dahulu.");
-    if(id==="wan3_ref_720p_30s"&&!(ni+nv>=1&&ni<=9&&nv<=5))throw new Error("Kirim minimal 1 file: maksimal 9 gambar dan 5 video.");
+    if(id==="wan3_ref_720p_30s"&&!(ni<=9&&nv<=5))throw new Error("Batas referensi WAN 3.0 adalah 9 gambar dan 5 video.");
     if(id!=="kling4_ref_720p_15s"&&id!=="wan3_ref_720p_30s"&&!(ni>=1&&ni<=Number(f.max_images||0)))throw new Error("Jumlah gambar belum sesuai. Saat ini "+ni+"/"+Number(f.max_images||0)+".");
     if(id==="kling4_ref_720p_15s"||id==="wan3_ref_720p_30s"){
       await saveFlow(telegramId,chatId,{...f,step:"videos"});
