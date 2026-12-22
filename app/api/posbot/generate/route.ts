@@ -6,7 +6,6 @@ function safeError(error?:any){const raw=String(error?.message||error||"");if(/m
 export const dynamic="force-dynamic";
 export const maxDuration=300;
 const BASE="https://api.posbot.web.id/api/v1";
-const MODELS=POSBOT_MODEL_CATALOG;
 function dbAdmin(){const u=process.env.NEXT_PUBLIC_SUPABASE_URL,k=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!u||!k)throw new Error("Layanan akun belum siap.");return createClient(u,k,{auth:{persistSession:false}})}
 async function userFrom(req:NextRequest){const secret=String(req.headers.get("x-kazama-internal-secret")||"");const expected=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");const tg=Number(req.headers.get("x-kazama-telegram-user-id")||0);const db=dbAdmin();if(expected&&secret===expected&&Number.isSafeInteger(tg)&&tg>0){const [{data:a},{data:b}]=await Promise.all([db.from("telegram_account_links").select("user_id").eq("telegram_user_id",tg).maybeSingle(),db.from("telegram_native_accounts").select("user_id").eq("telegram_user_id",tg).maybeSingle()]);const id=String(a?.user_id||b?.user_id||"");if(!id)throw Object.assign(new Error("Akun belum tertaut."),{status:401});const {data}=await db.auth.admin.getUserById(id);if(!data?.user)throw Object.assign(new Error("Akun tidak ditemukan."),{status:401});const {data:p}=await db.from("profiles").select("is_admin").eq("id",id).maybeSingle();return {...data.user,is_admin:p?.is_admin===true};}const auth=await supabaseServer();const {data,error}=await auth.auth.getUser();if(error||!data.user)throw Object.assign(new Error("Silakan masuk terlebih dahulu."),{status:401});const {data:p}=await db.from("profiles").select("is_admin").eq("id",data.user.id).maybeSingle();const allowed=(process.env.KAZAMA_STUDIO_ALLOWED_EMAILS||process.env.KAZAMA_ADMIN_EMAIL||"").split(",").map(x=>x.trim().toLowerCase());if(p?.is_admin!==true&&!allowed.includes(String(data.user.email||"").toLowerCase()))throw Object.assign(new Error("Akses akun tidak tersedia."),{status:403});return {...data.user,is_admin:p?.is_admin===true};}
 async function api(path:string,init:RequestInit={},timeoutMs=30000){
@@ -82,7 +81,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
    if(!admin){const {error}=await db.rpc("charge_rupiah",{p_user_id:user.id,p_reference_id:ref,p_amount_idr:price,p_description:"Generate video KAZAMA"});if(error){await db.from("generation_jobs").update({status:"failed",error_message:"Saldo tidak cukup."}).eq("id",job.id);return NextResponse.json({ok:false,error:"Saldo Rupiah tidak cukup. Silakan isi saldo terlebih dahulu."},{status:402});}charged=true;}
    const payload:any={model:model.id};
    if(prompt)payload.prompt=prompt;
-   if(model.id.startsWith("grok_imagine_1_5_")){payload.image_url=images[0];payload.image_urls=images;}else if(model.id==="kling_30_std"){payload.image_url=images[0];payload.video_url=videos[0];}
+   if(model.id==="kling_30_std"){payload.image_url=images[0];payload.video_url=videos[0];}
    else if(model.id==="upscale_video"){payload.video_url=videos[0];payload.scale=Number(body.scale||2);payload.fps=Number(body.fps||60);}
    else if(model.id==="happywan_480p_25s"){payload.image_urls=images;payload.image_url=images[0];payload.aspect_ratio=String(body.aspect_ratio||"9:16");}
    else if(model.id==="kling4_ref_720p_15s"){payload.image_urls=images;if(videos.length)payload.video_urls=videos;}
