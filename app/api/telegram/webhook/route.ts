@@ -963,7 +963,6 @@ function serializePosbotMedia<T>(telegramId:number, task:()=>Promise<T>):Promise
 async function handleMediaMessage(chatId: number, telegramId: number, origin: string, message: any) {
   const flow = await readFlow(telegramId);
   if (flow?.provider === "posbot_expired") { await sayVideoGenerator(chatId, "Sesi berakhir karena tidak ada aktivitas selama 30 menit.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return true; }
-  if (flow?.provider === "universeai") return handleUniverseMediaMessage(chatId, telegramId, origin, flow, message);
   if(flow?.provider==="posbot"){
     const expectedKind=flow.step==="motion_image"?"image":(["motion_video","upscale_video","videos"].includes(String(flow.step))?"video":flow.step==="refs"?"image":"refs");
     if(!["refs","motion_image","motion_video","upscale_video","videos"].includes(String(flow.step))){await sayVideoGenerator(chatId,"Tahap yang sedang berjalan: "+String(flow.step)+". Gunakan tombol yang tersedia untuk melanjutkan.");return true;}
@@ -1007,96 +1006,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     await sayVideoGenerator(chatId,"✅ "+label.toUpperCase()+" BERHASIL DITAMBAHKAN\n\n"+counts+"\nKirim file berikutnya atau tekan selesai.",{inline_keyboard:flow.step==="videos"?[[{text:"Selesai Video Acuan",callback_data:"pb_skip_videos"}],[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]:[[{text:"Selesai Kirim Gambar",callback_data:"pb_refs_done"}],[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     return true;
   }
-  if (flow?.provider === "seedance") { await saveFlow(telegramId, chatId, null); await say(chatId, "Model tersebut sudah tidak tersedia. Ketik /video untuk memilih model yang aktif."); return true; }
-  if (flow && flow.provider !== "seedance") { await saveFlow(telegramId, chatId, null); return false; }
-  if (flow?.step === "refs_uploading") return true;
-  if (!flow || flow.step !== "refs") return false;
-
-  const photoId = message.photo?.length ? String(message.photo[message.photo.length - 1].file_id) : "";
-  const videoId = message.video?.file_id || message.video_note?.file_id || message.animation?.file_id ? String(message.video?.file_id || message.video_note?.file_id || message.animation?.file_id) : "";
-  const audioId = message.audio?.file_id || message.voice?.file_id ||
-    (String(message.document?.mime_type || "").startsWith("audio/") ? message.document?.file_id : "");
-  const documentId = message.document?.file_id ? String(message.document.file_id) : "";
-  let kind: "image" | "video" | "audio" | "" = "";
-  let fileId = "";
-  if (photoId) { kind = "image"; fileId = photoId; }
-  else if (videoId) { kind = "video"; fileId = videoId; }
-  else if (audioId) { kind = "audio"; fileId = String(audioId); }
-  else if (documentId) {
-    const mime = String(message.document?.mime_type || "").toLowerCase();
-    const name = String(message.document?.file_name || "").toLowerCase();
-    if (mime.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(name)) { kind = "image"; fileId = documentId; }
-    else if (mime.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(name)) { kind = "video"; fileId = documentId; }
-    else if (mime.startsWith("audio/") || /\.(mp3|m4a|aac|ogg|oga|wav|flac)$/i.test(name)) { kind = "audio"; fileId = documentId; }
-  }
-  if (flow.provider === "seedance" && kind === "video") {
-    await say(chatId, "Video referensi tidak tersedia untuk model KAZAMA ini. Silakan kirim foto atau audio jika model mendukungnya.");
-    return true;
-  }
-  if (!kind || !fileId) {
-    await say(chatId, "Jenis file belum dikenali. Kirim foto atau audio sesuai batas model.");
-    return true;
-  }
-
-  const limits = flow.provider === "seedance" ? flow.limits || {} : {
-    images: flow.mode === "i2v" ? 3 : (flow.mode === "sfv" || flow.mode === "r2v") ? 1 : 0,
-    videos: (flow.mode === "r2v" || flow.mode === "extend") ? 1 : 0,
-    audios: 0
-  };
-  const field = kind === "image" ? "images" : kind === "video" ? "videos" : "audios";
-  const current = Array.isArray(flow.refs?.[field]) ? flow.refs[field] : [];
-  const limit = Number(limits[field] || 0);
-  if (!limit || current.length >= limit) {
-    await say(chatId, "Batas referensi " + field + " untuk model ini sudah tercapai atau jenis file tidak didukung.");
-    return true;
-  }
-
-  const initialUploadText="⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+kind+"\nProgres unggah: 0%\n"+telegramProgressBar(0)+"\n\nBot sedang menyiapkan satu file.";
-  let uploadMessageId=Number(flow.ref_upload_message_id||0);
-  if(uploadMessageId){try{await telegram("editMessageText",{chat_id:chatId,message_id:uploadMessageId,text:initialUploadText});}catch{uploadMessageId=0;}}
-  if(!uploadMessageId){const uploadMessage=await say(chatId,initialUploadText);uploadMessageId=Number(uploadMessage?.result?.message_id||0);}
-  await saveFlow(telegramId,chatId,{...flow,step:"refs_uploading",ref_upload_message_id:uploadMessageId});
-  let lastUploadPercent=-10;const onUploadProgress=(percent:number)=>{if(uploadMessageId&&(percent===100||percent-lastUploadPercent>=10)){lastUploadPercent=percent;updateTelegramUploadProgress(chatId,uploadMessageId,percent,kind==="image"?"Foto":kind==="video"?"Video":"Audio");}};
-  let referenceId = fileId;
-  try {
-    if (flow.provider === "seedance") {
-      referenceId = await uploadSeedanceReference(origin, telegramId, chatId, uploadMessageId, fileId, kind, Boolean(flow.direct_upload), onUploadProgress);
-    }
-  } catch (error) {
-    const activeFlow = await readFlow(telegramId).catch(() => null);
-    if (!activeFlow || activeFlow.step !== "refs_uploading" || activeFlow.session_nonce !== flow.session_nonce) {
-      console.info("[KAZAMA TELEGRAM] stale reference upload ignored after session change", { kind });
-      return true;
-    }
-    const detail = error instanceof Error ? error.message : "Upload referensi gagal.";
-    console.error("[KAZAMA TELEGRAM] reference upload failed; stopping reference session", { kind, bytesExpected: Number(message.video?.file_size || message.document?.file_size || 0), detail });
-    await saveFlow(telegramId, chatId, null);
-    await say(chatId,
-      "❌ UPLOAD REFERENSI GAGAL\n\n" + customerSafeTelegramError(detail) +
-      "\n\nPROSES DIHENTIKAN. File tidak diteruskan dan tidak ada upload otomatis. Sesi referensi ditutup agar bot tidak mengulang upload. Jika ingin mencoba lagi, ketik /video untuk memulai sesi baru.",
-      { inline_keyboard: [[{ text: "🎬 MULAI ULANG /video", callback_data: "open_video" }], [{ text: "↩️ MENU UTAMA", callback_data: "open_menu" }]] }
-    );
-    return true;
-  }
-  const activeFlow = await readFlow(telegramId).catch(() => null);
-  if (!activeFlow || activeFlow.step !== "refs_uploading" || activeFlow.session_nonce !== flow.session_nonce) {
-    console.info("[KAZAMA TELEGRAM] completed upload ignored after session change", { kind });
-    return true;
-  }
-  flow.refs = { ...(flow.refs || {}), [field]: [...current, referenceId] };
-  flow.lastRefField = field;
-  flow.step = "refs";
-  await saveFlow(telegramId, chatId, flow);
-
-  const counts = ["images", "videos", "audios"].map((key: string) => {
-    const count = (flow.refs[key] || []).length;
-    const cap = Number(limits[key] || 0);
-    return cap ? key + " " + count + "/" + cap : "";
-  }).filter(Boolean).join(" · ");
-  const successText="✅ Referensi berhasil disiapkan.\n"+(counts||"File siap digunakan.")+"\n\nFile siap digunakan. Kirim referensi berikutnya atau lanjutkan ke Generate.";
-  const successMarkup={inline_keyboard:[[ {text:"Selesai & lanjut",callback_data:"refs_done"} ],[ {text:"↩️ Hapus file terakhir",callback_data:"remove_last_ref"} ],[ {text:"Batalkan",callback_data:"cancel_flow"} ]]};
-  try{if(uploadMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:uploadMessageId,text:successText,reply_markup:styleTelegramReplyMarkup(successMarkup)});else await say(chatId,successText,successMarkup);}catch{await say(chatId,successText,successMarkup);}
-  return true;
+  return false;
 }
 
 async function processText(chatId: number, telegramId: number, origin: string, text: string) {
@@ -1163,75 +1073,8 @@ async function processText(chatId: number, telegramId: number, origin: string, t
     if(flow.model_id==="wan3_ref_720p_30s"){const total=Number(flow.total_video_duration||0);const choices=[5,10,15,20,25,30].filter(x=>x+total<=30);if(!choices.length)throw new Error("Durasi video acuan sudah mencapai batas 30 detik. Kurangi video acuan.");next.step="duration";await saveFlow(telegramId,chatId,next);await sayVideoGenerator(chatId,"PILIH DURASI OUTPUT\n\nTotal durasi video acuan: "+total+" detik\nBatas: durasi output + video acuan maksimal 30 detik.",{inline_keyboard:[...choices.map(x=>[{text:x+" detik",callback_data:"pb_duration:"+x}]),[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return;}
     next.step="confirm";await saveFlow(telegramId,chatId,next);await showPosbotConfirmation(chatId,telegramId,next);return;
   }
-  if (flow.provider === "seedance") { await saveFlow(telegramId, chatId, null); await say(chatId, "Model tersebut sudah tidak tersedia. Ketik /video untuk memilih model yang aktif."); return; }
-  if (flow.provider === "universeai") {
-    if (flow.step === "refs_uploading") {
-      if (text.length > Number(flow.prompt_max || 5000)) throw new Error("Prompt terlalu panjang untuk model ini.");
-      if (!text.trim()) throw new Error("Prompt tidak boleh kosong.");
-      if (flow.pending_prompt) { await say(chatId, "Prompt sudah tersimpan. Tunggu unggahan referensi selesai."); return; }
-      await saveFlow(telegramId, chatId, { ...flow, pending_prompt: text.trim() });
-      await say(chatId, "✍️ Prompt sudah disimpan. Tunggu sampai semua referensi selesai diunggah; konfirmasi generate akan muncul otomatis setelah persyaratan model terpenuhi.");
-      return;
-    }
-    if (flow.step === "refs") {
-      if (text.length > Number(flow.prompt_max || 5000)) throw new Error("Prompt terlalu panjang untuk model ini.");
-      if (!text.trim()) throw new Error("Prompt tidak boleh kosong.");
-      const model = getUniverseVideoModel(String(flow.model_id || ""));
-      if (!model) throw new Error("Model sesi tidak ditemukan.");
-      const rule = getUniverseModeRule(model, String(flow.mode || ""));
-      const imageCount = Array.isArray(flow.refs?.images) ? flow.refs.images.length : 0;
-      const videoCount = Array.isArray(flow.refs?.videos) ? flow.refs.videos.length : 0;
-      const minImages = Number(rule.imagesMin ?? model.imagesMin ?? 0);
-      if (imageCount < minImages) { await say(chatId, "Model ini masih membutuhkan minimal " + minImages + " foto referensi. Saat ini: " + imageCount + ". Kirim foto yang kurang terlebih dahulu."); return; }
-      if ((rule.videoRequired ?? model.videoRequired) && videoCount < 1) { await say(chatId, "Model ini masih membutuhkan video referensi. Kirim video terlebih dahulu."); return; }
-      flow.prompt = text.trim();
-      await showGenerationConfirmation(chatId, telegramId, flow);
-      return;
-    }
-    if (flow.step !== "prompt") {
-      if (flow.step === "confirm" || flow.step === "generating") { await say(chatId, "Gunakan tombol konfirmasi yang tersedia. Pesan teks tidak akan memulai generate baru."); return; }
-      await say(chatId, "Sesi model tidak dikenali. Ketik /video untuk memulai ulang."); return;
-    }
-    if (text.length > Number(flow.prompt_max || 5000)) throw new Error("Prompt terlalu panjang untuk model ini.");
-    if (!text.trim() && flow.prompt_required) throw new Error("Prompt wajib diisi.");
-    flow.prompt = /^skip$/i.test(text.trim()) && !flow.prompt_required ? "" : text.trim();
-    await showGenerationConfirmation(chatId, telegramId, flow);
-    return;
-  }
-  if (flow.provider !== "seedance") { await saveFlow(telegramId, chatId, null); throw new Error("Sesi ini sudah tidak berlaku. Mulai ulang dengan /video."); }
-  if (flow.step === "prompt") {
-    if (!text.trim()) throw new Error("Prompt video wajib diisi.");
-    const promptMax = Number(flow.prompt_max || 7000);
-    if (text.length > promptMax) throw new Error("Prompt maksimal " + promptMax.toLocaleString("id-ID") + " karakter untuk model ini. Jika lebih panjang, ringkas prompt lalu kirim ulang.");
-    flow.prompt = text.trim();
-    const imageRefs = Array.isArray(flow.refs?.images) ? flow.refs.images : [];
-    const videoRefs = Array.isArray(flow.refs?.videos) ? flow.refs.videos : [];
-    if (flow.provider === "seedance") {
-      await showGenerationConfirmation(chatId, telegramId, flow);
-      return;
-    }
-    flow.step = "refs";
-    flow.refs = flow.refs || {};
-    await saveFlow(telegramId, chatId, flow);
-    const hint = flow.mode === "i2v" ? "Kirim 1–3 foto referensi." :
-      flow.mode === "sfv" ? "Kirim tepat 1 foto sebagai frame pembuka." :
-      flow.mode === "r2v" ? "Kirim 1 video referensi dan opsional 1 foto tambahan." :
-      "Kirim 1 video untuk diperpanjang.";
-    await say(chatId, "📎 REFERENSI VIDEO\n\n" + hint +
-      "\nSetelah file terkirim, tekan Selesai & generate.");
-    return;
-  }
-  if (flow.step === "refs") {
-    await say(chatId, "Generator sedang menunggu file referensi. Kirim file terlebih dahulu atau tekan tombol Selesai.");
-    return;
-  }
-  if (flow.step === "confirm" || flow.step === "generating") {
-    await say(chatId, flow.step === "confirm"
-      ? "Detail generate sudah ditampilkan. Gunakan tombol konfirmasi atau batal. Pesan teks tidak akan memulai generate."
-      : "Video sedang diproses. Pesan tambahan tidak akan memulai generate baru.");
-    return;
-  }
-  await say(chatId, "Sesi generator tidak dikenali. Ketik /video untuk memulai ulang.");
+  await sayVideoGenerator(chatId,"Sesi Video Generator sudah tidak aktif. Silakan mulai lagi dari menu Video Generator.",{inline_keyboard:[[{text:"Buka Video Generator",callback_data:"open_video"}],[{text:"Menu Utama",callback_data:"open_menu"}]]});
+  return;
 }
 
 async function handleCallback(chatId: number, telegramId: number, origin: string, action: string, from: any = {}) {
