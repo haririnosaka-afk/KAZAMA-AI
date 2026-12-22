@@ -578,6 +578,8 @@ async function showCredits(chatId: number, telegramId: number) {
     ["BUSINESS", 500000, 500000], ["ULTIMATE", 1000000, 1000000]
   ];
   const rows = packages.map(([name, credits, price], index) => [{ text: String(name) + " · Rp" + Number(price).toLocaleString("id-ID"), callback_data: "topup_pkg:" + index }]);
+  const pendingGenerator = await readFlow(telegramId);
+  if (pendingGenerator?.provider === "posbot" && pendingGenerator.step === "confirm") rows.push([{ text: "↩️ Lanjutkan Generate", callback_data: "pb_check_balance" }]);
   rows.push([{ text: "🆘 Bantuan pembayaran", callback_data: "support_category:payment_issue" }]);
   rows.push([{ text: "↩️ MENU UTAMA", callback_data: "open_menu" }]);
   await say(chatId,
