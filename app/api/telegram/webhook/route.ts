@@ -1197,15 +1197,14 @@ async function promptPosbotReferences(chatId:number,flow:any) {
 }
 async function showPosbotModelCard(chatId:number,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
- const resolution=model.name.match(/\b(?:480p|720p|1080p)\b/i)?.[0]||"Sesuai video";
- const needs=model.id==="kling_30_std"?"1 foto karakter dan 1 video gerakan (maksimal 30 detik), tanpa prompt.":
- model.id==="upscale_video"?"1 video (maksimal 30 detik), pilihan skala dan FPS.":
- model.id==="happywan_480p_25s"?"1–10 foto acuan dan prompt gerakan.":
- model.id==="kling4_ref_720p_15s"?"1–10 gambar, opsional 0–5 video acuan, dan prompt.":
- model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt.":
- model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; lalu prompt.":
- "1–50 gambar referensi dan prompt.";
- await say(chatId,"🎬 "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\nResolusi: "+resolution+"\n\nYang perlu disiapkan:\n"+needs,{inline_keyboard:[[{text:"▶️ MULAI",callback_data:"pb_start:"+model.id},{text:"↩️ KEMBALI",callback_data:"open_video"}]]});
+ const needs=model.id==="kling_30_std"?"1 foto karakter dan 1 video gerakan, maksimal 30 detik. Tanpa prompt.":
+ model.id==="upscale_video"?"1 video maksimal 30 detik. Pilih skala 2x/4x dan FPS 60/30.":
+ model.id==="happywan_480p_25s"?"1–10 foto acuan dan prompt gerakan. Durasi tetap 25 detik; rasio 9:16 atau 16:9.":
+ model.id==="kling4_ref_720p_15s"?"1–10 gambar referensi, opsional 0–5 video acuan, dan prompt. Rujuk media dengan @Image1, @Video1, dan seterusnya.":
+ model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt. Durasi output + total video acuan maksimal 30 detik.":
+ model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; lalu tulis prompt. Audio tersedia. Wajah orang asli ditolak filter.":
+ "1–50 gambar referensi dan prompt. Rasio mengikuti media referensi.";
+ await say(chatId,"🎬 "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\n\nYang perlu disiapkan:\n"+needs,{inline_keyboard:[[{text:"▶️ MULAI",callback_data:"pb_start:"+model.id},{text:"↩️ KEMBALI",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
