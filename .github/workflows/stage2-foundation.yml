@@ -33,3 +33,34 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: stage2-build-placeholder
           NEXT_PUBLIC_SITE_URL: https://example.invalid
+      - name: Smoke test unauthenticated access
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/kazama-next.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:3000/login > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/kazama-next.log
+            echo "Next.js server did not become ready"
+            exit 1
+          fi
+          admin_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/admin)
+          studio_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio)
+          api_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/api/admin/access-test)
+          echo "Unauthenticated /admin: HTTP $admin_status (expected 307)"
+          echo "Unauthenticated /studio: HTTP $studio_status (expected 307)"
+          echo "Unauthenticated /api/admin/*: HTTP $api_status (expected 401)"
+          test "$admin_status" = "307"
+          test "$studio_status" = "307"
+          test "$api_status" = "401"
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: stage2-build-placeholder
+          NEXT_PUBLIC_SITE_URL: https://example.invalid
