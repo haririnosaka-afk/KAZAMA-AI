@@ -104,7 +104,8 @@ export default function StudioPage() {
     setError("");setResultUrl("");setProgress(0);
     const imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
     if(prompt.trim().length>Number(selected.max_prompt_length||0)&&Number(selected.max_prompt_length||0)>0){setError("Prompt melebihi batas karakter model yang dipilih.");return;}
-    if(Number(selected.max_prompt_length||0)>0&&!prompt.trim()){setError("Silakan isi prompt terlebih dahulu.");return;}\n    if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(selected.id)&&prompt.trim().length<3){setError("Prompt harus berisi minimal 3 karakter.");return;}
+    if(Number(selected.max_prompt_length||0)>0&&!prompt.trim()){setError("Silakan isi prompt terlebih dahulu.");return;}
+    if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(selected.id)&&prompt.trim().length<3){setError("Prompt harus berisi minimal 3 karakter.");return;}
     if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah file referensi melebihi batas model yang dipilih.");return;}
     if(selected.id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Tambahkan minimal satu foto atau video referensi.");return;}
     if(selected.id==="kling4_ref_720p_15s"&&images.length<1){setError("Model KLING 4 memerlukan minimal satu foto referensi.");return;}
