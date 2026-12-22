@@ -203,7 +203,7 @@ async function isRequiredGroupMember(telegramId: number, forceRefresh = false) {
 }
 
 function isGeneratorCallbackAction(action: string) {
-  return action === "open_video" || action === "open_universe" || action === "tool_video" || action.startsWith("pb_cat:") || action === "pb_refs_done" || action === "pb_confirm" || action === "pb_cancel" || action === "pb_prompt_text" || action === "pb_prompt_file" || action === "pb_offline" || action.startsWith("pb_model:") ||
+  return action === "open_video" || action === "open_universe" || action === "tool_video" || action.startsWith("pb_cat:") || action === "pb_refs_done" || action === "pb_confirm" || action === "pb_cancel" || action === "pb_prompt_text" || action === "pb_prompt_file" || action === "pb_offline" || action.startsWith("pb_") ||
     action === "seed_categories" || action === "ua_categories" || action.startsWith("seed_category:") ||
     action === "cancel_flow" || action === "refs_done" || action === "remove_last_ref" ||
     action === "edit_prompt" || action === "cancel_confirmation" ||
@@ -1280,7 +1280,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  if(!model) throw new Error("Model tidak tersedia.");
  const account=await telegramAccount(telegramId);
  const idem=crypto.randomUUID();
- const response=await fetch(origin+"/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem},body:JSON.stringify({model:model.id,prompt:String(flow.prompt||""),images:Array.isArray(flow.refs?.images)?flow.refs.images:[],videos:Array.isArray(flow.refs?.videos)?flow.refs.videos:[],audio_url:Array.isArray(flow.refs?.audios)?flow.refs.audios[0]:"",mode:String(flow.mode||""),scale:Number(flow.scale||2),fps:Number(flow.fps||60),...(flow.supports_aspect&&["9:16","16:9"].includes(String(flow.ratio||""))?{aspect_ratio:String(flow.ratio)}:{}),idempotency_key:idem}),cache:"no-store",signal:AbortSignal.timeout(45000)});
+ const response=await fetch(origin+"/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem},body:JSON.stringify({model:model.id,prompt:String(flow.prompt||""),images:Array.isArray(flow.refs?.images)?flow.refs.images:[],videos:Array.isArray(flow.refs?.videos)?flow.refs.videos:[],audio_url:Array.isArray(flow.refs?.audios)?flow.refs.audios[0]:"",mode:String(flow.mode||""),scale:Number(flow.scale||2),fps:Number(flow.fps||60),duration:Number(flow.duration||model.duration),total_video_duration:Number(flow.total_video_duration||0),...(flow.supports_aspect&&["9:16","16:9"].includes(String(flow.ratio||""))?{aspect_ratio:String(flow.ratio)}:{}),idempotency_key:idem}),cache:"no-store",signal:AbortSignal.timeout(45000)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok||!data.ok) throw new Error("Layanan video belum berhasil memproses permintaan. Periksa prompt dan foto referensi, lalu coba lagi.");
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:String(data.job_id||""),model_label:model.name});
@@ -2179,7 +2179,32 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if(action.startsWith("pb_select:")){await showPosbotModelCard(chatId,action.slice(9));return;}
   if(action.startsWith("pb_start:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
   if(action.startsWith("pb_again:")){await startPosbotFlow(chatId,telegramId,origin,action.slice(9));return;}
-  if(action==="pb_back"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"){await showPosbotModels(chatId,origin,"all");return;}await showPosbotModelCard(chatId,String(f.model_id));return;}
+  if(action==="pb_back"){
+    const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"){await showPosbotModels(chatId,origin,"all");return;}
+    const id=String(f.model_id||"");let step=String(f.step||"");
+    if(step==="motion_video")step="motion_image";
+    else if(step==="scale")step="upscale_video";
+    else if(step==="fps")step="scale";
+    else if(step==="videos")step="refs";
+    else if(step==="aspect")step="prompt";
+    else if(step==="duration")step="prompt";
+    else if(step==="prompt")step=id==="kling4_ref_720p_15s"?"videos":id==="sd26_720p_30s"?"mode":"refs";
+    else if(step==="confirm")step=id==="upscale_video"?"fps":id==="kling_30_std"?"motion_video":id==="happywan_480p_25s"?"aspect":id==="wan3_ref_720p_30s"?"duration":"prompt";
+    await saveFlow(telegramId,chatId,{...f,step});
+    if(step==="motion_image")await say(chatId,"📷 KIRIM 1 FOTO KARAKTER",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="motion_video")await say(chatId,"🎞 KIRIM 1 VIDEO GERAKAN (maks. 30 detik)",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="upscale_video")await say(chatId,"🎞 KIRIM 1 VIDEO (maks. 30 detik)",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="scale")await say(chatId,"PILIH SKALA VIDEO",{inline_keyboard:[[{text:"2x",callback_data:"pb_scale:2"},{text:"4x",callback_data:"pb_scale:4"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="fps")await say(chatId,"PILIH FPS",{inline_keyboard:[[{text:"60 FPS",callback_data:"pb_fps:60"},{text:"30 FPS",callback_data:"pb_fps:30"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="refs")await promptPosbotReferences(chatId,{...f,step});
+    else if(step==="videos")await say(chatId,"🎞 KIRIM 0–5 VIDEO ACUAN. Tekan Lewati jika tidak ada.",{inline_keyboard:[[{text:"Lewati",callback_data:"pb_skip_videos"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="mode")await say(chatId,"PILIH MODE",{inline_keyboard:[[{text:"Teks ke Video",callback_data:"pb_mode:t2v"}],[{text:"Gambar ke Video",callback_data:"pb_mode:i2v"}],[{text:"Referensi",callback_data:"pb_mode:r2v"}],[{text:"Batal",callback_data:"pb_cancel"}]]});
+    else if(step==="prompt")await say(chatId,"✍️ TULIS PROMPT VIDEO",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="duration"){const total=Number(f.total_video_duration||0),choices=[5,10,15,20,25,30].filter(x=>x+total<=30);await say(chatId,"PILIH DURASI OUTPUT",{inline_keyboard:[...choices.map(x=>[{text:x+" detik",callback_data:"pb_duration:"+x}]),[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});}
+    else if(step==="aspect")await say(chatId,"PILIH RASIO VIDEO",{inline_keyboard:[[{text:"9:16",callback_data:"pb_ratio:9:16"},{text:"16:9",callback_data:"pb_ratio:16:9"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else await showPosbotModelCard(chatId,id);
+    return;
+  }
   if(action.startsWith("pb_mode:")){
     const f=await readFlow(telegramId),mode=action.slice(8);
     if(!f||f.provider!=="posbot"||f.step!=="mode"||!["t2v","i2v","r2v"].includes(mode))throw new Error("Pilihan mode tidak berlaku.");
