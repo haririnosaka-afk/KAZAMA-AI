@@ -24,9 +24,10 @@ function safeMediaUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 4096) return false;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !!url.hostname &&
-      url.hostname !== "localhost" && !url.hostname.endsWith(".local") &&
-      !/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url.hostname);
+    const hostname = url.hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+    return (url.protocol === "https:" || url.protocol === "http:") &&
+      !!hostname && !isIP(hostname) && hostname !== "localhost" &&
+      !hostname.endsWith(".local") && !hostname.endsWith(".localhost");
   } catch { return false; }
 }
 
