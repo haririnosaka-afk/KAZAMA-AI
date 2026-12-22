@@ -65,6 +65,10 @@ export async function POST(request: Request) {
   if (model.id === "happywan_480p_25s" && images.length !== 1) return fail("Tambahkan satu foto referensi.", 400);
   if (model.input === "motion-control" && (images.length !== 1 || videos.length !== 1)) return fail("Tambahkan satu foto karakter dan satu video gerakan.", 400);
   if (model.input === "upscale" && videos.length !== 1) return fail("Tambahkan satu video yang ingin ditingkatkan kualitasnya.", 400);
+  const requestedMode = body.mode || (images.length ? "i2v" : "t2v");
+  if (model.id === "sd26_720p_30s" && !["t2v", "i2v", "r2v"].includes(requestedMode)) return fail("Mode pembuatan tidak valid.", 400);
+  if (model.id === "sd26_720p_30s" && requestedMode === "t2v" && images.length) return fail("Mode teks tidak menggunakan foto referensi.", 400);
+  if (model.id === "sd26_720p_30s" && requestedMode !== "t2v" && images.length === 0) return fail("Mode ini memerlukan foto referensi.", 400);
 
   const admin = createClient(supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const idempotencyKey = request.headers.get("Idempotency-Key") || crypto.randomUUID();
@@ -91,7 +95,7 @@ export async function POST(request: Request) {
     model: model.id, resolution, duration_seconds: duration, aspect_ratio: aspect,
     prompt, reference_files: referenceFiles, customer_price_idr: model.priceIdr,
     provider_cost_idr: model.providerCostIdr, source: "website",
-    request_idempotency_key: idempotencyKey, token_reference: referenceId
+    request_idempotency_key: idempotencyKey, token_reference: referenceId, model_mode: model.id === "sd26_720p_30s" ? requestedMode : null
   });
   if (insertError) {
     await admin.rpc("refund_rupiah", { p_user_id: auth.user.id, p_reference_id: referenceId, p_reason: "Permintaan tidak dapat disimpan" });
@@ -111,14 +115,7 @@ export async function POST(request: Request) {
   if (model.input === "motion-control") { providerPayload.image_url = images[0]; providerPayload.video_url = videos[0]; }
   if (model.input === "upscale") { providerPayload.video_url = videos[0]; providerPayload.scale = body.upscale === "4x" ? "4x" : "2x"; providerPayload.fps = body.fps === 30 ? 30 : 60; }
   if (model.id === "happywan_480p_25s") { providerPayload.image_url = images[0]; providerPayload.aspect_ratio = aspect; }
-  if (model.id === "sd26_720p_30s") {
-    const mode = body.mode || (images.length ? "i2v" : "t2v");
-    if (!["t2v", "i2v", "r2v"].includes(mode)) return fail("Mode pembuatan tidak valid.", 400);
-    if (mode === "t2v" && images.length) return fail("Mode teks tidak menggunakan foto referensi.", 400);
-    if (mode !== "t2v" && images.length === 0) return fail("Mode ini memerlukan foto referensi.", 400);
-    providerPayload.mode = mode;
-    await admin.from("generation_jobs").update({ model_mode: mode }).eq("id", jobId);
-  }
+  if (model.id === "sd26_720p_30s") providerPayload.mode = requestedMode;
   if (model.id !== "happywan_ref_720p_30s" && model.id !== "happywan_ref_480p_30s" && model.id !== "happywan_ref_720p_45s" && model.id !== "happywan_ref_480p_45s") providerPayload.aspect_ratio = aspect;
 
   try {
