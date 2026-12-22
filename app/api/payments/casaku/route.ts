@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null) as { amount?: unknown } | null;
   const amount = Number(body?.amount);
-  if (!Number.isSafeInteger(amount) || amount < 10000 || amount > 1000000) {
+  if (!Number.isSafeInteger(amount) || amount < 10000 || amount > 1000000 || amount % 1000 !== 0) {
     return jsonError("Nominal isi saldo minimal Rp10.000 dan maksimal Rp1.000.000.", 400);
   }
 
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     user_id: auth.user.id,
     transaction_id: transactionId,
     amount_idr: totalAmount,
-    credits: Math.floor(amount / 10),
+    credits: amount / 10,
     credit_amount_idr: amount,
     status: "pending",
     qr_string: qrString,
