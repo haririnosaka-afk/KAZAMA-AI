@@ -1668,7 +1668,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     else if(flow.step==="motion_video")nextStep="confirm";
     else if(flow.step==="upscale_video")nextStep="scale";
     const totalVideoDuration=nextDurations.reduce((sum:number,x:number)=>sum+Number(x||0),0);
-    const nextFlow={...flow,refs:nextRefs,video_durations:nextDurations,total_video_duration:totalVideoDuration,step:nextStep};
+    const nextFlow={...flow,refs:nextRefs,lastRefField:field,video_durations:nextDurations,total_video_duration:totalVideoDuration,step:nextStep};
     await saveFlow(telegramId,chatId,nextFlow);
     const counts=["images","videos","audios"].filter(k=>Number(flow[k==="images"?"max_images":k==="videos"?"max_videos":"max_audio"])>0).map(k=>(k==="images"?"Gambar":k==="videos"?"Video":"Audio")+" "+nextRefs[k].length+"/"+Number(flow[k==="images"?"max_images":k==="videos"?"max_videos":"max_audio"])).join("\n");
     if(flow.step==="motion_image"){await say(chatId,"✅ Foto karakter diterima.\n\n🎞 LANGKAH 2/2 · KIRIM VIDEO GERAKAN\nKirim 1 video gerakan, maksimal 30 detik.",{inline_keyboard:[[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});return true;}
@@ -2235,10 +2235,10 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   }
   if(action==="pb_remove_last"){
     const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||!["refs","videos"].includes(String(f.step)))throw new Error("Tidak ada sesi referensi aktif.");
-    const refs={...(f.refs||{})};const field=f.step==="videos"?(refs.videos?.length?"videos":""):refs.videos?.length?"videos":refs.images?.length?"images":refs.audios?.length?"audios":"";
+    const refs={...(f.refs||{})};const last=String(f.lastRefField||"");const field=last&&Array.isArray(refs[last])&&refs[last].length?last:f.step==="videos"?(refs.videos?.length?"videos":""):refs.videos?.length?"videos":refs.images?.length?"images":refs.audios?.length?"audios":"";
     if(!field){await say(chatId,"Belum ada file yang bisa dihapus.");return;}
     refs[field]=refs[field].slice(0,-1);const durations=Array.isArray(f.video_durations)?f.video_durations.slice(0,Math.max(0,refs.videos?.length||0)):[];
-    const next={...f,refs,video_durations:durations,total_video_duration:durations.reduce((a:number,b:number)=>a+Number(b||0),0)};
+    const next={...f,refs,lastRefField:"",video_durations:durations,total_video_duration:durations.reduce((a:number,b:number)=>a+Number(b||0),0)};
     await saveFlow(telegramId,chatId,next);if(f.step==="videos")await say(chatId,"🎞 KIRIM 0–5 VIDEO ACUAN. Tekan Lewati jika tidak ada.",{inline_keyboard:[[{text:"Lewati",callback_data:"pb_skip_videos"}],[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Batal",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});else await promptPosbotReferences(chatId,next);return;
   }
   if(action==="pb_edit_prompt"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="confirm")throw new Error("Sesi ubah prompt sudah tidak berlaku.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await say(chatId,"✏️ UBAH PROMPT VIDEO\n\nPilih cara mengirim prompt baru.",{inline_keyboard:[[{text:"✍️ TULIS PROMPT",callback_data:"pb_prompt_text"}],[{text:"📄 KIRIM FILE TXT",callback_data:"pb_prompt_file"}],[{text:"↩️ BATALKAN",callback_data:"pb_cancel"}]]});return;}
