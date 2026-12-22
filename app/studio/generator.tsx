@@ -14,6 +14,7 @@ export default function Generator() {
   const [aspect, setAspect] = useState("9:16");
   const [upscale, setUpscale] = useState<"2x" | "4x">("2x");
   const [fps, setFps] = useState<30 | 60>(60);
+  const [mode, setMode] = useState<"t2v" | "i2v" | "r2v">("t2v");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState("");
@@ -50,7 +51,7 @@ export default function Generator() {
     try {
       const response = await fetch("/api/generate", {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ model: model.id, prompt, image_urls: imageList, video_urls: videoList, aspect_ratio: aspect, upscale, fps })
+        body: JSON.stringify({ model: model.id, prompt, image_urls: imageList, video_urls: videoList, aspect_ratio: aspect, upscale, fps, mode })
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || "Permintaan belum dapat dikirim.");
@@ -75,10 +76,12 @@ export default function Generator() {
       {model.input !== "upscale" && <label>Prompt {model.input === "motion-control" ? "(opsional)" : ""}
         <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={4} maxLength={model.id === "wan3_ref_720p_30s" ? 10000 : model.id === "kling4_ref_720p_15s" || model.id === "kling_30_std" || model.id === "happywan_480p_25s" ? 2500 : 8000} placeholder="Jelaskan video yang ingin dibuat..." />
       </label>}
+      {model.id === "sd26_720p_30s" && <label>Mode pembuatan<select value={mode} onChange={e => setMode(e.target.value as "t2v" | "i2v" | "r2v")}><option value="t2v">Teks ke Video</option><option value="i2v">Foto ke Video</option><option value="r2v">Referensi ke Video</option></select></label>}
       {model.maxImages > 0 && <label>URL foto referensi (satu URL per baris)
         <textarea value={images} onChange={e => setImages(e.target.value)} rows={3} placeholder="https://alamat-gambar-publik..." />
-        <small>Maksimal {model.maxImages} foto.</small>
+        <small>Maksimal {model.maxImages} foto. Untuk mode teks, foto tidak diperlukan.</small>
       </label>}
+      {model.id === "kling4_ref_720p_15s" && <small>Gunakan penanda @Image1 atau @Video1 di prompt untuk merujuk media.</small>}
       {model.maxVideos > 0 && <label>URL video referensi (satu URL per baris)
         <textarea value={videos} onChange={e => setVideos(e.target.value)} rows={3} placeholder="https://alamat-video-publik..." />
         <small>Maksimal {model.maxVideos} video.</small>
