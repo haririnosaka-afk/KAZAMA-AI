@@ -618,7 +618,7 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}) {
   const displayName = [String(from?.first_name || ""), String(from?.last_name || "")].filter(Boolean).join(" ").trim()
     || (from?.username ? "@" + String(from.username) : "Pengguna Telegram");
   const rows: any[] = [
-    [{ text: "🟢 🎬 VIDEO GENERATOR", callback_data: "open_universe" }],
+    [{ text: "🟢 🎬 VIDEO GENERATOR · 10 MODEL", callback_data: "open_video" }],
     [{ text: "🔵 💰 Saldo Saya · Rp" + credits.toLocaleString("id-ID"), callback_data: "menu_credits" }],
     [{ text: "🟡 💰 Isi Saldo Rupiah", callback_data: "menu_credits" }],
     [{ text: "🔴 🆘 Pusat Bantuan", callback_data: "menu_support" }],
@@ -2152,7 +2152,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="refs")throw new Error("Sesi model tidak aktif.");
     const ni=Array.isArray(f.refs?.images)?f.refs.images.length:0,nv=Array.isArray(f.refs?.videos)?f.refs.videos.length:0,na=Array.isArray(f.refs?.audios)?f.refs.audios.length:0;
     const id=String(f.model_id||"");
-    const valid=id==="wan3_ref_720p_30s"?(ni+nv>=1&&ni<=9&&nv<=5):id==="kling4_ref_720p_15s"?(ni>=1&&ni<=10&&nv<=5):id==="kling_30_std"?(ni===1&&nv===1):id==="upscale_video"?(nv===1):id==="sd26_720p_30s"?(["t2v"].includes(String(f.mode||""))?ni===0:ni>=1&&ni<=10)&&na<=1:((ni>=1&&ni<=Number(f.max_images||0)));
+    const valid=id==="wan3_ref_720p_30s"?(ni+nv>=1&&ni<=9&&nv<=5):id==="kling4_ref_720p_15s"?(ni>=1&&ni<=10&&nv<=5):id==="kling_30_std"?(ni===1&&nv===1):id==="upscale_video"?(nv===1):id==="sd26_720p_30s"?(["t2v"].includes(String(f.mode||""))?ni===0:ni>=1&&ni<=10)&&na===0:((ni>=1&&ni<=Number(f.max_images||0)));
     if(!valid)throw new Error("Jumlah foto, video, atau audio referensi belum sesuai persyaratan model.");
     if(Number(f.prompt_max||0)<=0){await saveFlow(telegramId,chatId,{...f,prompt:"",step:"confirm"});await showPosbotConfirmation(chatId,telegramId,{...f,prompt:""});return;}
     await saveFlow(telegramId,chatId,{...f,step:"prompt"});
