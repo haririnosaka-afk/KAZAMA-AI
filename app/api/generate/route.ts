@@ -15,7 +15,6 @@ type Body = {
   image_url?: string;
   video_url?: string;
   aspect_ratio?: string;
-  upscale?: "2x" | "4x";
   fps?: 30 | 60;
   mode?: "t2v" | "i2v" | "r2v";
 };
@@ -95,7 +94,7 @@ export async function POST(request: Request) {
     model: model.id, resolution, duration_seconds: duration, aspect_ratio: aspect,
     prompt, reference_files: referenceFiles, customer_price_idr: model.priceIdr,
     provider_cost_idr: model.providerCostIdr, source: "website",
-    request_idempotency_key: idempotencyKey, token_reference: referenceId, model_mode: model.id === "sd26_720p_30s" ? requestedMode : null
+    request_idempotency_key: idempotencyKey, token_reference: referenceId, model_mode: model.id === "sd26_720p_30s" ? requestedMode : null, generation_options: model.input === "upscale" ? { fps: body.fps === 30 ? 30 : 60, upscale: "auto" } : null
   });
   if (insertError) {
     await admin.rpc("refund_rupiah", { p_user_id: auth.user.id, p_reference_id: referenceId, p_reason: "Permintaan tidak dapat disimpan" });
@@ -113,7 +112,7 @@ export async function POST(request: Request) {
     providerPayload.video_url = videos[0];
   }
   if (model.input === "motion-control") { providerPayload.image_url = images[0]; providerPayload.video_url = videos[0]; }
-  if (model.input === "upscale") { providerPayload.video_url = videos[0]; providerPayload.scale = body.upscale === "4x" ? "4x" : "2x"; providerPayload.fps = body.fps === 30 ? 30 : 60; }
+  if (model.input === "upscale") { providerPayload.video_url = videos[0]; providerPayload.fps = body.fps === 30 ? 30 : 60; }
   if (model.id === "happywan_480p_25s") { providerPayload.image_url = images[0]; providerPayload.aspect_ratio = aspect; }
   if (model.id === "sd26_720p_30s") providerPayload.mode = requestedMode;
   if (model.id !== "happywan_ref_720p_30s" && model.id !== "happywan_ref_480p_30s" && model.id !== "happywan_ref_720p_45s" && model.id !== "happywan_ref_480p_45s") providerPayload.aspect_ratio = aspect;
