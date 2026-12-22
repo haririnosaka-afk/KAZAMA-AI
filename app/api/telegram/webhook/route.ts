@@ -1666,6 +1666,14 @@ async function sendSeedanceGenerate(chatId: number, telegramId: number, origin: 
   await rememberTelegramProgressMessage(telegramId, String(result.job_id || result.id), Number(progressMessage?.result?.message_id || 0));
 }
 
+const posbotMediaQueues = new Map<number, Promise<unknown>>();
+function serializePosbotMedia<T>(telegramId:number, task:()=>Promise<T>):Promise<T>{
+ const previous=posbotMediaQueues.get(telegramId)||Promise.resolve();
+ const current=previous.catch(()=>undefined).then(task);
+ posbotMediaQueues.set(telegramId,current);
+ return current.finally(()=>{if(posbotMediaQueues.get(telegramId)===current)posbotMediaQueues.delete(telegramId);});
+}
+
 async function handleMediaMessage(chatId: number, telegramId: number, origin: string, message: any) {
   const flow = await readFlow(telegramId);
   if (flow?.provider === "posbot_expired") { await sayVideoGenerator(chatId, "Sesi berakhir karena tidak ada aktivitas selama 30 menit.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return true; }
@@ -2825,7 +2833,10 @@ export async function POST(req: NextRequest) {
     } else if (message.document && /\.txt$/i.test(String(message.document.file_name || ""))) {
       await handlePromptTextFile(chatId, telegramId, origin, message);
     } else if (message.photo?.length || message.video || message.video_note || message.animation || message.audio || message.voice || message.document) {
-      const handled = await handleMediaMessage(chatId, telegramId, origin, message);
+      const activeMediaFlow=await readFlow(telegramId);
+      const handled = activeMediaFlow?.provider==="posbot" || activeMediaFlow?.provider==="posbot_expired"
+        ? await serializePosbotMedia(telegramId,()=>handleMediaMessage(chatId,telegramId,origin,message))
+        : await handleMediaMessage(chatId, telegramId, origin, message);
       if (!handled) await say(chatId, "Belum ada sesi referensi yang aktif. Ketik /video untuk mulai memilih model.");
     } else if (text && !text.startsWith("/")) {
       await processText(chatId, telegramId, origin, text);
