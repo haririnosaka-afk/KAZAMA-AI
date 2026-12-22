@@ -1257,7 +1257,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  model.id==="wan3_ref_720p_30s"?"1–9 gambar dan/atau 1–5 video gerakan, minimal 1 file, serta prompt. Durasi output + total video acuan maksimal 30 detik.":
  model.id==="sd26_720p_30s"?"Pilih mode teks, gambar, atau referensi; mode gambar/referensi memakai 1–10 gambar. Wajah orang asli ditolak filter.":
  "1–50 gambar referensi dan prompt. Rasio mengikuti media referensi.";
- await sayVideoGenerator(chatId,"🎬 "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\nKualitas: "+(model.name.match(/\\b(?:480p|720p)\\b/i)?.[0]||"sesuai model")+"\nBatas file: "+model.max+" gambar · "+model.maxVideos+" video\n\nYang perlu disiapkan:\n"+needs,{inline_keyboard:[[{text:"▶️ MULAI",callback_data:"pb_start:"+model.id},{text:"↩️ KEMBALI",callback_data:"open_video"}]]});
+ await sayVideoGenerator(chatId,"🎬 "+model.name+"\n\nHarga: Rp"+model.price.toLocaleString("id-ID")+"\nDurasi: "+model.duration+" detik\nKualitas: "+(model.name.match(/\b(?:480p|720p)\b/i)?.[0]||"sesuai model")+"\nBatas file: "+model.max+" gambar · "+model.maxVideos+" video\n\nYang perlu disiapkan:\n"+needs,{inline_keyboard:[[{text:"▶️ MULAI",callback_data:"pb_start:"+model.id},{text:"↩️ KEMBALI",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
