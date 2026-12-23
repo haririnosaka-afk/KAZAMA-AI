@@ -111,9 +111,9 @@ export async function GET(req:NextRequest){
  let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}
  const id=String(req.nextUrl.searchParams.get("id")||"");if(!id)return NextResponse.json({ok:false,error:"ID tugas tidak valid."},{status:400});
  const db=dbAdmin();
- const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,reference_files,generation_options,created_at,error_message,token_reference,duration_seconds").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
+ const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,source,reference_files,generation_options,created_at,error_message,token_reference,duration_seconds").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
  if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});
- if(job.status==="completed"&&job.result_url)return NextResponse.json({ok:true,job:{id:job.id,status:"completed",progress:100,url:job.result_url}});
+ if(job.status==="completed"&&job.result_url)return NextResponse.json({ok:true,job:{id:job.id,status:"completed",progress:100,url:job.result_url,telegram_video_sent:Boolean(job.generation_options?._kazama_telegram_video_sent_at)}});
  if(job.status==="failed"&&!job.provider_job_id&&!job.provider_task_id)return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:job.error_message||"Video belum berhasil diproses."}});
  try{
   const remote=await fetchProviderStatus(String(job.provider_job_id||job.provider_task_id||""));
@@ -149,7 +149,9 @@ export async function GET(req:NextRequest){
   const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
   if(updateError)throw updateError;
   if(reportedDone)await cleanupPosbotReferences(db,job.reference_files);
-  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":"processing",progress:nextProgress,url:reportedDone?url:null}});
+  const {data:latestMeta}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();
+  const telegramVideoSent=Boolean(latestMeta?.generation_options?._kazama_telegram_video_sent_at);
+  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":"processing",progress:nextProgress,url:reportedDone?url:null,telegram_video_sent:telegramVideoSent}});
  }catch(error){
   return NextResponse.json({ok:false,error:"Status video belum dapat diperbarui."},{status:502});
  }
