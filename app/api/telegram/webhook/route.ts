@@ -751,7 +751,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  const promptInfo=!prompt?"\nPrompt: Tidak diperlukan":flow.prompt_from_file
   ? "\nPrompt: File "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)"
   : "\nPrompt:\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
- const ratioInfo=flow.supports_aspect?"\nRasio: "+String(flow.ratio||"Belum dipilih"):"";
+ const ratioInfo=flow.supports_aspect?"\nRasio output: "+String(flow.ratio||"Belum dipilih"):"";
   const optionsInfo=flow.model_id==="upscale_video"?"\nSkala: "+String(flow.scale||"2x")+"\nFPS: "+Number(flow.fps||60):"";
  const durationInfo=flow.model_id==="wan3_ref_720p_30s"?"\nDurasi video referensi: "+Number(flow.total_video_duration||0)+" detik":"";
  const message="KAZAMA AI · KONFIRMASI VIDEO\n\n"+
