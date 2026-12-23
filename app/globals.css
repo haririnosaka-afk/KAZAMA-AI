@@ -76,7 +76,7 @@ form.panel textarea {
 form.panel input[type="file"] {
   display: block;
   padding: 12px;
-  border: 1px dashed rgba(196,181,253,.35);
+  border: 1px dashed rgba(111,165,214,.35);
   border-radius: 12px;
   background: rgba(23,32,51,.72);
   color: var(--muted);
@@ -141,8 +141,8 @@ form.panel .notice[role="alert"] {
 
 
 /* Distinct navigation shells for the customer and admin areas */
-.admin-brand-label { display:inline-block; margin-left:8px; padding:4px 7px; border:1px solid rgba(196,181,253,.35); border-radius:6px; color:#80b9f2; font-size:10px; letter-spacing:.14em; vertical-align:middle; }
-.admin-topbar { border-bottom-color:rgba(196,181,253,.28); }
+.admin-brand-label { display:inline-block; margin-left:8px; padding:4px 7px; border:1px solid rgba(111,165,214,.35); border-radius:6px; color:#80b9f2; font-size:10px; letter-spacing:.14em; vertical-align:middle; }
+.admin-topbar { border-bottom-color:rgba(111,165,214,.28); }
 .admin-account { max-width:min(34vw,220px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .customer-topbar { margin-bottom:0; }
 .admin-login-shell .hero { padding-top:64px; }
@@ -197,7 +197,7 @@ form.panel .notice[role="alert"] {
   padding:9px 14px; border:1px solid var(--border); border-radius:11px;
   background:rgba(23,32,51,.8); color:var(--text); font-size:13px; font-weight:700;
 }
-.home-navigation .home-admin-link { color:#80b9f2; border-color:rgba(196,181,253,.3); }
+.home-navigation .home-admin-link { color:#80b9f2; border-color:rgba(111,165,214,.3); }
 .kazama-navigation { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .navigation-links { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
 .navigation-links a { min-height:36px; padding:7px 11px; color:var(--muted); }
@@ -262,7 +262,7 @@ body { min-height:100vh; background:radial-gradient(ellipse at 50% -15%, #1b2a49
 .grid { gap:18px; }
 .panel h2 { line-height:1.35; }
 input,select,textarea { min-height:46px; }
-input:focus,select:focus,textarea:focus { border-color:rgba(161,138,255,.8)!important; box-shadow:0 0 0 3px rgba(40,121,216,.14); }
+input:focus,select:focus,textarea:focus { border-color:rgba(105,170,243,.8)!important; box-shadow:0 0 0 3px rgba(40,121,216,.14); }
 button:focus-visible,a:focus-visible,summary:focus-visible { outline:2px solid var(--accent-strong); outline-offset:3px; }
 .site-footer { margin-top:48px; border-top:1px solid var(--border); background:rgba(7,11,20,.5); }
 .site-footer-inner { min-height:78px; display:flex; align-items:center; justify-content:space-between; gap:14px; padding-top:16px; padding-bottom:16px; color:var(--muted); font-size:12px; }
@@ -277,7 +277,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible { outline:2px solid v
 .navigation-menu summary::-webkit-details-marker,.account-menu summary::-webkit-details-marker { display:none; }
 .navigation-menu summary { min-height:42px; padding:9px 14px; border:1px solid var(--border); border-radius:11px; background:var(--surface); font-size:13px; font-weight:700; }
 .account-menu summary { width:42px; height:42px; display:grid; place-items:center; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); font-size:24px; line-height:1; }
-.account-menu summary:hover,.navigation-menu summary:hover { border-color:rgba(161,138,255,.6); background:var(--surface-soft); }
+.account-menu summary:hover,.navigation-menu summary:hover { border-color:rgba(105,170,243,.6); background:var(--surface-soft); }
 .navigation-dropdown,.account-dropdown { position:absolute; z-index:50; top:calc(100% + 10px); right:0; width:min(280px,calc(100vw - 32px)); padding:9px; display:grid; gap:5px; border:1px solid var(--border); border-radius:15px; background:#111a2b; box-shadow:0 20px 55px rgba(0,0,0,.48); }
 .navigation-dropdown a,.account-dropdown a,.account-dropdown button { display:flex; align-items:center; min-height:42px; width:100%; padding:10px 12px; border-radius:9px; color:var(--text); text-align:left; }
 .navigation-dropdown a:hover,.account-dropdown a:hover { background:var(--surface-soft); }
