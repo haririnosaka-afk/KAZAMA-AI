@@ -1,0 +1,43 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { supabaseServer } from "@/lib/supabase-server";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+export async function GET() {
+  try {
+    const auth = await supabaseServer();
+    const { data: { user }, error: authError } = await auth.auth.getUser();
+    if (authError || !user) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
+
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !serviceKey) return NextResponse.json({ ok: false, error: "Data akun sementara tidak tersedia." }, { status: 503 });
+    const db = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+    const [profileResult, jobsResult, ledgerResult, jobsCount, ledgerCount] = await Promise.all([
+      db.from("profiles").select("id,email,balance,created_at").eq("id", user.id).single(),
+      db.from("generation_jobs").select("id,model,status,result_url,created_at,customer_price_idr,duration_seconds,prompt").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
+      db.from("rupiah_ledger").select("amount_idr,note,entry_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
+      db.from("generation_jobs").select("id", { count: "exact", head: true }).eq("user_id", user.id),
+      db.from("rupiah_ledger").select("id", { count: "exact", head: true }).eq("user_id", user.id)
+    ]);
+
+    if (profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error) {
+      console.error("[KAZAMA] Customer overview read failed", profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error);
+      return NextResponse.json({ ok: false, error: "Informasi akun belum dapat dimuat. Silakan coba kembali." }, { status: 503 });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      profile: { id: profileResult.data.id, email: profileResult.data.email || user.email || "", balance: Number(profileResult.data.balance || 0), created_at: profileResult.data.created_at },
+      jobs: jobsResult.data || [],
+      ledger: ledgerResult.data || [],
+      totals: { jobs: jobsCount.count || 0, ledger: ledgerCount.count || 0 }
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("[KAZAMA] Customer overview unavailable", error);
+    return NextResponse.json({ ok: false, error: "Informasi akun belum dapat dimuat. Silakan coba kembali." }, { status: 503 });
+  }
+}
