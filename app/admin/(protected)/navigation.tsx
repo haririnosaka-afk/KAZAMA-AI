@@ -11,17 +11,20 @@ const items = [
 ] as const;
 
 export default function AdminNavigation({ email }: { email?: string | null }) {
-  return <nav className="kazama-navigation admin-navigation" aria-label="Menu admin">
+  return <nav className="kazama-navigation admin-navigation" aria-label="Navigasi admin">
     <div className="navigation-links">{items.map(([href,label]) => <Link key={href} href={href}>{label}</Link>)}</div>
     <details className="navigation-menu">
-      <summary><span className="menu-glyph">☰</span> Menu Admin</summary>
+      <summary aria-label="Buka menu admin"><span className="menu-glyph">☰</span> Menu</summary>
       <div className="navigation-dropdown">
         {items.map(([href,label]) => <Link key={href} href={href}>{label}</Link>)}
-        <div className="navigation-user">{email || "Administrator"}</div>
+      </div>
+    </details>
+    <details className="account-menu">
+      <summary aria-label="Menu akun admin" title="Menu akun">⋮</summary>
+      <div className="account-dropdown">
+        <span className="account-email">{email || "Akun administrator"}</span>
         <AdminLogoutButton />
       </div>
     </details>
-    <div className="navigation-user desktop-user">{email}</div>
-    <AdminLogoutButton />
   </nav>;
 }

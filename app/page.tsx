@@ -22,7 +22,6 @@ export default function HomePage() {
         <article className="panel"><h2>Satu akun untuk semua</h2><p>Akses Studio dan saldo menggunakan akun KAZAMA AI.</p></article>
         <article className="panel"><h2>Terhubung di web dan Telegram</h2><p>Nikmati pengalaman KAZAMA AI melalui website dan bot Telegram.</p></article>
       </section>
-      <footer className="footer">© {new Date().getFullYear()} KAZAMA AI</footer>
     </main>
   );
 }

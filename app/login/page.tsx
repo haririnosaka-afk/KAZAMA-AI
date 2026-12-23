@@ -5,6 +5,18 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
+async function getAccountDestination(fallback = "/studio") {
+  try {
+    const supabase = createSupabaseBrowserClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return fallback;
+    const { data: profile } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
+    return profile?.is_admin === true ? "/admin" : fallback === "/admin" ? "/studio" : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const telegramMount = useRef<HTMLDivElement>(null);
@@ -15,12 +27,13 @@ export default function LoginPage() {
   const [mode,setMode] = useState<"login"|"signup">("login");
   const getDestination = () => {
     const next = new URLSearchParams(window.location.search).get("next");
-    const allowed = ["/", "/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account"];
+    const allowed = ["/", "/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account", "/admin"];
     return next && allowed.includes(next) ? next : "/studio";
   };
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("telegram_error")) setMessage("Login Telegram gagal atau sesi telah kedaluwarsa. Silakan coba kembali.");
+    if (new URLSearchParams(window.location.search).has("telegram_error")) setMessage("Login Telegram belum berhasil atau sesi telah kedaluwarsa. Silakan coba kembali.");
+    if (new URLSearchParams(window.location.search).has("auth_error")) setMessage("Login belum berhasil. Silakan coba kembali.");
     (window as any).onTelegramAuth = async (telegramUser: Record<string, unknown>) => {
       setBusy(true); setMessage("");
       try {
@@ -48,12 +61,15 @@ export default function LoginPage() {
       if(mode==="signup") {
         const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(getDestination())}});
         if(error)throw error;
-        if(data.session)router.replace(getDestination());
-        else setMessage("Pendaftaran berhasil. Periksa email untuk mengonfirmasi akun.");
+        if(data.session) {
+          const destination=await getAccountDestination();
+          router.replace(destination); router.refresh();
+        } else setMessage("Pendaftaran berhasil. Periksa email untuk mengonfirmasi akun.");
       } else {
         const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
         if(error)throw error;
-        router.replace(getDestination()); router.refresh();
+        const destination=await getAccountDestination(getDestination());
+        router.replace(destination); router.refresh();
       }
     } catch { setMessage("Email atau kata sandi belum benar. Periksa kembali, lalu coba lagi."); }
     finally {setBusy(false);}
@@ -67,22 +83,21 @@ export default function LoginPage() {
     } catch {setMessage("Login Google belum dapat diproses. Silakan coba kembali.");setBusy(false);}
   }
 
-  return <main className="shell">
+  return <main className="shell auth-page">
     <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><Link className="nav" href="/">Beranda</Link></header>
-    <section className="hero" style={{maxWidth:520}}>
-      <div className="eyebrow">AREA PELANGGAN</div><h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>{mode==="login"?"Masuk ke akun":"Daftar akun"}</h1>
-      <div className="panel">
+    <section className="hero auth-hero">
+      <div className="eyebrow">SATU AKUN KAZAMA AI</div><h1>{mode==="login"?"Selamat datang kembali":"Buat akun KAZAMA AI"}</h1>
+      <p>Masuk untuk melanjutkan ke ruang kerja KAZAMA AI.</p>
+      <div className="panel auth-panel">
         <form className="form" onSubmit={submit}>
           <label>Alamat email<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label>
           <label>Kata sandi<input type="password" autoComplete={mode==="login"?"current-password":"new-password"} minLength={6} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Masukkan minimal 6 karakter"/></label>
           <button className="button" type="submit" disabled={busy}>{busy?"Sedang diproses...":mode==="login"?"Masuk":"Daftar"}</button>
         </form>
-        <button className="button secondary" style={{width:"100%",marginTop:12}} onClick={google} disabled={busy}>Masuk dengan Google</button>
-        <div style={{marginTop:18,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:12}}>
-          <p className="notice" style={{margin:0}}>Atau masuk menggunakan Telegram</p><div ref={telegramMount} style={{width:"100%",minHeight:44,display:"flex",justifyContent:"center",alignItems:"center"}} />
-        </div>
-        {message&&<p className="notice" role="status">{message}</p>}
-        <p className="notice">{mode==="login"?"Belum memiliki akun?":"Sudah memiliki akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Buat akun":"Masuk"}</button></p>
+        <button className="button secondary auth-google" onClick={google} disabled={busy}>Lanjutkan dengan Google</button>
+        <div className="auth-telegram"><p className="notice">Atau lanjutkan dengan Telegram</p><div ref={telegramMount} className="telegram-login-mount" /></div>
+        {message&&<p className="notice auth-message" role="status">{message}</p>}
+        <p className="notice auth-switch">{mode==="login"?"Belum memiliki akun?":"Sudah memiliki akun?"} <button type="button" className="textButton" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("");}}>{mode==="login"?"Buat akun":"Masuk"}</button></p>
       </div>
     </section>
   </main>;
