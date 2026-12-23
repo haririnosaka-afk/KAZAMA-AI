@@ -1,5 +1,6 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { internalVideoResultUrl } from "@/lib/video-result-storage";
+import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
 import {supabaseServer} from "@/lib/supabase-server";
@@ -30,29 +31,7 @@ async function api(path:string,init:RequestInit={},timeoutMs=30000){
  return d;
 }
 function selected(id:string){return getPosbotModel(id)}
-function posbotStoragePaths(references:any):string[]{
- const images=Array.isArray(references?.images)?references.images:[];
- const paths:string[]=[];
- for(const raw of images){
-  try{
-   const url=new URL(String(raw));
-   const marker="/storage/v1/object/sign/universeai-inputs/";
-   const index=url.pathname.indexOf(marker);
-   if(index<0)continue;
-   const path=decodeURIComponent(url.pathname.slice(index+marker.length));
-   if(path.includes("/posbot/")&&!path.split("/").includes(".."))paths.push(path);
-  }catch{}
- }
- return [...new Set(paths)];
-}
-async function cleanupPosbotReferences(db:any,references:any){
- const paths=posbotStoragePaths(references);
- if(!paths.length)return;
- try{
-  const {error}=await db.storage.from("universeai-inputs").remove(paths);
-  if(error)console.warn("[KAZAMA] PosBot temporary reference cleanup failed",error.message);
- }catch(error){console.warn("[KAZAMA] PosBot temporary reference cleanup failed",error);}
-}
+async function cleanupPosbotReferences(db:any,references:any){ await cleanupProviderInputFiles(db,references); }
 export async function POST(req:NextRequest){let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}let body:any;try{body=await req.json()}catch{return NextResponse.json({ok:false,error:"Data permintaan tidak valid."},{status:400})}
  const model=selected(String(body.model||""));if(!model)return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
  const expectedTelegramSecret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
