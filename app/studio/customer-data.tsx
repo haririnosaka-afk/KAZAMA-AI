@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 export type CustomerOverview = {
   profile: { id: string; email: string; balance: number; created_at: string };
-  jobs: Array<{ id: string; provider?: string | null; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number; error_message?: string | null }>;
+  jobs: Array<{ id: string; provider?: string | null; provider_job_id?: string | null; provider_task_id?: string | null; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number; error_message?: string | null }>;
   ledger: Array<{ amount_idr: number; note: string | null; entry_type: string | null; created_at: string }>;
   totals: { jobs: number; ledger: number };
 };
@@ -15,7 +15,7 @@ export function useCustomerOverview() {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    let running = false;
+    let running = false;\n    const recoveryChecks = new Map<string, number>();
     const refresh = async () => {
       if (running) return;
       running = true;
