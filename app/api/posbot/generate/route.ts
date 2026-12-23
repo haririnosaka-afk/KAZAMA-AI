@@ -52,6 +52,9 @@ async function cleanupPosbotReferences(db:any,references:any){
 }
 export async function POST(req:NextRequest){let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}let body:any;try{body=await req.json()}catch{return NextResponse.json({ok:false,error:"Data permintaan tidak valid."},{status:400})}
  const model=selected(String(body.model||""));if(!model)return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
+ const expectedTelegramSecret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
+ const isTelegramRequest=Boolean(expectedTelegramSecret)&&String(req.headers.get("x-kazama-internal-secret")||"")===expectedTelegramSecret&&Number(req.headers.get("x-kazama-telegram-user-id")||0)>0;
+ if(!isTelegramRequest&&!["kling_30_std","happywan_ref_480p_30s"].includes(model.id))return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
  const prompt=String(body.prompt||"").trim();
  const images=Array.isArray(body.images)?body.images.map((x:any)=>String(x||"")).filter(Boolean):[];
  const videos=Array.isArray(body.videos)?body.videos.map((x:any)=>String(x||"")).filter(Boolean):[];
