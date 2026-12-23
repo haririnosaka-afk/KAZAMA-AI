@@ -35,3 +35,12 @@ export function formatRupiah(value: number) {
 export function formatDate(value: string) {
   return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
+
+export function formatModelName(value: string | null) {
+  return String(value || "Video AI").replace(/\\s+(?:480p|720p|1080p)\\b/gi, "").replace(/\\s+/g, " ").trim();
+}
+export function formatStatus(value: string | null) {
+  const labels: Record<string, string> = { completed: "Berhasil", succeeded: "Berhasil", processing: "Diproses", queued: "Menunggu", submitted: "Dikirim", failed: "Gagal", cancelled: "Dibatalkan" };
+  const key = String(value || "").toLowerCase();
+  return labels[key] || "Diproses";
+}
