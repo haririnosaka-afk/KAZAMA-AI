@@ -188,3 +188,43 @@ form.panel .notice[role="alert"] {
 }
 .customer-file-row { display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid var(--border); border-radius:10px; padding:10px; overflow-wrap:anywhere; }
 .customer-file-row span { min-width:0; overflow-wrap:anywhere; }
+
+
+/* Clear, clickable navigation for KAZAMA customer and admin areas */
+.home-navigation { display:flex; align-items:center; gap:10px; }
+.home-navigation a, .navigation-links a, .navigation-menu summary {
+  display:inline-flex; align-items:center; justify-content:center; min-height:40px;
+  padding:9px 14px; border:1px solid var(--border); border-radius:11px;
+  background:rgba(23,32,51,.8); color:var(--text); font-size:13px; font-weight:700;
+}
+.home-navigation .home-admin-link { color:#c4b5fd; border-color:rgba(196,181,253,.3); }
+.kazama-navigation { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.navigation-links { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.navigation-links a { min-height:36px; padding:7px 11px; color:var(--muted); }
+.navigation-links a:hover, .home-navigation a:hover { border-color:var(--accent); color:var(--text); background:var(--surface-soft); }
+.navigation-menu { position:relative; display:none; }
+.navigation-menu summary { list-style:none; cursor:pointer; user-select:none; }
+.navigation-menu summary::-webkit-details-marker { display:none; }
+.menu-glyph { font-size:17px; margin-right:7px; }
+.navigation-dropdown { position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(280px, calc(100vw - 36px)); padding:9px; display:grid; gap:5px; border:1px solid var(--border); border-radius:14px; background:#111827; box-shadow:0 18px 48px rgba(0,0,0,.42); }
+.navigation-dropdown a, .navigation-dropdown button { display:block; width:100%; padding:12px; border-radius:9px; text-align:left; color:var(--text); }
+.navigation-dropdown a:hover { background:var(--surface-soft); }
+.navigation-dropdown .textButton { text-align:left; padding:12px; }
+.navigation-user { color:var(--muted); font-size:12px; overflow-wrap:anywhere; padding:8px 10px; }
+.admin-section { scroll-margin-top:22px; }
+.admin-metrics .panel { min-width:0; }
+@media (max-width:760px) {
+ .home-navigation { gap:6px; }
+ .home-navigation a { padding:8px 10px; font-size:12px; }
+ .kazama-navigation { width:100%; justify-content:space-between; }
+ .navigation-links { display:none; }
+ .navigation-menu { display:block; }
+ .desktop-user, .kazama-navigation > .textButton { display:none; }
+ .navigation-dropdown { right:0; }
+ .customer-topbar { gap:12px; }
+ .customer-topbar .kazama-navigation { width:100%; }
+}
+@media (min-width:761px) {
+ .navigation-menu { display:none; }
+ .navigation-links { display:flex; }
+}
