@@ -113,7 +113,7 @@ export default function CustomerVideoGeneratorPage() {
     let totalVideoDuration=0;
     try{if(videos.length){const durations=await Promise.all(videos.map(getVideoDuration));totalVideoDuration=durations.reduce((sum,value)=>sum+value,0);}}
     catch(reason){setError(reason instanceof Error?reason.message:"Durasi video referensi tidak dapat dibaca.");return;}
-    if(VIDEO_MODELS.has(id)&&totalVideoDuration>30){setError("Total durasi video referensi maksimal 30 detik.");return;}
+    if(["kling_30_std","upscale_video"].includes(id)&&totalVideoDuration>30){setError("Durasi video sumber maksimal 30 detik.");return;}
     if(id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){setError("Durasi hasil dan total durasi video referensi maksimal 30 detik.");return;}
     if(id==="wan3_ref_720p_30s"&&![5,10,15,20,25,30].includes(Number(outputDuration))){setError("Pilih durasi hasil yang tersedia.");return;}
     if(id==="upscale_video"&&![30,60].includes(Number(fps))){setError("Pilih FPS 30 atau 60.");return;}
