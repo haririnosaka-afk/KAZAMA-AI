@@ -17,7 +17,7 @@ export async function GET(req:NextRequest) {
     if (!url || !key) return NextResponse.json({ok:false,error:"Video belum tersedia."},{status:503});
     const db = createClient(url,key,{auth:{persistSession:false}});
     const {data:job,error:jobError} = await db.from("generation_jobs").select("user_id,status,generation_options").eq("id",id).maybeSingle();
-    if (jobError || !job || job.user_id !== user.id || job.status !== "completed") return NextResponse.json({ok:false,error:"Video tidak ditemukan."},{status:404});
+    if (jobError || !job || job.user_id !== user.id || job.status !== "succeeded") return NextResponse.json({ok:false,error:"Video tidak ditemukan."},{status:404});
     const path = String(job.generation_options?.result_storage_path || "");
     if (!path) return NextResponse.json({ok:false,error:"Video belum tersedia."},{status:404});
     const signed = await signedStoredVideoUrl(db,path);
