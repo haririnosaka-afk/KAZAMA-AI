@@ -44,11 +44,19 @@ function updateTelegramUploadProgress(chatId:number,messageId:number,percent:num
 }
 function telegramProgressBar(percent:number|null,width=10){if(percent===null)return "░".repeat(width);const filled=Math.max(0,Math.min(width,Math.round(percent/100*width)));return "▓".repeat(filled)+"░".repeat(width-filled);}
 function telegramProgressLine(status:string,progress:number|null){const state=String(status||"processing").toLowerCase();const pct=progress===null&&["queued","pending","submitted"].includes(state)?0:progress;return pct===null?"Progres: "+telegramProgressBar(null)+"\nPersentase asli belum tersedia; tahap: "+state:pct+"%\n"+telegramProgressBar(pct);}
+function normalizeTelegramText(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return value.replace(/\\\\r\\\\n/g, "\\n").replace(/\\\\n/g, "\\n").replace(/\\\\r/g, "\\n");
+}
+
 async function telegram(method: string, payload: Record<string, unknown>) {
+  const cleanPayload = { ...payload };
+  if ("text" in cleanPayload) cleanPayload.text = normalizeTelegramText(cleanPayload.text);
+  if ("caption" in cleanPayload) cleanPayload.caption = normalizeTelegramText(cleanPayload.caption);
   const response = await fetch(telegramApi() + "/" + method, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(cleanPayload),
     cache: "no-store",
     signal: AbortSignal.timeout(30000)
   });
@@ -62,7 +70,7 @@ async function telegramPhoto(chatId: number, photoBytes: ArrayBuffer, caption: s
   if (!token) throw new Error("Bot Telegram belum dikonfigurasi.");
   const form = new FormData();
   form.set("chat_id", String(chatId));
-  form.set("caption", caption);
+  form.set("caption", String(normalizeTelegramText(caption) ?? ""));
   form.set("reply_markup", JSON.stringify(replyMarkup));
   form.set("photo", new Blob([photoBytes], { type: "image/png" }), "kazama-qris.png");
   const response = await fetch("https://api.telegram.org/bot" + token + "/sendPhoto", {
