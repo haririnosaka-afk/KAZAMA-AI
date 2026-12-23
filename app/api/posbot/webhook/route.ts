@@ -123,7 +123,6 @@ export async function POST(req: NextRequest) {
     if (updateError) throw updateError;
 
     jobRecord.generation_options = storedOptions;
-    jobRecord.result_url = url;
     const deliveredToTelegram = await deliverTelegramVideo(db, jobRecord, url);
     await cleanupProviderInputFiles(db, jobRecord.reference_files);
     return NextResponse.json({ ok: true, status: "succeeded", delivered_to_telegram: deliveredToTelegram });
