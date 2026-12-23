@@ -55,7 +55,7 @@ export default function StudioPage() {
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw new Error("Daftar model belum berhasil dimuat. Silakan muat ulang.");
     if(alive){const allowedIds=new Set(["kling_30_std","happywan_ref_480p_30s"]);
-      const sorted=(payload.models||[]).filter((m:Model)=>allowedIds.has(m.id)).map((m:Model)=>({...m,name:m.id==="happywan_ref_480p_30s"?"Seedance 2.5 R2V 30s":m.name})).sort((a:Model,b:Model)=>a.id==="kling_30_std"?-1:1);
+      const sorted=(payload.models||[]).filter((m:Model)=>allowedIds.has(m.id)).map((m:Model)=>({...m,name:m.id==="happywan_ref_480p_30s"?"Seedance 2.5 R2V 30s":m.name})).sort((a:Model,b:Model)=>a.id==="kling_30_std"?-1:b.id==="kling_30_std"?1:0);
       setModels(sorted);setModelId(current=>current&&sorted.some((m:Model)=>m.id===current)?current:(sorted[0]?.id||""));}
   }
   const selected=useMemo(()=>models.find(m=>m.id===modelId)||null,[models,modelId]);
