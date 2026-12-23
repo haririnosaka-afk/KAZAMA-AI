@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { isKazamaAdmin } from "@/lib/admin-access";
 
 function safeDestination(value: string | null) {
   return ["/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account", "/admin"].includes(value || "") ? value! : "/studio";
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
   let destination = requestedDestination;
   if (user) {
     const { data: profile } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
-    if (profile?.is_admin === true) destination = "/admin";
+    if (isKazamaAdmin(user, profile)) destination = "/admin";
     else if (destination === "/admin") destination = "/studio";
   }
   const publicOrigin = process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin : requestUrl.origin;
