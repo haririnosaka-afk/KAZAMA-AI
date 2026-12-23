@@ -89,7 +89,7 @@ export default function AdminDashboardPage() {
     finally { setBusy(""); }
   }
 
-  return <main className="shell" style={{ paddingBottom: 64 }}>
+  return <div className="admin-dashboard-page">
     <div className="eyebrow">AREA ADMIN · KAZAMA AI</div>
     <h1 style={{ fontSize: "clamp(34px,6vw,52px)", margin: "12px 0" }}>Dashboard Admin</h1>
     <p className="notice">Kelola pelanggan, penyesuaian saldo, aktivitas generasi, dan laporan bantuan.</p>
