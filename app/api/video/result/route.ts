@@ -4,26 +4,73 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { signedStoredVideoUrl } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 180;
 
-export async function GET(req:NextRequest) {
+export async function GET(req: NextRequest) {
   try {
     const auth = await supabaseServer();
-    const { data:{user}, error } = await auth.auth.getUser();
-    if (error || !user) return NextResponse.json({ok:false,error:"Silakan masuk terlebih dahulu."},{status:401});
+    const { data: { user }, error } = await auth.auth.getUser();
+    if (error || !user) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
+
     const id = String(req.nextUrl.searchParams.get("id") || "");
-    if (!id) return NextResponse.json({ok:false,error:"Video tidak ditemukan."},{status:404});
+    if (!id) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
+
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key) return NextResponse.json({ok:false,error:"Video belum tersedia."},{status:503});
-    const db = createClient(url,key,{auth:{persistSession:false}});
-    const {data:job,error:jobError} = await db.from("generation_jobs").select("user_id,status,generation_options").eq("id",id).maybeSingle();
-    if (jobError || !job || job.user_id !== user.id || job.status !== "succeeded") return NextResponse.json({ok:false,error:"Video tidak ditemukan."},{status:404});
-    const path = String(job.generation_options?.result_storage_path || "");
-    if (!path) return NextResponse.json({ok:false,error:"Video belum tersedia."},{status:404});
-    const signed = await signedStoredVideoUrl(db,path);
-    return NextResponse.redirect(signed,302);
+    if (!url || !key) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 503 });
+    const db = createClient(url, key, { auth: { persistSession: false } });
+    const { data: job, error: jobError } = await db.from("generation_jobs")
+      .select("user_id,status,generation_options,result_url")
+      .eq("id", id).maybeSingle();
+    if (jobError || !job || job.user_id !== user.id || job.status !== "succeeded") {
+      return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
+    }
+
+    // Backward compatibility for older jobs whose result was stored before direct-provider delivery.
+    const storedPath = String(job.generation_options?.result_storage_path || "");
+    if (storedPath) {
+      const signed = await signedStoredVideoUrl(db, storedPath);
+      return NextResponse.redirect(signed, 302);
+    }
+
+    const source = String(job.result_url || job.generation_options?.provider_result_url || "");
+    let parsed: URL;
+    try { parsed = new URL(source); } catch {
+      return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+    }
+    if (parsed.protocol !== "https:" || parsed.hostname !== "cdn.posbot.web.id") {
+      return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+    }
+
+    const headers = new Headers();
+    const range = req.headers.get("range");
+    if (range) headers.set("Range", range);
+    const upstream = await fetch(parsed.toString(), {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(150000)
+    });
+    if (!upstream.ok || !upstream.body) {
+      return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503 });
+    }
+
+    const responseHeaders = new Headers({
+      "Content-Type": upstream.headers.get("content-type") || "video/mp4",
+      "Cache-Control": "private, no-store, max-age=0",
+      "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
+      "Content-Disposition": "inline; filename=\"kazama-video.mp4\"",
+      "X-Content-Type-Options": "nosniff"
+    });
+    for (const name of ["content-length", "content-range", "last-modified", "etag"]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
   } catch (error) {
-    console.error("[KAZAMA] Stored video access failed",error);
-    return NextResponse.json({ok:false,error:"Video belum dapat diputar."},{status:503});
+    console.error("[KAZAMA] Provider video proxy failed", error);
+    return NextResponse.json({ ok: false, error: "Video belum dapat diputar." }, { status: 503 });
   }
 }
