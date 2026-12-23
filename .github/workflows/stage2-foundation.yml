@@ -4,16 +4,18 @@ on:
   pull_request:
     paths:
       - "app/admin/**"
-      - "app/studio/layout.tsx"
+      - "app/studio/**"
       - "app/login/page.tsx"
+      - "app/auth/callback/route.ts"
       - "middleware.ts"
       - "lib/supabase-server.ts"
+      - "app/globals.css"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/stage2-foundation.yml"
   push:
     branches:
-      - "feature/stage-2-foundation"
+      - "feature/stage-2-area-separation"
 
 jobs:
   build:
@@ -33,7 +35,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: stage2-build-placeholder
           NEXT_PUBLIC_SITE_URL: https://example.invalid
-      - name: Smoke test unauthenticated access
+      - name: Smoke test protected routes
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/kazama-next.log 2>&1 &
           server_pid=$!
@@ -51,12 +53,15 @@ jobs:
             echo "Next.js server did not become ready"
             exit 1
           fi
+          admin_login_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/admin/login)
           admin_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/admin)
           studio_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio)
-          api_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/api/admin/access-test)
+          api_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/api/admin/access-check)
+          echo "Admin login: HTTP $admin_login_status (expected 200)"
           echo "Unauthenticated /admin: HTTP $admin_status (expected 307)"
           echo "Unauthenticated /studio: HTTP $studio_status (expected 307)"
-          echo "Unauthenticated /api/admin/*: HTTP $api_status (expected 401)"
+          echo "Unauthenticated admin API: HTTP $api_status (expected 401)"
+          test "$admin_login_status" = "200"
           test "$admin_status" = "307"
           test "$studio_status" = "307"
           test "$api_status" = "401"
