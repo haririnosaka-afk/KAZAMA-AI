@@ -78,6 +78,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
 
       options = {
         ...options,
+        _kazama_telegram_delivery_claimed_at: claimedOptions._kazama_telegram_delivery_claimed_at,
         _kazama_telegram_temp_storage_path: tempPath,
         _kazama_telegram_temp_storage_created_at: new Date().toISOString()
       };
