@@ -23,7 +23,7 @@ async function api(path:string,init:RequestInit={},timeoutMs=30000){
   if(/image|reference|file|url/i.test(upstream))throw new Error("Foto referensi belum dapat diterima. Periksa file dan coba unggah kembali.");
   if(r.status===401||r.status===403)throw new Error("Layanan video belum dapat menerima permintaan saat ini.");
   if(r.status===429||r.status>=500)throw new Error("Layanan video sedang sibuk atau mengalami gangguan sementara. Coba lagi beberapa saat.");
-  throw new Error("Permintaan belum dapat diproses. Periksa prompt dan foto referensi, lalu coba lagi.");
+  throw Object.assign(new Error("Permintaan belum dapat diproses. Periksa prompt dan foto referensi, lalu coba lagi."),{status:r.status});
  }
  return d;
 }
@@ -105,7 +105,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
 function timeoutForModel(model:string,durationSeconds=0){const name=String(model||"").toLowerCase();const duration=Number(durationSeconds)||Number((name.match(/(15|25|30|45)s/)||[])[1])||0;const base=duration>=45?30*60:duration>=30?25*60:duration>=25?22*60:duration>=15?18*60:12*60;return name.includes("upscale")?20*60:base;}
 function estimateProgress(options:any,createdAt:string,now:number){const started=Date.parse(String(options?.started_at||createdAt||""));const elapsed=Math.max(0,(now-(Number.isFinite(started)?started:now))/1000);const duration=Number(options?.duration||options?.total_video_duration||0);const avg=duration>=45?720:duration>=30?540:duration>=25?420:duration>=15?300:240;return Math.min(90,Math.max(30,30+Math.floor((elapsed/avg)*60)));}
 function nestedResultUrl(value:any):string{const candidates=[value?.result_url,value?.video_url,value?.output_url,value?.download_url,value?.url,value?.result?.url,value?.result?.video_url,value?.result?.result_url,value?.output?.url,value?.output?.video_url,value?.data?.result_url,value?.data?.video_url,value?.data?.output_url,value?.data?.download_url,value?.data?.url,value?.data?.result?.url,value?.data?.result?.video_url,value?.data?.output?.url,value?.task?.result_url,value?.task?.video_url,value?.task?.output_url,value?.task?.result?.url,value?.data?.task?.result_url,value?.data?.task?.result?.url];return String(candidates.find((item)=>typeof item==="string"&&/^https:\/\//i.test(item))||"");}
-async function fetchProviderStatus(taskId:string){let last:any=null;for(const path of ["/status/"+encodeURIComponent(taskId),"/jobs/"+encodeURIComponent(taskId)]){try{return await api(path,{},20000);}catch(error){last=error;const message=String((error as any)?.message||"");if(!/404|405|not found|endpoint/i.test(message))throw error;}}throw last||new Error("Status belum tersedia.");}
+async function fetchProviderStatus(taskId:string){let last:any=null;for(const path of ["/status/"+encodeURIComponent(taskId),"/jobs/"+encodeURIComponent(taskId)]){try{return await api(path,{},20000);}catch(error){last=error;const message=String((error as any)?.message||"");const code=Number((error as any)?.status||0);if(code!==404&&code!==405&&!/404|405|not found|endpoint/i.test(message))throw error;}}throw last||new Error("Status belum tersedia.");}
 export async function GET(req:NextRequest){
  let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}
  const id=String(req.nextUrl.searchParams.get("id")||"");if(!id)return NextResponse.json({ok:false,error:"ID tugas tidak valid."},{status:400});
