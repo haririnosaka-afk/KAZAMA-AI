@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
 import CustomerNavigation from "./customer-navigation";
+import { isKazamaAdmin } from "@/lib/admin-access";
 
 export default async function StudioLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const supabase = await supabaseServer();
@@ -11,7 +12,7 @@ export default async function StudioLayout({ children }: Readonly<{ children: Re
   return <>
     <header className="shell topbar customer-topbar">
       <Link className="brand" href="/">KAZAMA AI</Link>
-      <CustomerNavigation email={user.email} isAdmin={profile?.is_admin === true} />
+      <CustomerNavigation email={user.email} isAdmin={isKazamaAdmin(user, profile)} />
     </header>
     {children}
   </>;
