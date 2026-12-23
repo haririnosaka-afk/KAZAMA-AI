@@ -43,7 +43,7 @@ async function editTelegram(chatId:number,messageId:number,text:string) {
 }
 
 export async function GET(req:NextRequest) {
-  const expected=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
+  const expected=String(process.env.KAZAMA_ACTIVITY_MONITOR_SECRET||process.env.TELEGRAM_WEBHOOK_SECRET||"");
   const supplied=String(req.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"");
   if(!expected||supplied!==expected) return NextResponse.json({ok:false},{status:401});
   const db=dbAdmin();
