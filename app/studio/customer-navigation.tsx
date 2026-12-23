@@ -1,25 +1,30 @@
 import Link from "next/link";
 import CustomerLogoutButton from "./customer-logout-button";
 
+const items = [
+  ["/studio", "Ringkasan"],
+  ["/studio/generator", "Buat Video"],
+  ["/studio/history", "Riwayat"],
+  ["/studio/balance", "Saldo"],
+  ["/studio/account", "Akun Saya"],
+] as const;
+
 export default function CustomerNavigation({ email }: { email?: string | null }) {
-  const items = [
-    ["/studio", "Dashboard"],
-    ["/studio/generator", "Video Generator"],
-    ["/studio/history", "Riwayat Video"],
-    ["/studio/balance", "Saldo"],
-    ["/studio/account", "Akun"],
-  ] as const;
-  return <nav className="kazama-navigation customer-navigation" aria-label="Menu pelanggan">
+  return <nav className="kazama-navigation customer-navigation" aria-label="Navigasi pelanggan">
     <div className="navigation-links">{items.map(([href,label]) => <Link key={href} href={href}>{label}</Link>)}</div>
     <details className="navigation-menu">
-      <summary><span className="menu-glyph">☰</span> Menu</summary>
+      <summary aria-label="Buka menu navigasi"><span className="menu-glyph">☰</span> Menu</summary>
       <div className="navigation-dropdown">
         {items.map(([href,label]) => <Link key={href} href={href}>{label}</Link>)}
-        <div className="navigation-user">{email || "Akun pelanggan"}</div>
+      </div>
+    </details>
+    <details className="account-menu">
+      <summary aria-label="Menu akun" title="Menu akun">⋮</summary>
+      <div className="account-dropdown">
+        <span className="account-email">{email || "Akun KAZAMA AI"}</span>
+        <Link href="/studio/account">Pengaturan akun</Link>
         <CustomerLogoutButton />
       </div>
     </details>
-    <div className="navigation-user desktop-user">{email}</div>
-    <CustomerLogoutButton />
   </nav>;
 }
