@@ -780,22 +780,24 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10)+"\n\n⏳ Progres diperbarui otomatis. Setelah tahap persiapan, sistem akan menampilkan progres asli jika tersedia.");
  const progressMessageId=Number(progressMessage?.result?.message_id||0);
  let finished:any=null;
+ let lastPercent=10;
  for(let attempt=0;attempt<60;attempt++){
   await new Promise(resolve=>setTimeout(resolve,5000));
   const poll=await fetch(origin+"/api/posbot/generate?id="+encodeURIComponent(String(data.job_id)),{headers:{"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)},cache:"no-store",signal:AbortSignal.timeout(30000)});
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok) continue;
-  const providerProgress=state.job?.progress;
   const status=String(state.job?.status||"processing").toLowerCase();
-  const hasRealProgress=providerProgress!==null&&providerProgress!==undefined&&Number.isFinite(Number(providerProgress));
-  const simulated=[10,20,30,40,50,60,70,80,90,99];
-  const percent=Math.min(99,simulated[Math.min(attempt+1,simulated.length-1)]);
-  if(progressMessageId){
-   const progressText="🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nStatus: "+(status==="queued"?"Dalam antrean":status==="processing"?"Sedang dibuat":status==="completed"?"Menyiapkan hasil":status)+"\n"+percent+"%\n"+telegramProgressBar(percent)+"\n\n"+(percent===99?"Menunggu video selesai dan dikirim ke KAZAMA AI.":"Video sedang dibuat. Mohon tunggu...");
+  const percent=state.job?.status==="completed"&&state.job?.url?100:Math.max(lastPercent,Math.min(99,Number(state.job?.progress)||10));
+  if(progressMessageId&&percent!==lastPercent){
+   const elapsed=Math.floor((Date.now()-Number(progressMessage?.started_at||Date.now()))/1000);
+   const clock=String(Math.floor(elapsed/60)).padStart(2,"0")+":"+String(elapsed%60).padStart(2,"0");
+   const bars=Math.round(percent/10);
+   const progressText="⏳ "+model.name+" | "+ "▓".repeat(bars)+"░".repeat(10-bars)+" "+percent+"% | "+clock+"\n"+(percent===99?"Menunggu hasil dari provider...":"Video sedang diproses...");
    await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:progressText}).catch(()=>{});
+   lastPercent=percent;
   }
   if(state.job?.status==="completed"&&state.job?.url){finished=state.job;break;}
-  if(state.job?.status==="failed") { const failure:any=new Error("Video belum berhasil diproses. Pengembalian biaya sedang diproses."); failure.retryWithNewKey=true; throw failure; }
+  if(state.job?.status==="failed") { const failure:any=new Error(state.job?.error||"Video belum berhasil diproses. Pengembalian biaya sedang diproses."); failure.retryWithNewKey=true; throw failure; }
  }
  if(!finished) { await saveFlow(telegramId,chatId,null); await sayVideoGenerator(chatId,"99% · Video masih diproses. Menunggu hasil selesai dan dikirim ke KAZAMA AI. Silakan cek Riwayat di KAZAMA AI beberapa saat lagi."); return; }
  await sendUniverseAiVideo(chatId,String(finished.url),"VIDEO SELESAI · "+model.name+"\nKAZAMA AI");
