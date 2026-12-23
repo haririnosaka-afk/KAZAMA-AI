@@ -1,4 +1,5 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
+import { storeProviderVideo, internalVideoResultUrl } from "@/lib/video-result-storage";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
 import {supabaseServer} from "@/lib/supabase-server";
@@ -145,15 +146,22 @@ export async function GET(req:NextRequest){
    await cleanupPosbotReferences(db,job.reference_files);
    return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:reason}});
   }
-  const newOptions={...options,progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status,...(done&&!url&&!options.provider_completed_at?{provider_completed_at:new Date(now).toISOString()}: {})};
-  const update:any={status:reportedDone?"completed":"processing",result_url:reportedDone?url:null,error_message:reportedDone?null:job.status==="failed"?job.error_message:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
+  let newOptions:any={...options,progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status,...(done&&!url&&!options.provider_completed_at?{provider_completed_at:new Date(now).toISOString()}: {})};
+  let storedResultUrl:string|null=null;
+  if(reportedDone){
+   const stored=await storeProviderVideo(db,job.id,url);
+   const savedAt=new Date(now).toISOString();
+   newOptions={...newOptions,result_storage_path:stored.path,result_storage_bucket:"universeai-results",_kazama_web_ready_at:savedAt,_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:savedAt};
+   storedResultUrl=internalVideoResultUrl(job.id);
+  }
+  const update:any={status:reportedDone?"completed":"processing",result_url:storedResultUrl,error_message:reportedDone?null:job.status==="failed"?job.error_message:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
   const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
   if(updateError)throw updateError;
-  if(reportedDone){await cleanupPosbotReferences(db,job.reference_files);await deliverTelegramVideo(db,job,url);}
+  if(reportedDone){job.generation_options=newOptions;await cleanupPosbotReferences(db,job.reference_files);await deliverTelegramVideo(db,job,storedResultUrl||url);}
   const {data:latestMeta}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();
   const telegramVideoSent=Boolean(latestMeta?.generation_options?._kazama_telegram_video_sent_at);
   const telegramDeliveryPending=Boolean(latestMeta?.generation_options?._kazama_telegram_delivery_claimed_at&&!telegramVideoSent);
-  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":"processing",progress:nextProgress,url:reportedDone?url:null,telegram_video_sent:telegramVideoSent,telegram_video_delivery_pending:telegramDeliveryPending}});
+  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":"processing",progress:nextProgress,url:reportedDone?storedResultUrl:null,telegram_video_sent:telegramVideoSent,telegram_video_delivery_pending:telegramDeliveryPending}});
  }catch(error){
   return NextResponse.json({ok:false,error:"Status video belum dapat diperbarui."},{status:502});
  }
