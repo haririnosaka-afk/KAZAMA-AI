@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { signedStoredVideoUrl } from "@/lib/video-result-storage";
+import { fetchWithRetry } from "@/lib/universal-provider-engine";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -46,13 +47,13 @@ export async function GET(req: NextRequest) {
     const headers = new Headers();
     const range = req.headers.get("range");
     if (range) headers.set("Range", range);
-    const upstream = await fetch(parsed.toString(), {
+    const upstream = await fetchWithRetry(parsed.toString(), {
       method: "GET",
       headers,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(150000)
-    });
+      
+    }, { attempts: 3, timeoutMs: 60000, baseDelayMs: 1000 });
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503 });
     }
