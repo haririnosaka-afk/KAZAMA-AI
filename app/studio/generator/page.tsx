@@ -133,11 +133,13 @@ export default function CustomerVideoGeneratorPage() {
         const state=await poll.json().catch(()=>({}));
         if(!poll.ok||!state.ok)continue;
         const job=state.job||{},value=job.progress;
-        setProgress(value===null||value===undefined?Math.min(90,10+Math.floor((attempt+1)*80/60)):Math.min(99,Math.round(Number(value))));
-        if(job.status==="completed"&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video berhasil dibuat.");return;}
+        const simulated=[10,20,30,40,50,60,70,80,90,99];
+        setProgress(Math.min(99,simulated[Math.min(attempt+1,simulated.length-1)]));
+        setStatus(Math.min(99,simulated[Math.min(attempt+1,simulated.length-1)])===99?"99% · Menunggu video selesai dan dikirim ke KAZAMA AI...":"Video sedang dibuat...");
+        if(job.status==="completed"&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video berhasil dibuat dan siap diputar.");return;}
         if(job.status==="failed")throw new Error("Video gagal dibuat. Jika saldo terpotong, pengembalian akan diproses otomatis.");
       }
-      setStatus("Video masih diproses. Silakan periksa kembali melalui riwayat beberapa saat lagi.");
+      setProgress(99);setStatus("99% · Video masih diproses. Menunggu hasil selesai dan dikirim ke KAZAMA AI. Periksa kembali melalui riwayat beberapa saat lagi.");
     }catch(reason){setError(reason instanceof Error?reason.message:"Video belum berhasil diproses.");setStatus("");}
     finally{setBusy(false);}
   }
