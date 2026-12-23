@@ -11,8 +11,6 @@ type Model = {
 };
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
-const IMAGE_MODELS = new Set(["wan3_ref_720p_30s","kling4_ref_720p_15s","happywan_ref_720p_30s","happywan_ref_480p_30s","happywan_ref_720p_45s","happywan_ref_480p_45s","happywan_480p_25s","sd26_720p_30s"]);
-const REQUIRED_IMAGE_MODELS = new Set(["kling4_ref_720p_15s","happywan_ref_720p_30s","happywan_ref_480p_30s","happywan_ref_720p_45s","happywan_ref_480p_45s","happywan_480p_25s"]);
 const MODEL_GUIDES: Record<string,string> = {
   wan3_ref_720p_30s: "Isi prompt dan tambahkan minimal satu referensi: foto dan/atau video gerakan. Durasi hasil ditambah total durasi video referensi maksimal 30 detik.",
   kling4_ref_720p_15s: "Isi prompt dan unggah 1–10 foto. Video referensi opsional, maksimal 5 video. Untuk menunjuk file di prompt gunakan @Image1, @Video1, dan seterusnya.",
@@ -23,7 +21,7 @@ const MODEL_GUIDES: Record<string,string> = {
   happywan_480p_25s: "Isi prompt dan unggah 1–10 foto. Pilih format tegak atau mendatar.",
   sd26_720p_30s: "Pilih Teks ke Video, Foto ke Video, atau Referensi ke Video. Isi prompt; dua mode terakhir memerlukan 1–10 foto.",
   kling_30_std: "Unggah tepat 1 foto karakter dan 1 video gerakan. Video gerakan maksimal 30 detik. Prompt tidak diperlukan.",
-  upscale_video: "Unggah 1 video sumber maksimal 30 detik. Pilih FPS 30 atau 60."
+  upscale_video: "Unggah 1 video sumber maksimal 30 detik. Pilih skala 2x atau 4x dan FPS 30 atau 60."
 };
 
 export default function CustomerVideoGeneratorPage() {
