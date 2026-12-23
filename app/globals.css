@@ -188,7 +188,8 @@ form.panel .notice[role="alert"] {
 }
 .customer-file-row { display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid var(--border); border-radius:10px; padding:10px; overflow-wrap:anywhere; }
 .customer-file-row span { min-width:0; overflow-wrap:anywhere; }
-\n
+
+
 /* Clear, clickable navigation for KAZAMA customer and admin areas */
 .home-navigation { display:flex; align-items:center; gap:10px; }
 .home-navigation a, .navigation-links a, .navigation-menu summary {
