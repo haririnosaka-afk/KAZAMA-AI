@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "@/lib/universal-provider-engine";
 export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) {
   const options = job?.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options)
     ? { ...job.generation_options } : {};
@@ -39,7 +40,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     } else {
       const parsed = new URL(videoUrl);
       if (parsed.protocol !== "https:") throw new Error("Unsafe result URL");
-      const media = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
+      const media = await fetchWithRetry(parsed.toString(), { cache: "no-store", redirect: "follow" }, { attempts: 3, timeoutMs: 60000, baseDelayMs: 1200 });
       if (!media.ok || !media.body) throw new Error("Video download failed");
       type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
