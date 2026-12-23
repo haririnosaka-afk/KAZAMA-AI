@@ -1,5 +1,6 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { internalVideoResultUrl } from "@/lib/video-result-storage";
+import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -123,6 +124,7 @@ export async function POST(req: NextRequest) {
     jobRecord.generation_options = storedOptions;
     jobRecord.result_url = url;
     const deliveredToTelegram = await deliverTelegramVideo(db, jobRecord, url);
+    await cleanupProviderInputFiles(db, jobRecord.reference_files);
     return NextResponse.json({ ok: true, status: "succeeded", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
     console.error("[KAZAMA] Completion callback failed", error);
