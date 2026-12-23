@@ -136,10 +136,10 @@ export default function CustomerVideoGeneratorPage() {
         const state=await poll.json().catch(()=>({}));
         if(!poll.ok||!state.ok)continue;
         const job=state.job||{},value=Number(job.progress);
-        const next=job.status==="completed"&&job.url?100:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
+        const next=(job.status==="completed"||job.status==="succeeded")&&job.url?100:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
         setProgress(next);
         setStatus(next>=99?"Menunggu hasil dari provider...":"Video sedang diproses...");
-        if(job.status==="completed"&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video berhasil dibuat dan siap diputar.");return;}
+        if((job.status==="completed"||job.status==="succeeded")&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video berhasil dibuat dan siap diputar.");return;}
         if(job.status==="failed")throw new Error(job.error||"Video gagal dibuat. Pengembalian saldo diproses otomatis jika biaya telah terpotong.");
       }
       setProgress(99);setStatus("Masih diproses, mohon tunggu. Buka Riwayat untuk melihat pembaruan terbaru.");
