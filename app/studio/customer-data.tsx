@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 export type CustomerOverview = {
   profile: { id: string; email: string; balance: number; created_at: string };
-  jobs: Array<{ id: string; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number; error_message?: string | null }>;
+  jobs: Array<{ id: string; provider?: string | null; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number; error_message?: string | null }>;
   ledger: Array<{ amount_idr: number; note: string | null; entry_type: string | null; created_at: string }>;
   totals: { jobs: number; ledger: number };
 };
@@ -25,7 +25,7 @@ export function useCustomerOverview() {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Data akun belum dapat dimuat.");
         const value = payload as CustomerOverview;
         if (active) setData(value);
-        const pending = value.jobs.filter(job => ["submitted","queued","processing"].includes(String(job.status||"").toLowerCase()) && job.id);
+        const pending = value.jobs.filter(job => job.provider === "posbot" && ["submitted","queued","processing"].includes(String(job.status||"").toLowerCase()) && job.id);
         await Promise.all(pending.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)));
         if (pending.length) {
           const latest = await fetch("/api/customer/overview", { cache: "no-store" });
