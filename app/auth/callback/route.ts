@@ -3,7 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 function safeDestination(value: string | null) {
-  return value === "/studio" || value === "/admin" ? value : "/";
+  return ["/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account", "/admin"].includes(value || "") ? value! : "/";
 }
 
 export async function GET(request: NextRequest) {
