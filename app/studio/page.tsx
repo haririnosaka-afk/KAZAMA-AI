@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatRupiah, formatDate, useCustomerOverview } from "./customer-data";
+import { formatRupiah, formatDate, formatModelName, formatStatus, useCustomerOverview } from "./customer-data";
 
 export default function CustomerDashboardPage() {
   const { data, loading, error } = useCustomerOverview();
@@ -17,7 +17,7 @@ export default function CustomerDashboardPage() {
       </section>
       <section className="panel customer-actions-panel"><h2>Mulai berkarya</h2><p>Pilih salah satu model contoh untuk memulai.</p><div className="customer-quick-links"><Link className="button" href="/studio/generator">Buka Video Generator</Link><Link className="button secondary" href="/studio/account">Lihat Akun</Link></div></section>
       <section className="panel customer-recent"><div className="section-heading"><h2>Generate terbaru</h2><Link className="textButton" href="/studio/history">Lihat semua</Link></div>
-        {data.jobs.slice(0,5).length === 0 ? <p className="notice">Belum ada riwayat generate.</p> : data.jobs.slice(0,5).map(job => <div className="customer-list-row" key={job.id}><div><strong>{job.model || "Video AI"}</strong><p className="notice">{formatDate(job.created_at)} · {job.status || "diproses"}</p></div><span>{formatRupiah(job.customer_price_idr || 0)}</span></div>)}
+        {data.jobs.slice(0,5).length === 0 ? <p className="notice">Belum ada riwayat generate.</p> : data.jobs.slice(0,5).map(job => <div className="customer-list-row" key={job.id}><div><strong>{formatModelName(job.model)}</strong><p className="notice">{formatDate(job.created_at)} · {formatStatus(job.status)}</p></div><span>{formatRupiah(job.customer_price_idr || 0)}</span></div>)}
       </section>
     </>}
   </main>;
