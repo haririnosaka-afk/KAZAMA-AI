@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { internalVideoResultUrl } from "@/lib/video-result-storage";
+import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -82,6 +83,7 @@ export async function GET(req:NextRequest) {
       if(saveError) continue;
       const completedJob={...job,status:"succeeded",result_url:url,generation_options:options};
       if(await deliverTelegramVideo(db,completedJob,url)) delivered++;
+      await cleanupProviderInputFiles(db,job.reference_files);
       if(chatId>0&&messageId>0) try{await editTelegram(chatId,messageId,"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo berhasil dikirim.");}catch{}
       updated++;
       continue;
