@@ -102,22 +102,24 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
   }catch(error){if(charged){const {error:re}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(re)console.error("[KAZAMA] PosBot refund needs review",re.message);}await db.from("generation_jobs").update({status:"failed",error_message:safeError(error),updated_at:new Date().toISOString()}).eq("id",job.id);return NextResponse.json({ok:false,error:safeError(error)},{status:502});}
  }catch(error){console.error("[KAZAMA] PosBot task submission failed",error);return NextResponse.json({ok:false,error:safeError()},{status:502});}
 }
-function timeoutForModel(model:string){const name=String(model||"").toLowerCase();if(name.includes("45s"))return 18*60;if(name.includes("30s"))return 15*60;if(name.includes("25s"))return 13*60;if(name.includes("15s"))return 10*60;if(name.includes("upscale"))return 12*60;return 15*60;}
-function estimateProgress(options:any,createdAt:string,now:number){const started=Date.parse(String(options?.started_at||createdAt||""));const elapsed=Math.max(0,(now-(Number.isFinite(started)?started:now))/1000);const model=String(options?.model_id||"");const avg=model.includes("45s")?480:model.includes("30s")?360:model.includes("25s")?300:model.includes("15s")?240:model.includes("upscale")?300:360;return Math.min(90,Math.max(30,30+Math.floor((elapsed/avg)*60)));}
+function timeoutForModel(model:string,durationSeconds=0){const name=String(model||"").toLowerCase();const duration=Number(durationSeconds)||Number((name.match(/(15|25|30|45)s/)||[])[1])||0;const base=duration>=45?30*60:duration>=30?25*60:duration>=25?22*60:duration>=15?18*60:12*60;return name.includes("upscale")?20*60:base;}
+function estimateProgress(options:any,createdAt:string,now:number){const started=Date.parse(String(options?.started_at||createdAt||""));const elapsed=Math.max(0,(now-(Number.isFinite(started)?started:now))/1000);const duration=Number(options?.duration||options?.total_video_duration||0);const avg=duration>=45?720:duration>=30?540:duration>=25?420:duration>=15?300:240;return Math.min(90,Math.max(30,30+Math.floor((elapsed/avg)*60)));}
+function nestedResultUrl(value:any):string{const candidates=[value?.result_url,value?.video_url,value?.output_url,value?.download_url,value?.url,value?.result?.url,value?.result?.video_url,value?.result?.result_url,value?.output?.url,value?.output?.video_url,value?.data?.result_url,value?.data?.video_url,value?.data?.output_url,value?.data?.download_url,value?.data?.url,value?.data?.result?.url,value?.data?.result?.video_url,value?.data?.output?.url,value?.task?.result_url,value?.task?.video_url,value?.task?.output_url,value?.task?.result?.url,value?.data?.task?.result_url,value?.data?.task?.result?.url];return String(candidates.find((item)=>typeof item==="string"&&/^https:\/\//i.test(item))||"");}
+async function fetchProviderStatus(taskId:string){let last:any=null;for(const path of ["/status/"+encodeURIComponent(taskId),"/jobs/"+encodeURIComponent(taskId)]){try{return await api(path,{},20000);}catch(error){last=error;const message=String((error as any)?.message||"");if(!/404|405|not found|endpoint/i.test(message))throw error;}}throw last||new Error("Status belum tersedia.");}
 export async function GET(req:NextRequest){
  let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}
  const id=String(req.nextUrl.searchParams.get("id")||"");if(!id)return NextResponse.json({ok:false,error:"ID tugas tidak valid."},{status:400});
  const db=dbAdmin();
- const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,reference_files,generation_options,created_at,error_message,token_reference").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
+ const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,reference_files,generation_options,created_at,error_message,token_reference,duration_seconds").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
  if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});
  if(job.status==="completed"&&job.result_url)return NextResponse.json({ok:true,job:{id:job.id,status:"completed",progress:100,url:job.result_url}});
  if(job.status==="failed")return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:job.error_message||"Video belum berhasil diproses."}});
  try{
-  const remote=await api("/status/"+encodeURIComponent(String(job.provider_job_id||job.provider_task_id||"")),{},15000);
-  const status=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||"processing").toLowerCase();
+  const remote=await fetchProviderStatus(String(job.provider_job_id||job.provider_task_id||""));
+  const status=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||remote.job?.status||remote.data?.job?.status||"processing").toLowerCase();
   const done=["completed","complete","done","success","succeeded","finished"].includes(status);
   const failed=["failed","error","cancelled","canceled","rejected","blocked"].includes(status);
-  const url=String(remote.result_url||remote.video_url||remote.output_url||remote.download_url||remote.data?.result_url||remote.data?.video_url||remote.data?.output_url||remote.data?.download_url||remote.task?.result_url||remote.data?.task?.result_url||"");
+  const url=nestedResultUrl(remote);
   const reportedDone=done&&Boolean(url);
   const now=Date.now();
   const options=job.generation_options&&typeof job.generation_options==="object"?job.generation_options:{};
@@ -127,9 +129,9 @@ export async function GET(req:NextRequest){
   const estimated=estimateProgress(options,job.created_at,now);
   const prior=Math.max(10,Math.min(99,Number(options.progress)||10));
   const nextProgress=reportedDone?100:Math.max(prior,providerPct===null?estimated:providerPct);
-  const timeoutSeconds=timeoutForModel(String(options.model_id||job.model));
+  const timeoutSeconds=timeoutForModel(String(options.model_id||job.model),Number(job.duration_seconds||options.duration||0));
   const started=Date.parse(String(options.started_at||job.created_at||""));
-  const expired=Number.isFinite(started)&&(now-started)/1000>timeoutSeconds;
+  const completedAt=Date.parse(String(options.provider_completed_at||""));\n  const completionGraceExpired=done&&!url&&Number.isFinite(completedAt)&&(now-completedAt)/1000>10*60;\n  const expired=Number.isFinite(started)&&(now-started)/1000>timeoutSeconds&&!done||completionGraceExpired;
   if(failed||expired){
    const reason=failed?"Video tidak berhasil diproses oleh layanan.":"Proses video melewati batas waktu. Silakan coba kembali.";
    const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status},updated_at:new Date(now).toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("token_reference").maybeSingle();
@@ -139,12 +141,12 @@ export async function GET(req:NextRequest){
    await cleanupPosbotReferences(db,job.reference_files);
    return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:reason}});
   }
-  const newOptions={...options,progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status};
-  const update:any={status:reportedDone?"completed":done?"processing":status,result_url:reportedDone?url:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
+  const newOptions={...options,progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status,...(done&&!url&&!options.provider_completed_at?{provider_completed_at:new Date(now).toISOString()}: {})};
+  const update:any={status:reportedDone?"completed":"processing",result_url:reportedDone?url:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
   const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
   if(updateError)throw updateError;
   if(reportedDone)await cleanupPosbotReferences(db,job.reference_files);
-  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":done?"processing":status,progress:nextProgress,url:reportedDone?url:null}});
+  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":"processing",progress:nextProgress,url:reportedDone?url:null}});
  }catch(error){
   return NextResponse.json({ok:false,error:"Status video belum dapat diperbarui."},{status:502});
  }
