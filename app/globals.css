@@ -780,3 +780,26 @@ a,button { -webkit-tap-highlight-color:transparent; }
 .topup-history-heading .eyebrow{margin-bottom:5px}
 .topup-history-heading>span{color:#9bcaff;font-size:24px}
 @media(max-width:600px){.topup-balance-card,.topup-payment-panel,.topup-history-panel{padding:16px}.topup-steps,.topup-contact-actions{grid-template-columns:1fr}.topup-panel-heading h2,.topup-history-heading h2{font-size:17px}.topup-steps{margin:17px 0}.topup-contact-button{padding:12px}}
+
+
+/* QRIS top-up checkout */
+.topup-package-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.topup-package{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:18px;border:1px solid rgba(120,150,180,.22);border-radius:16px;background:#111d2b;color:#edf3f9;text-align:left;cursor:pointer;transition:border-color .18s,transform .18s}
+.topup-package:hover:not(:disabled){border-color:#7da5ce;transform:translateY(-2px)}
+.topup-package:disabled{opacity:.55;cursor:wait}
+.topup-package>span{font-size:11px;letter-spacing:.12em;color:#9eb2c8;font-weight:700}
+.topup-package>strong{font-size:20px;line-height:1.25}
+.topup-package>small{font-size:12px;color:#a9b8c8}
+.topup-order{margin-top:22px;padding:20px;border:1px solid rgba(115,157,198,.32);border-radius:18px;background:#0b1724}
+.topup-order-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.topup-order-heading h3{margin:5px 0 0;font-size:21px}
+.topup-pending{font-size:10px;font-weight:800;letter-spacing:.1em;padding:7px 10px;border-radius:999px;background:rgba(224,173,82,.13);color:#e8bd76}
+.topup-qr{display:flex;justify-content:center;margin:18px auto;padding:14px;background:#fff;border-radius:14px;width:min(100%,340px)}
+.topup-qr img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+.topup-order-amount{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(145,165,185,.12);font-size:13px;color:#aebdcd}
+.topup-order-amount strong{font-size:15px;color:#f4f7fa}
+.topup-transaction-id{font-size:11px;color:#8fa3b8;overflow-wrap:anywhere;margin:14px 0 8px}
+.topup-check-button{width:100%;margin-top:14px;padding:13px 16px;border:0;border-radius:12px;background:#527da8;color:#fff;font-weight:750;cursor:pointer}
+.topup-check-button:disabled{opacity:.55;cursor:wait}
+.topup-error{padding:12px 14px;border:1px solid rgba(225,111,111,.3);border-radius:12px;background:rgba(130,40,40,.12);color:#ffb7b7;font-size:13px}
+@media(max-width:720px){.topup-package-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.topup-package{padding:14px}.topup-package>strong{font-size:17px}.topup-order{padding:14px}.topup-qr{width:min(100%,290px)}}
