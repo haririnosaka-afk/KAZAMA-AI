@@ -749,3 +749,34 @@ a,button { -webkit-tap-highlight-color:transparent; }
  .admin-dashboard-page h1 { font-size:clamp(30px,8vw,42px)!important; }
  .admin-dashboard-page .panel[style] { margin-bottom:14px!important; }
 }
+
+
+/* Customer QRIS top-up and manual verification */
+.topup-page{max-width:1120px;margin:0 auto;padding-bottom:42px}
+.topup-balance-card{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 24px;margin:18px 0;border:1px solid #29415c;border-radius:17px;background:linear-gradient(135deg,#142943,#101a29)}
+.topup-balance-card>div{display:grid;gap:7px}
+.topup-label{font-size:10px;letter-spacing:.14em;color:#9fb1c7;font-weight:700}
+.topup-balance-card strong{font-size:clamp(25px,4vw,34px);color:#f5f8fc}
+.topup-balance-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#1b4269;color:#9bcaff;font-size:25px}
+.topup-payment-panel,.topup-history-panel{padding:22px;border:1px solid #25374d;border-radius:17px;background:linear-gradient(145deg,#111c2a,#0d1521)}
+.topup-panel-heading{display:flex;align-items:flex-start;gap:13px}
+.topup-step{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:11px;background:#1b4269;color:#a9d2ff;font-weight:800}
+.topup-panel-heading h2,.topup-history-heading h2{margin:0;color:#f2f6fb;font-size:19px}
+.topup-panel-heading p{margin:6px 0 0;color:#9cacc0;font-size:13px;line-height:1.6}
+.topup-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}
+.topup-steps>div{display:flex;align-items:flex-start;gap:10px;padding:14px;border:1px solid #26384d;border-radius:12px;background:#0c1521;color:#c8d4e2;font-size:13px;line-height:1.55}
+.topup-steps b{display:grid;place-items:center;flex:0 0 25px;height:25px;border-radius:8px;background:#1b4269;color:#d6eaff}
+.topup-contact-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.topup-contact-button{display:flex;align-items:center;gap:12px;min-width:0;padding:14px;border:1px solid #31516f;border-radius:12px;background:#14263a;color:#f4f8fc;text-decoration:none}
+.topup-contact-button>span:first-child{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border-radius:10px;background:#1d4568;color:#c8e3ff;font-size:20px}
+.topup-contact-button>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.topup-contact-button strong{font-size:13px}
+.topup-contact-button small{font-size:11px;color:#a9bdd3}
+.topup-contact-button>b{margin-left:auto;color:#9dcaff}
+.topup-contact-button:hover{border-color:#6a9ccc;background:#182e46}
+.topup-note{margin:16px 0 0;padding:12px 14px;border-left:3px solid #6b9bc8;border-radius:7px;background:#142234;color:#b9c8d8;font-size:12px;line-height:1.65}
+.topup-history-panel{margin-top:16px}
+.topup-history-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.topup-history-heading .eyebrow{margin-bottom:5px}
+.topup-history-heading>span{color:#9bcaff;font-size:24px}
+@media(max-width:600px){.topup-balance-card,.topup-payment-panel,.topup-history-panel{padding:16px}.topup-steps,.topup-contact-actions{grid-template-columns:1fr}.topup-panel-heading h2,.topup-history-heading h2{font-size:17px}.topup-steps{margin:17px 0}.topup-contact-button{padding:12px}}
