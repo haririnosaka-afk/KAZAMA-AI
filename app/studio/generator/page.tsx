@@ -11,7 +11,6 @@ type Model = {
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
 const IMAGE_MODELS = new Set(["wan3_ref_720p_30s","kling4_ref_720p_15s","happywan_ref_720p_30s","happywan_ref_480p_30s","happywan_ref_720p_45s","happywan_ref_480p_45s","happywan_480p_25s","sd26_720p_30s"]);
-const VIDEO_MODELS = new Set(["wan3_ref_720p_30s","kling4_ref_720p_15s","kling_30_std","upscale_video"]);
 const REQUIRED_IMAGE_MODELS = new Set(["kling4_ref_720p_15s","happywan_ref_720p_30s","happywan_ref_480p_30s","happywan_ref_720p_45s","happywan_ref_480p_45s","happywan_480p_25s"]);
 const MODEL_GUIDES: Record<string,string> = {
   wan3_ref_720p_30s: "Isi prompt dan tambahkan minimal satu referensi: foto dan/atau video gerakan. Durasi hasil ditambah total durasi video referensi maksimal 30 detik.",
