@@ -53,11 +53,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     let type = "video/mp4";
 
     // Reuse a previously staged file after a failed Telegram attempt.
-    if (tempPath) {
-      const { data, error } = await db.storage.from(TELEGRAM_TEMP_BUCKET).download(tempPath);
-      if (error || !data) throw error || new Error("Temporary video unavailable");
-      type = String(data.type || "video/mp4").split(";")[0].toLowerCase();
-    } else {
+    if (!tempPath) {
       const parsed = new URL(videoUrl);
       if (parsed.protocol !== "https:") throw new Error("Unsafe result URL");
       const media = await fetchWithRetry(parsed.toString(), { cache: "no-store", redirect: "follow" }, {
