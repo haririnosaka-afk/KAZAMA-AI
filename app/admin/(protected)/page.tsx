@@ -144,7 +144,7 @@ export default function AdminDashboardPage() {
           <p className="notice">Biaya {money(item.customer_price_idr)} · Terpotong {money(item.charged_amount_idr)} · Refund {money(item.refunded_amount_idr)} ({item.refund_status})</p>
           {item.duration_seconds > 0 && <p className="notice">Durasi: {item.duration_seconds} detik</p>}
           {item.error_message && <p className="notice" role="alert">{item.error_message}</p>}
-          {item.result_url && <a className="textButton" href={item.result_url} target="_blank" rel="noreferrer">Buka hasil</a>}
+          {item.result_url && <div><video src={item.result_url} controls playsInline preload="metadata" style={{ width: "100%", maxWidth: 720, borderRadius: 12 }} /><p className="notice">Hasil video diputar di panel KAZAMA AI.</p></div>}
         </article>)}
         {!loading && activities.length === 0 && <p className="notice">Belum ada aktivitas generasi.</p>}
       </div>
