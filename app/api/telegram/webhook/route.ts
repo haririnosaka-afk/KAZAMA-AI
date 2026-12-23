@@ -529,7 +529,7 @@ async function showCredits(chatId: number, telegramId: number) {
   rows.push([{ text: "🆘 Bantuan Pembayaran", callback_data: "support_category:payment_issue" }, { text: "↩️ Menu Utama", callback_data: "open_menu" }]);
   await say(chatId,
     "💳 SALDO & ISI ULANG\n\nSaldo tersedia: Rp" + account.credits.toLocaleString("id-ID") + "\n\nPAKET ISI SALDO KAZAMA AI\n" +
-    packages.map(([name, credits, price]) => "• " + name + ": Rp" + Number(price).toLocaleString("id-ID")).join("\n") +
+    packages.map(([name, credits, price]) => "• " + name + ": Saldo Rp" + Number(credits).toLocaleString("id-ID") + " · Bayar Rp" + Number(price).toLocaleString("id-ID")).join("\n") +
     "\n\nIsi saldo diproses otomatis setelah pembayaran QRIS terverifikasi.",
     { inline_keyboard: rows }
   );
@@ -1139,7 +1139,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     const waUrl = "https://wa.me/6287790211303?text=" + encodeURIComponent(message);
     await say(chatId,
       "💳 KONFIRMASI ISI SALDO RUPIAH\n\nPaket: " + String(name) +
-      "\nNominal: Rp" + Number(price).toLocaleString("id-ID") +
+      "\nSaldo masuk: Rp" + Number(credits).toLocaleString("id-ID") + "\nTotal pembayaran: Rp" + Number(price).toLocaleString("id-ID") +
       
       "\nAkun: " + email +
       "\n\nUntuk melanjutkan pembayaran, hubungi admin melalui salah satu kontak resmi berikut. Pesan WhatsApp sudah disiapkan dengan detail paket ini. Kirim pesan secara manual setelah aplikasi terbuka.\n\nWhatsApp: 0877-9021-1303\nTelegram: @Renovt\n\nSaldo Rupiah akan ditambahkan setelah pembayaran terverifikasi. Proses ini tetap di Telegram; website tidak dibuka otomatis.",
