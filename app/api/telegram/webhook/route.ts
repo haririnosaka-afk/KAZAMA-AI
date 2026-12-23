@@ -697,7 +697,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  const needs=model.id==="kling_30_std"?"Siapkan 1 foto karakter dan 1 video gerakan (maksimal 30 detik). Prompt tidak diperlukan.":
  model.id==="upscale_video"?"Siapkan 1 video berdurasi maksimal 30 detik. Pilih peningkatan kualitas 2x atau 4x, serta 60 FPS (standar) atau 30 FPS.":
  model.id==="happywan_480p_25s"?"Siapkan 1–10 foto referensi dan prompt gerakan. Durasi video 25 detik; rasio 9:16 atau 16:9.":
- model.id==="kling4_ref_720p_15s"?"Siapkan 1–10 foto, opsional hingga 5 video referensi, dan prompt. Gunakan @Image1, @Video1, dan seterusnya untuk merujuk file.":
+ model.id==="kling4_ref_720p_15s"?"Siapkan 1–10 foto, opsional hingga 5 video referensi, prompt, dan pilih rasio 9:16 atau 16:9. Gunakan @Image1, @Video1, dan seterusnya untuk merujuk file.":
  model.id==="wan3_ref_720p_30s"?"Siapkan 1–9 foto dan/atau 1–5 video gerakan (minimal 1 file), serta prompt. Total durasi video hasil dan seluruh video referensi maksimal 30 detik.":
  model.id==="sd26_720p_30s"?"Pilih Teks ke Video, Foto ke Video, atau Referensi ke Video. Mode foto dan referensi memerlukan 1–10 foto. Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan.":
  "Siapkan 1–50 foto referensi dan prompt. Format video mengikuti media referensi.";
