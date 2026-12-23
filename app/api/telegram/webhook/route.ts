@@ -699,7 +699,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  model.id==="happywan_480p_25s"?"Siapkan 1–10 foto referensi dan prompt gerakan. Durasi video 25 detik; rasio 9:16 atau 16:9.":
  model.id==="kling4_ref_720p_15s"?"Siapkan 1–10 foto, opsional hingga 5 video referensi, prompt, dan pilih rasio 9:16 atau 16:9. Gunakan @Image1, @Video1, dan seterusnya untuk merujuk file.":
  model.id==="wan3_ref_720p_30s"?"Siapkan 1–9 foto dan/atau 1–5 video gerakan (minimal 1 file), prompt, dan pilih rasio 9:16 atau 16:9. Total durasi video hasil dan seluruh video referensi maksimal 30 detik.":
- model.id==="sd26_720p_30s"?"Pilih Teks ke Video, Foto ke Video, atau Referensi ke Video. Mode foto dan referensi memerlukan 1–10 foto. Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan.":
+ model.id==="sd26_720p_30s"?"Pilih Teks ke Video, Foto ke Video, atau Referensi ke Video. Mode foto dan referensi memerlukan 1–10 foto. Pilih rasio 9:16 atau 16:9. Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan.":
  "Siapkan 1–50 foto referensi dan prompt. Format video mengikuti media referensi.";
  const minImages=model.id==="wan3_ref_720p_30s"?0:(model.max>0?1:0);
  const minVideos=["kling4_ref_720p_15s","wan3_ref_720p_30s"].includes(model.id)?0:(model.maxVideos>0?1:0);
