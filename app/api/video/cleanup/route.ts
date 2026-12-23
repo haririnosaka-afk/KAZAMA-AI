@@ -37,8 +37,8 @@ export async function POST(req: NextRequest) {
 
   const db = dbAdmin();
   const { data: jobs, error } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,model,status,result_url,reference_files,generation_options")
-    .eq("provider", "posbot").in("status", ["succeeded", "failed"])
+    .select("id,user_id,provider_job_id,model,status,result_url,reference_files,generation_options,created_at")
+    .eq("provider", "posbot").in("status", ["succeeded", "failed", "submission_unknown"])
     .order("updated_at", { ascending: true }).limit(200);
   if (error) return NextResponse.json({ ok: false }, { status: 500 });
 
@@ -47,6 +47,16 @@ export async function POST(req: NextRequest) {
 
   for (const job of jobs || []) {
     let options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+
+    if (job.status === "submission_unknown") {
+      const createdAt = Date.parse(String(job.created_at || ""));
+      if (Number.isFinite(createdAt) && now - createdAt >= 24 * 60 * 60 * 1000 && !options._kazama_input_cleanup_expired_at) {
+        await cleanupProviderInputFiles(db, job.reference_files);
+        options = { ...options, _kazama_input_cleanup_expired_at: new Date().toISOString() };
+        await db.from("generation_jobs").update({ generation_options: options, updated_at: new Date().toISOString() }).eq("id", job.id);
+      }
+      continue;
+    }
 
     if (job.status === "failed" && job.provider_job_id) {
       try {
