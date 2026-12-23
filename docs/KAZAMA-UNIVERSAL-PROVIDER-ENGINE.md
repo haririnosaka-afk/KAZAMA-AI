@@ -22,7 +22,7 @@
 6. Hapus file input setelah ada bukti provider telah mengambil/tidak lagi membutuhkan file. Jika API provider tidak memberi sinyal konsumsi input, jangan menghapus hanya karena HTTP submit berhasil; tunggu status terminal atau expiry aman.
 7. Saat provider selesai, simpan URL hasil provider langsung ke `generation_jobs.result_url` dan metadata URL di `generation_options.provider_result_url`. Jangan upload video hasil ke Supabase.
 8. Web memakai `/api/video/result?id=<job-id>` untuk mem-proxy video provider melalui domain KAZAMA, termasuk dukungan HTTP Range agar pemutar video bisa seek.
-9. Telegram mengunduh URL hasil provider dengan retry lalu mengirim video. Kegagalan Telegram tidak boleh menghapus hasil web.
+9. Telegram mengambil hasil provider, menyimpannya sementara di bucket Storage `universeai-results` pada path khusus job, lalu mengirim file tersebut. Setelah Telegram mengonfirmasi `sendVideo` berhasil dan penanda pengiriman tersimpan, file sementara dihapus. Jika pengiriman gagal, file sementara dipertahankan dan dipakai ulang saat retry. Kegagalan Telegram tidak boleh menghapus hasil web.
 10. Progress 100% hanya setelah provider menyatakan selesai dan URL hasil tersedia.
 
 ## Kontrak adapter provider baru
@@ -50,7 +50,7 @@ Jangan pernah menaruh API key provider di browser. Semua request provider harus 
 ## Penyimpanan
 
 - Input: Supabase Storage `universeai-inputs`, sementara.
-- Output: tidak disimpan di Supabase; URL provider langsung pada job.
+- Output Web: tidak disimpan di Supabase; URL provider langsung pada job dan diputar melalui proxy KAZAMA.\n- Output Telegram: salinan sementara di `universeai-results`, hanya untuk proses pengiriman; hapus setelah Telegram mengonfirmasi berhasil. Jika gagal, simpan sementara untuk retry.
 - Database: gunakan tabel/kolom job yang sudah ada. KUPE tidak memerlukan migration atau perubahan schema.
 - Riwayat lama yang memiliki `generation_options.result_storage_path` tetap didukung oleh endpoint hasil agar video lama tidak rusak.
 
@@ -61,7 +61,7 @@ Jangan pernah menaruh API key provider di browser. Semua request provider harus 
 - `app/api/posbot/webhook/route.ts`: callback dan korelasi ID job.
 - `app/api/telegram/progress/route.ts`: pemantauan job untuk Telegram.
 - `app/api/video/result/route.ts`: proxy video provider melalui KAZAMA.
-- `lib/telegram-video-delivery.ts`: pengiriman hasil Telegram.
+- `lib/telegram-video-delivery.ts`: staging sementara hasil Telegram, retry dari file yang sama, penanda sukses, dan cleanup setelah konfirmasi Telegram.
 - `app/api/posbot/upload/route.ts`: penyimpanan sementara input.
 
 ## Batasan PosBot yang perlu diketahui
