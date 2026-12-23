@@ -54,6 +54,7 @@ jobs:
             exit 1
           fi
           admin_login_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/admin/login)
+          admin_login_redirect=$(curl --silent --output /dev/null --write-out "%{redirect_url}" http://127.0.0.1:3000/admin/login)
           admin_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/admin)
           studio_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio)
           generator_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio/generator)
@@ -62,7 +63,8 @@ jobs:
           account_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio/account)
           customer_api_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/api/customer/overview)
           api_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/api/admin/access-check)
-          echo "Admin login: HTTP $admin_login_status (expected 200)"
+          echo "Admin login: HTTP $admin_login_status (expected 307 redirect to unified /login)"
+          echo "Admin login redirect: $admin_login_redirect"
           echo "Unauthenticated /admin: HTTP $admin_status (expected 307)"
           echo "Unauthenticated /studio: HTTP $studio_status (expected 307)"
           echo "Unauthenticated /studio/generator: HTTP $generator_status (expected 307)"
@@ -71,7 +73,11 @@ jobs:
           echo "Unauthenticated /studio/account: HTTP $account_status (expected 307)"
           echo "Unauthenticated customer API: HTTP $customer_api_status (expected 401)"
           echo "Unauthenticated admin API: HTTP $api_status (expected 401)"
-          test "$admin_login_status" = "200"
+          test "$admin_login_status" = "307"
+          case "$admin_login_redirect" in
+            */login*) ;;
+            *) echo "Admin login did not redirect to the unified login page"; exit 1 ;;
+          esac
           test "$admin_status" = "307"
           test "$studio_status" = "307"
           test "$generator_status" = "307"
