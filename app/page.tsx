@@ -15,7 +15,6 @@ export default function HomePage() {
         <p>Buat video kreatif dengan alur yang praktis melalui satu akun KAZAMA AI.</p>
         <div className="actions">
           <Link className="button" href="/login">Masuk / Daftar</Link>
-          <Link className="button secondary" href="/admin/login">Masuk Admin</Link>
         </div>
       </section>
       <section className="grid">
