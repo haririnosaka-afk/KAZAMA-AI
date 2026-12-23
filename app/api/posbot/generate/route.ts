@@ -79,6 +79,10 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
    else if(model.id==="wan3_ref_720p_30s"){if(images.length)payload.reference_image_urls=images;if(videos.length)payload.video_urls=videos;payload.duration=requestedDuration;}
    else if(model.id==="sd26_720p_30s"){payload.mode=mode;if(images.length)payload.image_urls=images;}
    else payload.image_urls=images;
+   const selectedRatio=String(body.aspect_ratio||"9:16");
+   const supportedRatios=(model as any).aspect_ratios;
+   if(Array.isArray(supportedRatios)&&supportedRatios.length&&!supportedRatios.includes(selectedRatio))return NextResponse.json({ok:false,error:"Rasio video tidak tersedia untuk model ini."},{status:400});
+   if(Array.isArray(model.optional_inputs)&&model.optional_inputs.includes("aspect_ratio"))payload.aspect_ratio=selectedRatio;
    const task=await api("/generate",{method:"POST",body:JSON.stringify(payload)},45000);
    const taskId=String(task.job_id||task.job_code||task.task_id||task.task_code||task.id||task.data?.job_id||task.data?.job_code||task.data?.task_id||task.data?.task_code||task.task?.job_id||task.task?.job_code||"");
    if(task.ok===false||!taskId)throw new Error("Permintaan belum dapat dikonfirmasi.");
