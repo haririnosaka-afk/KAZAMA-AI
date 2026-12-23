@@ -4,17 +4,15 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { isKazamaAdmin } from "@/lib/admin-access";
 
 async function getAccountDestination(fallback = "/studio") {
   try {
-    const supabase = createSupabaseBrowserClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return fallback;
-    const { data: profile } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
-    return isKazamaAdmin(user, profile) ? "/admin" : fallback === "/admin" ? "/studio" : fallback;
+    const response = await fetch("/api/auth/account-destination", { cache: "no-store" });
+    const result = await response.json().catch(() => ({}));
+    if (response.ok && result.destination === "/admin") return "/admin";
+    return fallback === "/admin" ? "/studio" : fallback;
   } catch {
-    return fallback;
+    return fallback === "/admin" ? "/studio" : fallback;
   }
 }
 
