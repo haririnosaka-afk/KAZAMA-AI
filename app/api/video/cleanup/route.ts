@@ -54,10 +54,17 @@ export async function POST(req:NextRequest) {
         const remoteStatus = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || "").toLowerCase();
         const remoteUrl = extractResultUrl(remote);
         if (["completed","complete","done","success","succeeded","finished"].includes(remoteStatus) && remoteUrl) {
-          const stored = await storeProviderVideo(db,job.id,remoteUrl);
           const savedAt = new Date().toISOString();
-          options = {...options,result_storage_path:stored.path,result_storage_bucket:"universeai-results",_kazama_web_ready_at:savedAt,_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:savedAt,progress:100,progress_source:"provider",last_provider_status:remoteStatus,provider_completed_at:savedAt};
-          const storedUrl = "/api/video/result?id="+encodeURIComponent(job.id);
+          let storedUrl = remoteUrl;
+          try {
+            const stored = await storeProviderVideo(db,job.id,remoteUrl);
+            options = {...options,result_storage_path:stored.path,result_storage_bucket:"universeai-results",_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:savedAt};
+            storedUrl = internalVideoResultUrl(job.id);
+          } catch (storageError) {
+            console.error("[KAZAMA] Recovery storage delayed; keeping provider result URL for delivery", storageError);
+            options = {...options,result_storage_path:null,_kazama_storage_pending:true,_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:savedAt};
+          }
+          options = {...options,_kazama_web_ready_at:savedAt,progress:100,progress_source:"provider",last_provider_status:remoteStatus,provider_completed_at:savedAt};
           const {error:recoverError}=await db.from("generation_jobs").update({status:"completed",result_url:storedUrl,error_message:null,generation_options:options,updated_at:savedAt}).eq("id",job.id).eq("status","failed");
           if (recoverError) throw recoverError;
           job.status = "completed"; job.result_url = storedUrl; job.generation_options = options;
@@ -71,7 +78,31 @@ export async function POST(req:NextRequest) {
       continue;
     }
     if (job.status !== "completed" || !job.result_url) continue;
-    const path = String(options.result_storage_path || "");
+    let path = String(options.result_storage_path || "");
+    if (!path && options._kazama_storage_pending && job.provider_job_id) {
+      try {
+        const remote = await fetchProviderResult(String(job.provider_job_id));
+        const remoteUrl = extractResultUrl(remote);
+        const remoteStatus = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || "").toLowerCase();
+        if (remoteUrl && ["completed","complete","done","success","succeeded","finished"].includes(remoteStatus)) {
+          try {
+            const stored = await storeProviderVideo(db,job.id,remoteUrl);
+            path = stored.path;
+            const savedAt = new Date().toISOString();
+            options = {...options,result_storage_path:path,result_storage_bucket:"universeai-results",_kazama_storage_pending:false,_kazama_web_ready_at:savedAt,_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:savedAt};
+            job.result_url = internalVideoResultUrl(job.id);
+            await db.from("generation_jobs").update({result_url:job.result_url,generation_options:options,updated_at:savedAt}).eq("id",job.id);
+          } catch (storageError) {
+            console.error("[KAZAMA] Provider result storage retry delayed", storageError);
+            await deliverTelegramVideo(db,job,remoteUrl);
+            retried++;
+            continue;
+          }
+        }
+      } catch (recoveryError) {
+        console.error("[KAZAMA] Provider result retry unavailable", recoveryError);
+      }
+    }
     if (!path) continue;
     if (options._kazama_video_storage_state === "permanent") { permanent++; continue; }
     if (!options._kazama_telegram_video_sent_at) {
