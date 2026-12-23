@@ -123,7 +123,7 @@ export default function StudioPage() {
         Promise.all(images.map(upload)),Promise.all(videos.map(upload)),Promise.all(audios.map(upload))
       ]);
       setStatus("Mengirim permintaan pembuatan video...");
-      const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:selected.id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,aspect_ratio:ratio,fps:Number(fps),duration:selected.id==="wan3_ref_720p_30s"?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration})});
+      const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:selected.id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode:selected.modes.includes(mode)?mode:selected.modes[0],aspect_ratio:ratio,fps:Number(fps),duration:selected.id==="wan3_ref_720p_30s"?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration})});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
       setStatus("Video sedang dibuat. Mohon tunggu...");
