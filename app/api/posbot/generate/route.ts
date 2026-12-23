@@ -113,7 +113,7 @@ export async function GET(req:NextRequest){
  const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,reference_files,generation_options,created_at,error_message,token_reference,duration_seconds").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
  if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});
  if(job.status==="completed"&&job.result_url)return NextResponse.json({ok:true,job:{id:job.id,status:"completed",progress:100,url:job.result_url}});
- if(job.status==="failed")return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:job.error_message||"Video belum berhasil diproses."}});
+ if(job.status==="failed"&&!job.provider_job_id&&!job.provider_task_id)return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:job.error_message||"Video belum berhasil diproses."}});
  try{
   const remote=await fetchProviderStatus(String(job.provider_job_id||job.provider_task_id||""));
   const status=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||remote.job?.status||remote.data?.job?.status||"processing").toLowerCase();
@@ -144,7 +144,7 @@ export async function GET(req:NextRequest){
    return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:reason}});
   }
   const newOptions={...options,progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status,...(done&&!url&&!options.provider_completed_at?{provider_completed_at:new Date(now).toISOString()}: {})};
-  const update:any={status:reportedDone?"completed":"processing",result_url:reportedDone?url:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
+  const update:any={status:reportedDone?"completed":"processing",result_url:reportedDone?url:null,error_message:reportedDone?null:job.status==="failed"?job.error_message:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
   const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
   if(updateError)throw updateError;
   if(reportedDone)await cleanupPosbotReferences(db,job.reference_files);
