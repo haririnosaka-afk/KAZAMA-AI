@@ -66,8 +66,7 @@ export default function StudioPage() {
     switch(model.id){
       case "wan3_ref_720p_30s": return "Wajib isi prompt. Tambahkan minimal satu referensi: 1–9 foto dan/atau 1–5 video gerakan. Durasi video hasil ditambah total durasi seluruh video referensi tidak boleh lebih dari 30 detik.";
       case "kling4_ref_720p_15s": return "Wajib isi prompt dan unggah 1–10 foto. Video referensi bersifat opsional, maksimal 5 video. Sebut file di prompt dengan penanda seperti @Image1, @Image2, @Video1, dan seterusnya.";
-      case "happywan_ref_720p_30s":
-      case "happywan_ref_480p_30s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Rasio video mengikuti media referensi, jadi tidak perlu memilih format video.";
+      case "happywan_ref_720p_30s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Rasio video mengikuti media referensi, jadi tidak perlu memilih format video.";
       case "happywan_ref_720p_45s":
       case "happywan_ref_480p_45s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Rasio video mengikuti media referensi, jadi tidak perlu memilih format video.";
       case "happywan_480p_25s": return "Wajib isi prompt dan unggah 1–10 foto referensi. Durasi hasil tetap 25 detik. Pilih format tegak 9:16 atau mendatar 16:9.";
