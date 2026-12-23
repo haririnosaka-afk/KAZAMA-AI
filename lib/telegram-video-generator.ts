@@ -37,6 +37,7 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
     case "upscale_video":
       return [
         videos(1, "Kirim 1 video sumber"),
+        { kind: "choice", key: "scale", title: "Pilih skala peningkatan", options: [{ label: "2x", value: "2x" }, { label: "4x", value: "4x" }] },
         { kind: "choice", key: "fps", title: "Pilih kecepatan video (FPS)", options: [{ label: "60 FPS", value: "60" }, { label: "30 FPS", value: "30" }] },
         summary,
       ];
@@ -113,7 +114,7 @@ export function getVideoGeneratorCatalog() {
 export function getPreviousVideoStep(modelId: string, currentStep: string, mode?: string): string {
   const previous: Record<string, Record<string, string>> = {
     kling_30_std: { motion_video: "motion_image", confirm: "motion_video" },
-    upscale_video: { fps: "upscale_video", confirm: "fps" },
+    upscale_video: { scale: "upscale_video", fps: "scale", confirm: "fps" },
     happywan_480p_25s: { prompt: "refs", aspect: "prompt", confirm: "aspect" },
     kling4_ref_720p_15s: { videos: "refs", prompt: "videos", confirm: "prompt" },
     wan3_ref_720p_30s: { prompt: "refs", duration: "prompt", confirm: "duration" },
