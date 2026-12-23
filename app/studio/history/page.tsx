@@ -9,7 +9,7 @@ export default function GenerationHistoryPage() {
     {data && <section className="panel">{data.jobs.length === 0 ? <><p className="notice">Belum ada video yang dibuat.</p><Link className="button" href="/studio/generator">Mulai Generate</Link></> : data.jobs.map(job => <article className="customer-history-card" key={job.id}>
       <div className="section-heading"><strong>{formatModelName(job.model)}</strong><span className="status-text">{formatStatus(job.status)}</span></div>
       <p className="notice">{formatDate(job.created_at)} · {Number(job.duration_seconds || 0) ? String(job.duration_seconds) + " detik · " : ""}{formatRupiah(job.customer_price_idr || 0)}</p>
-      {job.prompt && <p className="customer-prompt">{job.prompt}</p>}{job.result_url && <a className="button secondary" href={job.result_url} target="_blank" rel="noreferrer">Lihat video hasil</a>}
+      {job.prompt && <p className="customer-prompt">{job.prompt}</p>}{job.result_url && <div className="customer-result-video"><video src={job.result_url} controls playsInline preload="metadata" style={{ width: "100%", maxWidth: 720, borderRadius: 12 }} /><p className="notice">Video diputar langsung di KAZAMA AI.</p></div>}
     </article>)}</section>}
   </main>;
 }
