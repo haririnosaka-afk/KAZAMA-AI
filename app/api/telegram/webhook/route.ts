@@ -46,7 +46,7 @@ function telegramProgressBar(percent:number|null,width=10){if(percent===null)ret
 function telegramProgressLine(status:string,progress:number|null){const state=String(status||"processing").toLowerCase();const pct=progress===null&&["queued","pending","submitted"].includes(state)?0:progress;return pct===null?"Progres: "+telegramProgressBar(null)+"\nPersentase asli belum tersedia; tahap: "+state:pct+"%\n"+telegramProgressBar(pct);}
 function normalizeTelegramText(value: unknown): unknown {
   if (typeof value !== "string") return value;
-  return value.replace(/\\\\r\\\\n/g, "\\n").replace(/\\\\n/g, "\\n").replace(/\\\\r/g, "\\n");
+  return value.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\n");
 }
 
 async function telegram(method: string, payload: Record<string, unknown>) {
