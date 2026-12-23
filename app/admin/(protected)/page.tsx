@@ -163,5 +163,5 @@ export default function AdminDashboardPage() {
         {!loading && tickets.length === 0 && <p className="notice">Belum ada laporan pelanggan.</p>}
       </div>
     </section>
-  </main>;
+  </div>;
 }
