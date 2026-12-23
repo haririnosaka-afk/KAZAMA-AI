@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 export type CustomerOverview = {
   profile: { id: string; email: string; balance: number; created_at: string };
-  jobs: Array<{ id: string; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null }>;
+  jobs: Array<{ id: string; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number; error_message?: string | null }>;
   ledger: Array<{ amount_idr: number; note: string | null; entry_type: string | null; created_at: string }>;
   totals: { jobs: number; ledger: number };
 };
@@ -15,16 +15,34 @@ export function useCustomerOverview() {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    fetch("/api/customer/overview", { cache: "no-store" })
-      .then(async response => {
+    let running = false;
+    const refresh = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const response = await fetch("/api/customer/overview", { cache: "no-store" });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Data akun belum dapat dimuat.");
-        return payload as CustomerOverview;
-      })
-      .then(value => { if (active) setData(value); })
-      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Data akun belum dapat dimuat."); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+        const value = payload as CustomerOverview;
+        if (active) setData(value);
+        const pending = value.jobs.filter(job => ["submitted","queued","processing"].includes(String(job.status||"").toLowerCase()) && job.id);
+        await Promise.all(pending.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)));
+        if (pending.length) {
+          const latest = await fetch("/api/customer/overview", { cache: "no-store" });
+          const updated = await latest.json().catch(() => ({}));
+          if (active && latest.ok && updated.ok) setData(updated as CustomerOverview);
+        }
+        if (active) setError("");
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : "Data akun belum dapat dimuat.");
+      } finally {
+        running = false;
+        if (active) setLoading(false);
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => { void refresh(); }, 5000);
+    return () => { active = false; clearInterval(timer); };
   }, []);
   return { data, loading, error };
 }
