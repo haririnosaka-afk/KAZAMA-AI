@@ -1,3 +1,4 @@
+import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
 import {supabaseServer} from "@/lib/supabase-server";
@@ -148,7 +149,7 @@ export async function GET(req:NextRequest){
   const update:any={status:reportedDone?"completed":"processing",result_url:reportedDone?url:null,error_message:reportedDone?null:job.status==="failed"?job.error_message:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
   const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
   if(updateError)throw updateError;
-  if(reportedDone)await cleanupPosbotReferences(db,job.reference_files);
+  if(reportedDone){await cleanupPosbotReferences(db,job.reference_files);await deliverTelegramVideo(db,job,url);}
   const {data:latestMeta}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();
   const telegramVideoSent=Boolean(latestMeta?.generation_options?._kazama_telegram_video_sent_at);
   return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":"processing",progress:nextProgress,url:reportedDone?url:null,telegram_video_sent:telegramVideoSent}});
