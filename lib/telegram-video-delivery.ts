@@ -41,9 +41,10 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
   if (!Number.isSafeInteger(chatId) || chatId <= 0) return false;
 
   const claimedOptions = { ...options, _kazama_telegram_delivery_claimed_at: new Date().toISOString() };
+  const staleClaimCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const claim = await db.from("generation_jobs").update({ generation_options: claimedOptions })
     .eq("id", job.id).eq("user_id", job.user_id)
-    .is("generation_options->>_kazama_telegram_delivery_claimed_at", null)
+    .or("generation_options->>_kazama_telegram_delivery_claimed_at.is.null,generation_options->>_kazama_telegram_delivery_claimed_at.lt." + staleClaimCutoff)
     .is("generation_options->>_kazama_telegram_video_sent_at", null)
     .select("id").maybeSingle();
   if (!claim.data?.id) return false;
