@@ -11,7 +11,13 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     ]);
     chatId = Number(linked?.telegram_user_id || native?.telegram_user_id || 0);
   }
-  if (!Number.isSafeInteger(chatId) || chatId <= 0) return false;
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) {
+    if (options._kazama_web_ready_at && options.result_storage_path) {
+      await db.from("generation_jobs").update({generation_options:{...options,_kazama_video_storage_state:"permanent",_kazama_video_permanent_at:new Date().toISOString()}}).eq("id",job.id).eq("user_id",job.user_id);
+      return true;
+    }
+    return false;
+  }
 
   const claimedOptions = { ...options, _kazama_telegram_delivery_claimed_at: new Date().toISOString() };
   const claim = await db.from("generation_jobs").update({ generation_options: claimedOptions })
@@ -22,15 +28,25 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
   if (!claim.data?.id) return false;
 
   try {
-    const parsed = new URL(videoUrl);
-    if (parsed.protocol !== "https:") throw new Error("Unsafe result URL");
-    const media = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
-    if (!media.ok || !media.body) throw new Error("Video download failed");
-    const type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
-    const declaredLength = Number(media.headers.get("content-length") || 0);
-    if (declaredLength > 50 * 1024 * 1024) throw new Error("Video too large");
-    const bytes = await media.arrayBuffer();
+    let bytes:ArrayBuffer;
+    let type = "video/mp4";
+    const storedPath = String(options.result_storage_path || "");
+    if (storedPath) {
+      const { data, error } = await db.storage.from("universeai-results").download(storedPath);
+      if (error || !data) throw error || new Error("Stored video unavailable");
+      bytes = await data.arrayBuffer();
+      type = String(data.type || "video/mp4").split(";")[0].toLowerCase();
+    } else {
+      const parsed = new URL(videoUrl);
+      if (parsed.protocol !== "https:") throw new Error("Unsafe result URL");
+      const media = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
+      if (!media.ok || !media.body) throw new Error("Video download failed");
+      type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
+      if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
+      const declaredLength = Number(media.headers.get("content-length") || 0);
+      if (declaredLength > 50 * 1024 * 1024) throw new Error("Video too large");
+      bytes = await media.arrayBuffer();
+    }
     if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) throw new Error("Video too large");
 
     const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
@@ -46,7 +62,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     const sentData = await sent.json().catch(() => ({}));
     if (!sent.ok || !sentData.ok) throw new Error("Telegram delivery failed");
 
-    const sentOptions = { ...claimedOptions, _kazama_telegram_video_sent_at: new Date().toISOString() };
+    const sentOptions = { ...claimedOptions, _kazama_telegram_video_sent_at: new Date().toISOString(), _kazama_video_storage_state: "permanent", _kazama_video_permanent_at: new Date().toISOString() };
     delete sentOptions._kazama_telegram_delivery_claimed_at;
     await db.from("generation_jobs").update({ generation_options: sentOptions }).eq("id", job.id).eq("user_id", job.user_id);
 
