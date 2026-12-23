@@ -779,6 +779,8 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:String(data.job_id||""),model_label:model.name});
  const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10)+"\n\n⏳ Progres diperbarui otomatis. Setelah tahap persiapan, sistem akan menampilkan progres asli jika tersedia.");
  const progressMessageId=Number(progressMessage?.result?.message_id||0);
+ if(progressMessageId) await rememberTelegramProgressMessage(telegramId,String(data.job_id),progressMessageId);
+ const progressStartedAt=Date.now();
  let finished:any=null;
  let lastPercent=10;
  for(let attempt=0;attempt<60;attempt++){
@@ -789,10 +791,10 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
   const status=String(state.job?.status||"processing").toLowerCase();
   const percent=state.job?.status==="completed"&&state.job?.url?100:Math.max(lastPercent,Math.min(99,Number(state.job?.progress)||10));
   if(progressMessageId&&percent!==lastPercent){
-   const elapsed=Math.floor((Date.now()-Number(progressMessage?.started_at||Date.now()))/1000);
+   const elapsed=Math.floor((Date.now()-progressStartedAt)/1000);
    const clock=String(Math.floor(elapsed/60)).padStart(2,"0")+":"+String(elapsed%60).padStart(2,"0");
    const bars=Math.round(percent/10);
-   const progressText="⏳ "+model.name+" | "+ "▓".repeat(bars)+"░".repeat(10-bars)+" "+percent+"% | "+clock+"\n"+(percent===99?"Menunggu hasil dari provider...":"Video sedang diproses...");
+   const progressText="⏳ "+model.name+" | "+ "▓".repeat(bars)+"░".repeat(10-bars)+" "+percent+"% | "+clock+"\n"+(percent===99?"Menunggu hasil dari provider...":percent===100?"Video berhasil dikirim.":"Video sedang diproses...");
    await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:progressText}).catch(()=>{});
    lastPercent=percent;
   }
@@ -901,6 +903,7 @@ async function rememberTelegramProgressMessage(telegramId:number, jobId:string, 
     const current = lookup.data.generation_options;
     const options = current && typeof current === "object" && !Array.isArray(current) ? { ...current } : {};
     options._kazama_telegram_progress_message_id = messageId;
+    options._kazama_telegram_chat_id = telegramId;
     const saved = await db.from("generation_jobs").update({ generation_options: options }).eq("id", lookup.data.id).eq("user_id", userId).select("id").maybeSingle();
     if (saved.error || !saved.data) throw saved.error || new Error("Progress message link was not saved.");
   } catch (error) { console.warn("[KAZAMA TELEGRAM] Progress message tracking failed:", error instanceof Error ? error.message : "unknown"); }
