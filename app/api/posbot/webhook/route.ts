@@ -15,7 +15,7 @@ function dbAdmin() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
-function resultUrl(value: any): string {
+function extractResultUrl(value: any): string {
   const candidates = [
     value?.result_url, value?.video_url, value?.output_url, value?.download_url,
     value?.result?.url, value?.result?.video_url, value?.output?.url,
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     if (!["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
       return NextResponse.json({ ok: true, received: true, status: "processing" }, { status: 202 });
     }
-    const url = resultUrl(remote);
+    const url = extractResultUrl(remote);
     if (!url) return NextResponse.json({ ok: true, received: true, status: "waiting_for_result_url" }, { status: 202 });
 
     const db = dbAdmin();
@@ -105,10 +105,10 @@ export async function POST(req: NextRequest) {
     const now = new Date().toISOString();
     const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
     const storedOptions = { ...options, result_storage_path: stored.path, result_storage_bucket: "universeai-results", _kazama_web_ready_at: now, _kazama_video_storage_state: "temporary", _kazama_video_temp_saved_at: now, progress: 100, progress_source: "provider", last_provider_status: status, provider_completed_at: now, progress_updated_at: now };
-    const resultUrl = internalVideoResultUrl(job.id);
+    const storedUrl = internalVideoResultUrl(job.id);
     const { error: updateError } = await db.from("generation_jobs").update({
       status: "completed",
-      result_url: resultUrl,
+      result_url: storedUrl,
       error_message: null,
       generation_options: storedOptions,
       updated_at: now
@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
     if (updateError) throw updateError;
 
     job.generation_options = storedOptions;
-    const deliveredToTelegram = await deliverTelegramVideo(db, job, resultUrl);
+    const deliveredToTelegram = await deliverTelegramVideo(db, job, storedUrl);
     return NextResponse.json({ ok: true, status: "completed", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
     console.error("[KAZAMA] Completion callback failed", error);
