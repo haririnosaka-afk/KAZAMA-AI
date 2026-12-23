@@ -32,6 +32,7 @@ export default function CustomerVideoGeneratorPage() {
   const [images,setImages]=useState<File[]>([]);
   const [videos,setVideos]=useState<File[]>([]);
   const [audios,setAudios]=useState<File[]>([]);
+  const [filePreviews,setFilePreviews]=useState<{images:string[];videos:string[];audios:string[]}>({images:[],videos:[],audios:[]});
   const [mode,setMode]=useState("t2v");
   const [ratio,setRatio]=useState("9:16");
   const [fps,setFps]=useState("60");
@@ -72,6 +73,12 @@ export default function CustomerVideoGeneratorPage() {
       setModelId(current=>current&&visible.some((item:Model)=>item.id===current)?current:(visible[0]?.id||""));
     }
   }
+  useEffect(()=>{
+    const next={images:images.map(file=>URL.createObjectURL(file)),videos:videos.map(file=>URL.createObjectURL(file)),audios:audios.map(file=>URL.createObjectURL(file))};
+    setFilePreviews(next);
+    return ()=>{[...next.images,...next.videos,...next.audios].forEach(url=>URL.revokeObjectURL(url));};
+  },[images,videos,audios]);
+
   const selected=useMemo(()=>models.find(item=>item.id===modelId)||null,[models,modelId]);
   const guide=selected?MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih.":"";
   function resetForm(){
@@ -180,20 +187,46 @@ export default function CustomerVideoGeneratorPage() {
         <span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span>
         {selected.id==="kling4_ref_720p_15s"&&<span className="notice">Gunakan @Image1, @Image2, @Video1, dan seterusnya untuk menunjuk file referensi.</span>}
       </label>}
-      {selected&&selected.max_images>0&&!(selected.id==="sd26_720p_30s"&&mode==="t2v")&&<label>{selected.id==="kling_30_std"?"Foto karakter (tepat 1)":selected.id==="wan3_ref_720p_30s"?"Foto referensi (opsional, maksimal 9)":selected.id==="happywan_480p_25s"?"Foto referensi (1–10)":selected.id==="kling4_ref_720p_15s"?"Foto referensi (1–10)":"Foto referensi (1–"+selected.max_images+")"}
-        <input type="file" accept="image/jpeg,image/png,image/webp" multiple={selected.max_images>1} disabled={busy} onChange={event=>{setImages(Array.from(event.target.files||[]).slice(0,selected.max_images));event.currentTarget.value="";}}/>
-        <span className="notice">{images.length} foto dipilih</span>
-        {images.map((file,index)=><div key={file.name+file.size+index} className="notice customer-file-row"><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}
-      </label>}
-      {selected&&selected.max_videos>0&&<label>{selected.id==="kling_30_std"?"Video gerakan (tepat 1)":selected.id==="upscale_video"?"Video sumber (wajib 1)": "Video referensi (maksimal "+selected.max_videos+")"}
-        <input type="file" accept="video/mp4,video/quicktime,video/webm" multiple={selected.max_videos>1} disabled={busy} onChange={event=>{setVideos(Array.from(event.target.files||[]).slice(0,selected.max_videos));event.currentTarget.value="";}}/>
-        <span className="notice">{videos.length} video dipilih</span>
-        {videos.map((file,index)=><div key={file.name+file.size+index} className="notice customer-file-row"><span>{file.name}</span><button type="button" className="textButton" disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>Hapus</button></div>)}
-      </label>}
-      {selected&&selected.max_audio>0&&<label>Audio referensi (maksimal {selected.max_audio})
-        <input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple={selected.max_audio>1} disabled={busy} onChange={event=>{setAudios(Array.from(event.target.files||[]).slice(0,selected.max_audio));event.currentTarget.value="";}}/>
-        <span className="notice">{audios.length} audio dipilih</span>
-      </label>}
+      {selected&&selected.max_images>0&&!(selected.id==="sd26_720p_30s"&&mode==="t2v")&&<section className="customer-upload-group">
+        <div className="customer-upload-title">{selected.id==="kling_30_std"?"Foto karakter (tepat 1)":selected.id==="wan3_ref_720p_30s"?"Foto referensi (opsional, maksimal 9)":selected.id==="happywan_480p_25s"?"Foto referensi (1–10)":selected.id==="kling4_ref_720p_15s"?"Foto referensi (1–10)":"Foto referensi (1–"+selected.max_images+")"}</div>
+        <div className="customer-upload-grid">
+          {images.map((file,index)=><div key={file.name+file.size+index} className="customer-upload-item">
+            <img className="customer-upload-thumb" src={filePreviews.images[index]||""} alt={file.name}/>
+            <button type="button" className="customer-upload-remove" aria-label={"Hapus "+file.name} disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>×</button>
+            <span className="customer-upload-filename">{file.name}</span>
+          </div>)}
+          {images.length<selected.max_images&&<label className="customer-upload-add" htmlFor="generator-image-upload"><span className="customer-upload-plus">+</span><span>Tambah Foto</span></label>}
+        </div>
+        <input id="generator-image-upload" className="customer-upload-native" type="file" accept="image/jpeg,image/png,image/webp" multiple={selected.max_images>1} disabled={busy||images.length>=selected.max_images} onChange={event=>{const incoming=Array.from(event.target.files||[]);setImages(current=>[...current,...incoming].slice(0,selected.max_images));event.currentTarget.value="";}}/>
+        <span className="notice">{images.length} / {selected.max_images} foto dipilih</span>
+      </section>}
+      {selected&&selected.max_videos>0&&<section className="customer-upload-group">
+        <div className="customer-upload-title">{selected.id==="kling_30_std"?"Video gerakan (tepat 1)":selected.id==="upscale_video"?"Video sumber (wajib 1)":"Video referensi (maksimal "+selected.max_videos+")"}</div>
+        <div className="customer-upload-grid">
+          {videos.map((file,index)=><div key={file.name+file.size+index} className="customer-upload-item customer-upload-video">
+            <video className="customer-upload-thumb" src={filePreviews.videos[index]||""} muted playsInline preload="metadata"/>
+            <span className="customer-upload-play" aria-hidden="true">▶</span>
+            <button type="button" className="customer-upload-remove" aria-label={"Hapus "+file.name} disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>×</button>
+            <span className="customer-upload-filename">{file.name}</span>
+          </div>)}
+          {videos.length<selected.max_videos&&<label className="customer-upload-add" htmlFor="generator-video-upload"><span className="customer-upload-plus">+</span><span>Tambah Video</span></label>}
+        </div>
+        <input id="generator-video-upload" className="customer-upload-native" type="file" accept="video/mp4,video/quicktime,video/webm" multiple={selected.max_videos>1} disabled={busy||videos.length>=selected.max_videos} onChange={event=>{const incoming=Array.from(event.target.files||[]);setVideos(current=>[...current,...incoming].slice(0,selected.max_videos));event.currentTarget.value="";}}/>
+        <span className="notice">{videos.length} / {selected.max_videos} video dipilih</span>
+      </section>}
+      {selected&&selected.max_audio>0&&<section className="customer-upload-group">
+        <div className="customer-upload-title">Audio referensi (maksimal {selected.max_audio})</div>
+        <div className="customer-upload-grid">
+          {audios.map((file,index)=><div key={file.name+file.size+index} className="customer-upload-item customer-upload-audio">
+            <div className="customer-upload-audio-icon">♫</div>
+            <span className="customer-upload-filename">{file.name}</span>
+            <button type="button" className="customer-upload-remove" aria-label={"Hapus "+file.name} disabled={busy} onClick={()=>setAudios(current=>current.filter((_,i)=>i!==index))}>×</button>
+          </div>)}
+          {audios.length<selected.max_audio&&<label className="customer-upload-add" htmlFor="generator-audio-upload"><span className="customer-upload-plus">+</span><span>Tambah Audio</span></label>}
+        </div>
+        <input id="generator-audio-upload" className="customer-upload-native" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav" multiple={selected.max_audio>1} disabled={busy||audios.length>=selected.max_audio} onChange={event=>{const incoming=Array.from(event.target.files||[]);setAudios(current=>[...current,...incoming].slice(0,selected.max_audio));event.currentTarget.value="";}}/>
+        <span className="notice">{audios.length} / {selected.max_audio} audio dipilih</span>
+      </section>}
       <div className="actions">
         <button className="button" type="submit" disabled={busy||!selected||selected.status==="offline"}>{busy?"Sedang memproses...":"Buat Video"}</button>
         <button className="button secondary" type="button" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={resetForm}>Kosongkan formulir</button>
