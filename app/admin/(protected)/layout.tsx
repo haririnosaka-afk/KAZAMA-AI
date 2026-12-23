@@ -9,8 +9,6 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) redirect("/login?next=/admin");
 
-  // The configured admin email is sufficient. Do not run a profiles query
-  // for this account: its RLS policy calls a function that may be denied.
   let isAdmin = isKazamaAdmin(user, null);
   if (!isAdmin) {
     const { data: profile, error: profileError } = await supabase
@@ -23,11 +21,22 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   }
   if (!isAdmin) redirect("/studio");
 
-  return <div className="shell admin-shell">
-    <header className="topbar admin-topbar">
-      <Link className="brand" href="/admin">KAZAMA AI <span className="admin-brand-label">ADMIN</span></Link>
+  const displayName = user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0] || "Admin";
+  const initial = String(displayName).trim().charAt(0).toUpperCase() || "K";
+  return <div className="workspace-shell admin-workspace-shell">
+    <aside className="workspace-sidebar">
+      <Link className="workspace-brand" href="/admin"><span className="workspace-brand-mark">K</span><span><strong>KAZAMA AI</strong><small>Administrator Studio</small></span></Link>
       <AdminNavigation email={user.email} />
-    </header>
-    <main className="admin-main">{children}</main>
+      <div className="sidebar-promo"><span className="promo-mark">♛</span><strong>KAZAMA AI</strong><b>Admin Workspace</b><p>Kelola layanan dan dukung pelanggan dari satu tempat.</p><Link href="/studio/generator">Buka Video Studio&nbsp; →</Link></div>
+      <div className="sidebar-copyright">© 2026 KAZAMA AI<br/>All rights reserved.</div>
+    </aside>
+    <div className="workspace-content">
+      <header className="workspace-topbar">
+        <div className="workspace-topbar-mobile"><span className="workspace-brand-mark">K</span><strong>KAZAMA AI</strong><span className="admin-mobile-label">ADMIN</span></div>
+        <div className="workspace-topbar-spacer"/>
+        <div className="workspace-profile"><span className="workspace-avatar">{initial}</span><span>{displayName}</span><span className="profile-chevron">⌄</span></div>
+      </header>
+      <main className="admin-main workspace-admin-main">{children}</main>
+    </div>
   </div>;
 }
