@@ -93,7 +93,7 @@ export default function AdminDashboardPage() {
     <div className="eyebrow">AREA ADMIN · KAZAMA AI</div>
     <h1 style={{ fontSize: "clamp(34px,6vw,52px)", margin: "12px 0" }}>Dashboard Admin</h1>
     <p className="notice">Kelola pelanggan, penyesuaian saldo, aktivitas generasi, dan laporan bantuan.</p>
-    <div className="grid" style={{ margin: "24px 0" }}>
+    <div id="ringkasan" className="grid admin-metrics" style={{ margin: "24px 0" }}>
       <article className="panel"><div className="eyebrow">PELANGGAN</div><h2>{totals.customers.toLocaleString("id-ID")}</h2></article>
       <article className="panel"><div className="eyebrow">TOTAL SALDO</div><h2>{money(totals.balance)}</h2></article>
       <article className="panel"><div className="eyebrow">AKTIVITAS TERCATAT</div><h2>{totals.jobs.toLocaleString("id-ID")}</h2></article>
