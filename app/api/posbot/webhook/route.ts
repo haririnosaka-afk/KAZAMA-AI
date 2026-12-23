@@ -1,6 +1,6 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
-import { internalVideoResultUrl } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
+import { fetchWithRetry, normalizeProviderStatus } from "@/lib/universal-provider-engine";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -31,16 +31,16 @@ function extractResultUrl(value: any): string {
 async function providerJob(jobId: string) {
   const key = String(process.env.POSBOT_API_KEY || "").trim();
   if (!key) throw new Error("Provider not configured");
-  const response = await fetch(BASE + "/jobs/" + encodeURIComponent(jobId), {
-    headers: { Authorization: "Bearer " + key, Accept: "application/json" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(25000)
-  });
-  const raw = await response.text();
-  let data: any = {};
-  try { data = raw ? JSON.parse(raw) : {}; } catch {}
-  if (!response.ok) throw new Error("Provider status unavailable");
-  return data;
+  for (const path of ["/jobs/" + encodeURIComponent(jobId), "/status/" + encodeURIComponent(jobId)]) {
+    const response = await fetchWithRetry(BASE + path, {
+      headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+      cache: "no-store"
+    }, { attempts: 3, timeoutMs: 20000, baseDelayMs: 1000 });
+    if (response.status === 404 || response.status === 405) continue;
+    if (!response.ok) throw new Error("Provider status unavailable");
+    return response.json();
+  }
+  throw new Error("Provider status unavailable");
 }
 
 async function sendTelegramVideo(chatId: number, url: string, progressMessageId?: number, model?: string) {
@@ -88,12 +88,13 @@ export async function POST(req: NextRequest) {
   if (!jobId) return NextResponse.json({ ok: false, error: "Missing job id" }, { status: 400 });
 
   try {
-    const remote = await providerJob(jobId);
-    const status = String(remote.status || remote.data?.status || remote.job?.status || "").toLowerCase();
-    if (!["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
+    const remote = await providerJob(jobId).catch(() => body);
+    const rawStatus = remote.status || remote.data?.status || remote.job?.status || body.status || body.data?.status || "";
+    const status = String(rawStatus).toLowerCase();
+    if (normalizeProviderStatus(status) !== "succeeded") {
       return NextResponse.json({ ok: true, received: true, status: "processing" }, { status: 202 });
     }
-    const url = extractResultUrl(remote);
+    const url = extractResultUrl(remote) || extractResultUrl(body);
     if (!url) return NextResponse.json({ ok: true, received: true, status: "waiting_for_result_url" }, { status: 202 });
 
     const db = dbAdmin();
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest) {
     }
     if (matchedJob && !matchedJob.provider_job_id) await db.from("generation_jobs").update({provider_job_id:jobId,provider_task_id:jobId,status:"processing"}).eq("id",matchedJob.id);
     const jobRecord = matchedJob;
-    if (error || !jobRecord) return NextResponse.json({ ok: false, error: "Task not found" }, { status: 404 });
+    if (!jobRecord) return NextResponse.json({ ok: false, error: "Task not found" }, { status: 404 });
 
     const now = new Date().toISOString();
     const options = jobRecord.generation_options && typeof jobRecord.generation_options === "object" ? { ...jobRecord.generation_options } : {};
