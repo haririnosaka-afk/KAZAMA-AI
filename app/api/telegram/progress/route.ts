@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
-import { storeProviderVideo, internalVideoResultUrl } from "@/lib/video-result-storage";
+import { internalVideoResultUrl } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -77,19 +77,11 @@ export async function GET(req:NextRequest) {
     const url=resultUrl(remote);
     if(DONE.includes(state)&&url) {
       const now=new Date().toISOString();
-      let storedUrl=url;
-      try {
-        const stored=await storeProviderVideo(db,job.id,url);
-        options={...options,result_storage_path:stored.path,result_storage_bucket:"universeai-results",_kazama_web_ready_at:now,_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:now,progress:100,progress_source:"provider",provider_completed_at:now};
-        storedUrl=internalVideoResultUrl(job.id);
-      } catch(error) {
-        console.error("[KAZAMA] Telegram progress storage retry deferred",error);
-        continue;
-      }
-      const {error:saveError}=await db.from("generation_jobs").update({status:"succeeded",result_url:storedUrl,error_message:null,generation_options:options,updated_at:now}).eq("id",job.id).eq("user_id",job.user_id);
+      options={...options,provider_result_url:url,result_storage_path:null,_kazama_web_ready_at:now,progress:100,progress_source:"provider",provider_completed_at:now};
+      const {error:saveError}=await db.from("generation_jobs").update({status:"succeeded",result_url:url,error_message:null,generation_options:options,updated_at:now}).eq("id",job.id).eq("user_id",job.user_id);
       if(saveError) continue;
-      const completedJob={...job,status:"succeeded",result_url:storedUrl,generation_options:options};
-      if(await deliverTelegramVideo(db,completedJob,storedUrl)) delivered++;
+      const completedJob={...job,status:"succeeded",result_url:url,generation_options:options};
+      if(await deliverTelegramVideo(db,completedJob,url)) delivered++;
       if(chatId>0&&messageId>0) try{await editTelegram(chatId,messageId,"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo berhasil dikirim.");}catch{}
       updated++;
       continue;
