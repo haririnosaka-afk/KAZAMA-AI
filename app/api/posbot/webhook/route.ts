@@ -1,5 +1,5 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
-import { storeProviderVideo, internalVideoResultUrl } from "@/lib/video-result-storage";
+import { internalVideoResultUrl } from "@/lib/video-result-storage";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -97,26 +97,32 @@ export async function POST(req: NextRequest) {
 
     const db = dbAdmin();
     const { data: job, error } = await db.from("generation_jobs")
-      .select("id,user_id,source,model,status,generation_options,reference_files")
-      .eq("provider_job_id", jobId).eq("provider", "posbot").maybeSingle();
-    if (error || !job) return NextResponse.json({ ok: false, error: "Task not found" }, { status: 404 });
+      .select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id")
+      .eq("id", String(req.nextUrl.searchParams.get("kazama_job_id") || "") || "__no_job__").eq("provider", "posbot").maybeSingle();
+    let matchedJob = job;
+    if (!matchedJob) {
+      const fallback = await db.from("generation_jobs").select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id").eq("provider_job_id", jobId).eq("provider", "posbot").maybeSingle();
+      matchedJob = fallback.data;
+    }
+    if (matchedJob && !matchedJob.provider_job_id) await db.from("generation_jobs").update({provider_job_id:jobId,provider_task_id:jobId,status:"processing"}).eq("id",matchedJob.id);
+    const jobRecord = matchedJob;
+    if (error || !jobRecord) return NextResponse.json({ ok: false, error: "Task not found" }, { status: 404 });
 
-    const stored = await storeProviderVideo(db, job.id, url);
     const now = new Date().toISOString();
-    const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
-    const storedOptions = { ...options, result_storage_path: stored.path, result_storage_bucket: "universeai-results", _kazama_web_ready_at: now, _kazama_video_storage_state: "temporary", _kazama_video_temp_saved_at: now, progress: 100, progress_source: "provider", last_provider_status: status, provider_completed_at: now, progress_updated_at: now };
-    const storedUrl = internalVideoResultUrl(job.id);
+    const options = jobRecord.generation_options && typeof jobRecord.generation_options === "object" ? { ...jobRecord.generation_options } : {};
+    const storedOptions = { ...options, provider_result_url: url, result_storage_path: null, _kazama_web_ready_at: now, progress: 100, progress_source: "provider", last_provider_status: status, provider_completed_at: now, progress_updated_at: now };
     const { error: updateError } = await db.from("generation_jobs").update({
       status: "succeeded",
-      result_url: storedUrl,
+      result_url: url,
       error_message: null,
       generation_options: storedOptions,
       updated_at: now
-    }).eq("id", job.id).eq("user_id", job.user_id);
+    }).eq("id", jobRecord.id).eq("user_id", jobRecord.user_id);
     if (updateError) throw updateError;
 
-    job.generation_options = storedOptions;
-    const deliveredToTelegram = await deliverTelegramVideo(db, job, storedUrl);
+    jobRecord.generation_options = storedOptions;
+    jobRecord.result_url = url;
+    const deliveredToTelegram = await deliverTelegramVideo(db, jobRecord, url);
     return NextResponse.json({ ok: true, status: "succeeded", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
     console.error("[KAZAMA] Completion callback failed", error);
