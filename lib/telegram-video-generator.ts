@@ -80,6 +80,7 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
         { kind: "choice", key: "mode", title: "Pilih mode pembuatan video", options: [{ label: "Teks ke Video", value: "t2v" }, { label: "Gambar ke Video", value: "i2v" }, { label: "Referensi", value: "r2v" }] },
         ...(mode === "t2v" ? [] : [images(1, "Kirim 1–10 foto referensi.")]),
         { kind: "prompt", title: "Tulis prompt video", guidance: "Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan." },
+        { kind: "choice", key: "ratio", title: "Pilih rasio video", options: (config.aspect_ratios || []).map((value: string) => ({ label: value, value })) },
         summary,
       ];
     default:
