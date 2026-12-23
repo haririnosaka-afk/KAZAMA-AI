@@ -742,7 +742,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
   ? "\nPrompt: File "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)"
   : "\nPrompt:\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
  const ratioInfo=flow.supports_aspect?"\nRasio: "+String(flow.ratio||"Belum dipilih"):"";
-  const optionsInfo=flow.model_id==="upscale_video"?"\nPeningkatan otomatis 2x/4x (maks. 4K)\nFPS: "+Number(flow.fps||60):"";
+  const optionsInfo=flow.model_id==="upscale_video"?"\nSkala: "+String(flow.scale||"2x")+"\nFPS: "+Number(flow.fps||60):"";
  const durationInfo=flow.model_id==="wan3_ref_720p_30s"?"\nDurasi video referensi: "+Number(flow.total_video_duration||0)+" detik":"";
  const message="KAZAMA AI · KONFIRMASI VIDEO\n\n"+
   "MODEL\n"+String(flow.label||"Video Generator")+
@@ -1272,6 +1272,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     if(step==="motion_image")await sayVideoGenerator(chatId,"📷 KIRIM 1 FOTO KARAKTER",{inline_keyboard:[[{text:"Batalkan",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="motion_video")await sayVideoGenerator(chatId,"🎞 KIRIM 1 VIDEO GERAKAN (maks. 30 detik)",{inline_keyboard:[[{text:"Batalkan",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="upscale_video")await sayVideoGenerator(chatId,"🎞 KIRIM 1 VIDEO (maks. 30 detik)",{inline_keyboard:[[{text:"Batalkan",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
+    else if(step==="scale")await sayVideoGenerator(chatId,"PILIH SKALA PENINGKATAN VIDEO",{inline_keyboard:[[{text:"2x",callback_data:"pb_scale:2x"},{text:"4x",callback_data:"pb_scale:4x"}],[{text:"Batalkan",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="fps")await sayVideoGenerator(chatId,"PILIH FPS · DEFAULT 60",{inline_keyboard:[[{text:"60 FPS · DEFAULT",callback_data:"pb_fps:60"},{text:"30 FPS",callback_data:"pb_fps:30"}],[{text:"Batalkan",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]]});
     else if(step==="refs")await promptPosbotReferences(chatId,{...f,step});
     else if(step==="videos")await promptPosbotReferences(chatId,{...f,step:"videos"});
