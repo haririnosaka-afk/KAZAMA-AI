@@ -58,6 +58,11 @@ export async function POST(req: NextRequest) {
       continue;
     }
 
+    if (job.status === "failed" && !job.provider_job_id) {
+      await cleanupProviderInputFiles(db, job.reference_files);
+      continue;
+    }
+
     if (job.status === "failed" && job.provider_job_id) {
       try {
         const remote = await fetchProviderResult(String(job.provider_job_id));
