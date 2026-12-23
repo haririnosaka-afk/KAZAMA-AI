@@ -15,7 +15,8 @@ export function useCustomerOverview() {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    let running = false;\n    const recoveryChecks = new Map<string, number>();
+    let running = false;
+    const recoveryChecks = new Map<string, number>();
     const refresh = async () => {
       if (running) return;
       running = true;
