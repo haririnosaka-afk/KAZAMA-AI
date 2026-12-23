@@ -127,19 +127,19 @@ export default function CustomerVideoGeneratorPage() {
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
       setStatus("Video sedang dibuat. Mohon tunggu...");
-      for(let attempt=0;attempt<60;attempt++){
+      for(let attempt=0;attempt<180;attempt++){
         await delay(5000);
         const poll=await fetch("/api/posbot/generate?id="+encodeURIComponent(String(payload.job_id)),{cache:"no-store"});
         const state=await poll.json().catch(()=>({}));
         if(!poll.ok||!state.ok)continue;
-        const job=state.job||{},value=job.progress;
-        const simulated=[10,20,30,40,50,60,70,80,90,99];
-        setProgress(Math.min(99,simulated[Math.min(attempt+1,simulated.length-1)]));
-        setStatus(Math.min(99,simulated[Math.min(attempt+1,simulated.length-1)])===99?"99% · Menunggu video selesai dan dikirim ke KAZAMA AI...":"Video sedang dibuat...");
+        const job=state.job||{},value=Number(job.progress);
+        const next=job.status==="completed"&&job.url?100:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
+        setProgress(next);
+        setStatus(next>=99?"Menunggu hasil dari provider...":"Video sedang diproses...");
         if(job.status==="completed"&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video berhasil dibuat dan siap diputar.");return;}
-        if(job.status==="failed")throw new Error("Video gagal dibuat. Jika saldo terpotong, pengembalian akan diproses otomatis.");
+        if(job.status==="failed")throw new Error(job.error||"Video gagal dibuat. Pengembalian saldo diproses otomatis jika biaya telah terpotong.");
       }
-      setProgress(99);setStatus("99% · Video masih diproses. Menunggu hasil selesai dan dikirim ke KAZAMA AI. Periksa kembali melalui riwayat beberapa saat lagi.");
+      setProgress(99);setStatus("Masih diproses, mohon tunggu. Buka Riwayat untuk melihat pembaruan terbaru.");
     }catch(reason){setError(reason instanceof Error?reason.message:"Video belum berhasil diproses.");setStatus("");}
     finally{setBusy(false);}
   }
@@ -197,7 +197,7 @@ export default function CustomerVideoGeneratorPage() {
       </div>
       {status&&<p className="notice">{status} {busy&&progress>0?progress+"%":""}</p>}
       {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#2879d8",transition:"width .3s"}}/></div>}
-      {resultUrl&&<div className="panel"><h2>Video berhasil dibuat</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p className="notice">Video diputar langsung di KAZAMA AI.</p></div>}
+      {resultUrl&&<div className="panel"><h2>Video berhasil dibuat</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p className="notice">Video diputar langsung di KAZAMA AI.</p><a className="button secondary" href={resultUrl} target="_blank" rel="noreferrer" download>Download Video</a></div>}
     </form>
   </main>;
 }
