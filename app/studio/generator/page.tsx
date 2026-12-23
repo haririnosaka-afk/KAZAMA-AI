@@ -7,6 +7,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 type Model = {
   id: string; name: string; max_images: number; max_videos: number; max_audio: number;
   max_prompt_length: number; modes: string[]; duration: number; price_idr: number; status?: string;
+  min_images?: number; min_videos?: number; aspect_ratios?: string[]; duration_options?: number[]; fps_options?: number[]; scale_options?: string[];
 };
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
@@ -36,6 +37,7 @@ export default function CustomerVideoGeneratorPage() {
   const [mode,setMode]=useState("t2v");
   const [ratio,setRatio]=useState("9:16");
   const [fps,setFps]=useState("60");
+  const [scale,setScale]=useState("2x");
   const [outputDuration,setOutputDuration]=useState("30");
   const [busy,setBusy]=useState(false);
   const [authLoading,setAuthLoading]=useState(true);
@@ -76,7 +78,7 @@ export default function CustomerVideoGeneratorPage() {
   const guide=selected?MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih.":"";
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
-    setMode("t2v");setRatio("9:16");setFps("60");setOutputDuration("30");
+    setMode("t2v");setRatio("9:16");setFps("60");setScale("2x");setOutputDuration("30");
   }
   async function upload(file:File){
     const form=new FormData();form.append("file",file);
@@ -104,7 +106,10 @@ export default function CustomerVideoGeneratorPage() {
     if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(id)&&prompt.trim().length<3){setError("Prompt harus berisi minimal 3 karakter.");return;}
     if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah file referensi melebihi batas model yang dipilih.");return;}
     if(id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Tambahkan minimal satu foto atau video referensi.");return;}
-    if(REQUIRED_IMAGE_MODELS.has(id)&&images.length<1){setError("Model yang dipilih memerlukan foto referensi.");return;}
+    const minimumImages=id==="sd26_720p_30s"&&mode==="t2v"?0:Number(selected.min_images||0);
+    const minimumVideos=Number(selected.min_videos||0);
+    if(images.length<minimumImages){setError("Model yang dipilih memerlukan minimal "+minimumImages+" foto referensi.");return;}
+    if(videos.length<minimumVideos){setError("Model yang dipilih memerlukan minimal "+minimumVideos+" video.");return;}
     if(id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Motion Control memerlukan tepat 1 foto karakter dan 1 video gerakan.");return;}
     if(id==="upscale_video"&&videos.length!==1){setError("Tambahkan satu video yang ingin ditingkatkan.");return;}
     if(id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||(mode==="t2v"&&images.length>0)||(mode!=="t2v"&&(images.length<1||images.length>10)))){setError("Jumlah foto tidak sesuai dengan mode yang dipilih.");return;}
@@ -115,14 +120,14 @@ export default function CustomerVideoGeneratorPage() {
     if(["kling_30_std","upscale_video"].includes(id)&&totalVideoDuration>30){setError("Durasi video sumber maksimal 30 detik.");return;}
     if(id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){setError("Durasi hasil dan total durasi video referensi maksimal 30 detik.");return;}
     if(id==="wan3_ref_720p_30s"&&![5,10,15,20,25,30].includes(Number(outputDuration))){setError("Pilih durasi hasil yang tersedia.");return;}
-    if(id==="upscale_video"&&![30,60].includes(Number(fps))){setError("Pilih FPS 30 atau 60.");return;}
+    if(id==="upscale_video"&&(!(selected.fps_options||[30,60]).includes(Number(fps))||!(selected.scale_options||["2x","4x"]).includes(scale))){setError("Pilih skala 2x atau 4x dan FPS yang tersedia.");return;}
     setBusy(true);setStatus("Mengunggah file referensi...");
     try{
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(upload)),Promise.all(videos.map(upload)),Promise.all(audios.map(upload))]);
       setStatus("Mengirim permintaan pembuatan video...");
       const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({
         model:id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,
-        aspect_ratio:ratio,fps:Number(fps),duration:id==="wan3_ref_720p_30s"?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration
+        aspect_ratio:ratio,fps:Number(fps),scale,duration:(selected.duration_options||[]).length?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration
       })});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
