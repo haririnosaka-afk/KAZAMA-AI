@@ -56,14 +56,29 @@ jobs:
           admin_login_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/admin/login)
           admin_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/admin)
           studio_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio)
+          generator_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio/generator)
+          history_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio/history)
+          balance_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio/balance)
+          account_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/studio/account)
+          customer_api_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/api/customer/overview)
           api_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:3000/api/admin/access-check)
           echo "Admin login: HTTP $admin_login_status (expected 200)"
           echo "Unauthenticated /admin: HTTP $admin_status (expected 307)"
           echo "Unauthenticated /studio: HTTP $studio_status (expected 307)"
+          echo "Unauthenticated /studio/generator: HTTP $generator_status (expected 307)"
+          echo "Unauthenticated /studio/history: HTTP $history_status (expected 307)"
+          echo "Unauthenticated /studio/balance: HTTP $balance_status (expected 307)"
+          echo "Unauthenticated /studio/account: HTTP $account_status (expected 307)"
+          echo "Unauthenticated customer API: HTTP $customer_api_status (expected 401)"
           echo "Unauthenticated admin API: HTTP $api_status (expected 401)"
           test "$admin_login_status" = "200"
           test "$admin_status" = "307"
           test "$studio_status" = "307"
+          test "$generator_status" = "307"
+          test "$history_status" = "307"
+          test "$balance_status" = "307"
+          test "$account_status" = "307"
+          test "$customer_api_status" = "401"
           test "$api_status" = "401"
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
