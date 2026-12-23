@@ -33,12 +33,18 @@ export async function middleware(request: NextRequest) {
       ? NextResponse.json({ error: "Silakan masuk terlebih dahulu." }, { status: 401 })
       : NextResponse.redirect(new URL("/login?next=/admin", request.url));
 
-    const { data: profile, error: profileError } = await supabase.from("profiles")
-      .select("is_admin").eq("id", user.id).maybeSingle();
-    if (profileError) return isAdminApi
-      ? NextResponse.json({ error: "Akses sementara tidak tersedia." }, { status: 503 })
-      : NextResponse.redirect(new URL("/login?next=/admin&auth_error=1", request.url));
-    if (!isKazamaAdmin(user, profile)) return isAdminApi
+    // Check the explicit admin-email allowlist before querying profiles.
+    // This keeps the designated admin login independent from profile RLS/function permissions.
+    let isAdmin = isKazamaAdmin(user, null);
+    if (!isAdmin) {
+      const { data: profile, error: profileError } = await supabase.from("profiles")
+        .select("is_admin").eq("id", user.id).maybeSingle();
+      if (profileError) return isAdminApi
+        ? NextResponse.json({ error: "Akses sementara tidak tersedia." }, { status: 503 })
+        : NextResponse.redirect(new URL("/login?next=/admin&auth_error=1", request.url));
+      isAdmin = isKazamaAdmin(user, profile);
+    }
+    if (!isAdmin) return isAdminApi
       ? NextResponse.json({ error: "Akses ditolak." }, { status: 403 })
       : NextResponse.redirect(new URL("/studio", request.url));
     return response;
