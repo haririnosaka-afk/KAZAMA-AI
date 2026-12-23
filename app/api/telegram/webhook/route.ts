@@ -790,6 +790,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok) continue;
   if(state.job?.telegram_video_sent){deliveredByCallback=true;break;}
+  if(state.job?.telegram_video_delivery_pending) continue;
   const status=String(state.job?.status||"processing").toLowerCase();
   const percent=Math.max(lastPercent,Math.min(99,Number(state.job?.progress)||10));
   if(progressMessageId&&percent!==lastPercent){
