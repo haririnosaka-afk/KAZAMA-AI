@@ -62,6 +62,7 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
         images(0, "Kirim hingga 9 foto referensi (opsional)"),
         videos(0, "Kirim hingga 5 video referensi (opsional)"),
         { kind: "prompt", title: "Tulis prompt video", guidance: "Minimal satu file referensi. Durasi output ditambah total durasi video referensi tidak boleh melebihi 30 detik." },
+        { kind: "choice", key: "ratio", title: "Pilih rasio video", options: (config.aspect_ratios || []).map((value: string) => ({ label: value, value })) },
         { kind: "choice", key: "duration", title: "Pilih durasi video hasil", options: (config.duration_options || []).filter((n: number) => n + totalVideoDuration <= 30).map((n: number) => ({ label: n + " detik", value: String(n) })) },
         summary,
       ];
