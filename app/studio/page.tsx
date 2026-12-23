@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -29,7 +28,6 @@ export default function StudioPage() {
   const [progress,setProgress]=useState(0);
   const [resultUrl,setResultUrl]=useState("");
   const [error,setError]=useState("");
-  const [email,setEmail]=useState("");
 
   useEffect(()=>{
     let alive=true;
@@ -43,7 +41,6 @@ export default function StudioPage() {
         ]);
         if(!alive)return;
         if(!result.data.user){router.replace("/login");return;}
-        setEmail(result.data.user.email||"");
       } catch(e:any) {
         if(alive)setError(e?.message||"Studio belum dapat dibuka. Silakan coba kembali.");
       } finally {
