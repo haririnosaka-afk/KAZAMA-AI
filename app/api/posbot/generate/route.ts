@@ -34,6 +34,9 @@ function selected(id:string){return getPosbotModel(id)}
 async function cleanupPosbotReferences(db:any,references:any){ await cleanupProviderInputFiles(db,references); }
 export async function POST(req:NextRequest){let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}let body:any;try{body=await req.json()}catch{return NextResponse.json({ok:false,error:"Data permintaan tidak valid."},{status:400})}
  const model=selected(String(body.model||""));if(!model)return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
+ const selectedAspectRatio=String(body.aspect_ratio||"9:16");
+ const supportedAspectRatios=(model as any).aspect_ratios;
+ if(Array.isArray(supportedAspectRatios)&&supportedAspectRatios.length&&!supportedAspectRatios.includes(selectedAspectRatio))return NextResponse.json({ok:false,error:"Rasio video tidak tersedia untuk model ini."},{status:400});
  const expectedTelegramSecret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const isTelegramRequest=Boolean(expectedTelegramSecret)&&String(req.headers.get("x-kazama-internal-secret")||"")===expectedTelegramSecret&&Number(req.headers.get("x-kazama-telegram-user-id")||0)>0;
  if(!isTelegramRequest&&!POSBOT_MODEL_CATALOG.some(item=>item.id===model.id))return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
@@ -79,10 +82,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
    else if(model.id==="wan3_ref_720p_30s"){if(images.length)payload.reference_image_urls=images;if(videos.length)payload.video_urls=videos;payload.duration=requestedDuration;}
    else if(model.id==="sd26_720p_30s"){payload.mode=mode;if(images.length)payload.image_urls=images;}
    else payload.image_urls=images;
-   const selectedRatio=String(body.aspect_ratio||"9:16");
-   const supportedRatios=(model as any).aspect_ratios;
-   if(Array.isArray(supportedRatios)&&supportedRatios.length&&!supportedRatios.includes(selectedRatio))return NextResponse.json({ok:false,error:"Rasio video tidak tersedia untuk model ini."},{status:400});
-   if(Array.isArray(model.optional_inputs)&&model.optional_inputs.includes("aspect_ratio"))payload.aspect_ratio=selectedRatio;
+   if(Array.isArray(model.optional_inputs)&&model.optional_inputs.includes("aspect_ratio"))payload.aspect_ratio=selectedAspectRatio;
    const task=await api("/generate",{method:"POST",body:JSON.stringify(payload)},45000);
    const taskId=String(task.job_id||task.job_code||task.task_id||task.task_code||task.id||task.data?.job_id||task.data?.job_code||task.data?.task_id||task.data?.task_code||task.task?.job_id||task.task?.job_code||"");
    if(task.ok===false||!taskId)throw new Error("Permintaan belum dapat dikonfirmasi.");
