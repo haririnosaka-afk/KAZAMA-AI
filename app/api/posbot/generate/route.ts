@@ -123,7 +123,7 @@ export async function GET(req:NextRequest){
   const options=job.generation_options&&typeof job.generation_options==="object"?job.generation_options:{};
   const raw=remote.progress??remote.progress_percent??remote.data?.progress??remote.data?.progress_percent??null;
   const numericProgress=raw===null||raw===undefined||raw===""?NaN:Number(raw);
-  const providerPct=Number.isFinite(numericProgress)?Math.max(0,Math.min(99,numericProgress<=1?Math.round(numericProgress*100):Math.round(numericProgress)):null;
+  const providerPct=Number.isFinite(numericProgress)?Math.max(0,Math.min(99,numericProgress<=1?Math.round(numericProgress*100):Math.round(numericProgress))):null;
   const estimated=estimateProgress(options,job.created_at,now);
   const prior=Math.max(10,Math.min(99,Number(options.progress)||10));
   const nextProgress=reportedDone?100:Math.max(prior,providerPct===null?estimated:providerPct);
