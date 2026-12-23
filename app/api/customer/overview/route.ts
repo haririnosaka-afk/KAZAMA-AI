@@ -18,7 +18,7 @@ export async function GET() {
 
     const [profileResult, jobsResult, ledgerResult, jobsCount, ledgerCount] = await Promise.all([
       db.from("profiles").select("id,email,balance,created_at").eq("id", user.id).single(),
-      db.from("generation_jobs").select("id,model,status,result_url,created_at,customer_price_idr,duration_seconds,prompt,generation_options,error_message").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
+      db.from("generation_jobs").select("id,provider,model,status,result_url,created_at,customer_price_idr,duration_seconds,prompt,generation_options,error_message").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
       db.from("rupiah_ledger").select("amount_idr,note,entry_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
       db.from("generation_jobs").select("id", { count: "exact", head: true }).eq("user_id", user.id),
       db.from("rupiah_ledger").select("id", { count: "exact", head: true }).eq("user_id", user.id)
