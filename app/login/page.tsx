@@ -11,7 +11,7 @@ async function getAccountDestination(fallback = "/studio") {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return fallback;
     const { data: profile } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
-    return profile?.is_admin === true ? "/admin" : fallback;
+    return profile?.is_admin === true ? "/admin" : fallback === "/admin" ? "/studio" : fallback;
   } catch {
     return fallback;
   }
