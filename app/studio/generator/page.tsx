@@ -18,7 +18,7 @@ const MODEL_GUIDES: Record<string,string> = {
   happywan_ref_480p_30s: "Isi prompt dan unggah 1–50 foto referensi.",
   happywan_ref_720p_45s: "Isi prompt dan unggah 1–50 foto referensi.",
   happywan_ref_480p_45s: "Isi prompt dan unggah 1–50 foto referensi.",
-  happywan_480p_25s: "Isi prompt dan unggah 1–10 foto. Pilih format tegak atau mendatar.",
+  happywan_480p_25s: "Isi prompt dan unggah 1–10 foto. Pilih rasio video yang tersedia.",
   sd26_720p_30s: "Pilih Teks ke Video, Foto ke Video, atau Referensi ke Video. Isi prompt; dua mode terakhir memerlukan 1–10 foto.",
   kling_30_std: "Unggah tepat 1 foto karakter dan 1 video gerakan. Video gerakan maksimal 30 detik. Prompt tidak diperlukan.",
   upscale_video: "Unggah 1 video sumber maksimal 30 detik. Pilih skala 2x atau 4x dan FPS 30 atau 60."
