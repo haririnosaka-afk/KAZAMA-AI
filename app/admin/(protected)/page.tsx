@@ -102,7 +102,7 @@ export default function AdminDashboardPage() {
     {loading && <p className="notice">Memuat data admin...</p>}
     {error && <p className="notice" role="alert">{error}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
-    <section className="panel" style={{ marginBottom: 20 }}>
+    <section id="pelanggan" className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Daftar pelanggan</h2>
       <label className="form">Cari pelanggan<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Nama, email, atau akun Telegram"/></label>
       <div style={{ display: "grid", gap: 8, maxHeight: 420, overflow: "auto" }}>
@@ -128,14 +128,14 @@ export default function AdminDashboardPage() {
         <p className="notice">Saldo tidak dapat dikurangi hingga minus. Penyesuaian dicatat melalui transaksi yang sudah tersedia.</p>
       </section>
     </div>
-    <section className="panel" style={{ marginBottom: 20 }}>
+    <section id="notifikasi" className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Kirim notifikasi pelanggan</h2>
       <p className="notice">{selectedUser ? "Penerima: " + selectedUser.label : "Belum memilih pelanggan: pesan akan dikirim ke semua pelanggan."}</p>
       <label className="form">Judul<input value={title} maxLength={100} onChange={e => setTitle(e.target.value)} placeholder="Judul notifikasi"/></label>
       <label className="form">Pesan<textarea value={message} maxLength={2000} onChange={e => setMessage(e.target.value)} placeholder="Tulis pesan untuk pelanggan"/></label>
       <button className="button" disabled={!title.trim() || !message.trim() || !!busy} onClick={() => void sendNotification()}>{busy === "notify" ? "Mengirim..." : "Kirim notifikasi"}</button>
     </section>
-    <section className="panel" style={{ marginBottom: 20 }}>
+    <section id="aktivitas" className="panel admin-section" style={{ marginBottom: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><h2>Aktivitas generasi</h2><button className="button secondary" onClick={() => void refresh()}>Muat ulang</button></div>
       <div style={{ display: "grid", gap: 12 }}>
         {activities.map(item => <article key={item.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
@@ -149,7 +149,7 @@ export default function AdminDashboardPage() {
         {!loading && activities.length === 0 && <p className="notice">Belum ada aktivitas generasi.</p>}
       </div>
     </section>
-    <section className="panel">
+    <section id="bantuan" className="panel admin-section">
       <h2>Laporan bantuan pelanggan</h2>
       <div style={{ display: "grid", gap: 18 }}>
         {tickets.map(ticket => <article key={ticket.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 14 }}>
