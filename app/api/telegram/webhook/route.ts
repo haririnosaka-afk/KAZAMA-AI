@@ -788,15 +788,16 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
   const providerProgress=state.job?.progress;
   const status=String(state.job?.status||"processing").toLowerCase();
   const hasRealProgress=providerProgress!==null&&providerProgress!==undefined&&Number.isFinite(Number(providerProgress));
-  const percent=hasRealProgress?Math.max(0,Math.min(status==="completed"&&state.job?.url?100:99,Math.round(Number(providerProgress)))):Math.min(90,10+Math.floor((attempt+1)*80/60));
+  const simulated=[10,20,30,40,50,60,70,80,90,99];
+  const percent=Math.min(99,simulated[Math.min(attempt+1,simulated.length-1)]);
   if(progressMessageId){
-   const progressText="🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nStatus: "+(status==="queued"?"Dalam antrean":status==="processing"?"Sedang dibuat":status==="completed"?"Menyiapkan hasil":status)+"\n"+percent+"%\n"+telegramProgressBar(percent)+"\n\n"+(hasRealProgress?"Menggunakan progres proses yang tersedia.":"Sedang menunggu hasil proses. Progres akan beralih ke data asli jika tersedia.");
+   const progressText="🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nStatus: "+(status==="queued"?"Dalam antrean":status==="processing"?"Sedang dibuat":status==="completed"?"Menyiapkan hasil":status)+"\n"+percent+"%\n"+telegramProgressBar(percent)+"\n\n"+(percent===99?"Menunggu video selesai dan dikirim ke KAZAMA AI.":"Video sedang dibuat. Mohon tunggu...");
    await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:progressText}).catch(()=>{});
   }
   if(state.job?.status==="completed"&&state.job?.url){finished=state.job;break;}
   if(state.job?.status==="failed") { const failure:any=new Error("Video belum berhasil diproses. Pengembalian biaya sedang diproses."); failure.retryWithNewKey=true; throw failure; }
  }
- if(!finished) { await saveFlow(telegramId,chatId,null); await sayVideoGenerator(chatId,"⏳ Video masih diproses. Silakan cek Riwayat di KAZAMA AI beberapa saat lagi."); return; }
+ if(!finished) { await saveFlow(telegramId,chatId,null); await sayVideoGenerator(chatId,"99% · Video masih diproses. Menunggu hasil selesai dan dikirim ke KAZAMA AI. Silakan cek Riwayat di KAZAMA AI beberapa saat lagi."); return; }
  await sendUniverseAiVideo(chatId,String(finished.url),"VIDEO SELESAI · "+model.name+"\nKAZAMA AI");
  await saveFlow(telegramId,chatId,null);
  await sayVideoGenerator(chatId,"Video berhasil dibuat!\nModel: "+model.name+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Buat Lagi dengan Model Ini",callback_data:"pb_again:"+model.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});
