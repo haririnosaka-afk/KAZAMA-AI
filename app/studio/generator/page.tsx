@@ -70,7 +70,8 @@ export default function StudioPage() {
       case "happywan_ref_720p_45s":
       case "happywan_ref_480p_45s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Rasio video mengikuti media referensi, jadi tidak perlu memilih format video.";
       case "happywan_480p_25s": return "Wajib isi prompt dan unggah 1–10 foto referensi. Durasi hasil tetap 25 detik. Pilih format tegak 9:16 atau mendatar 16:9.";
-      case "happywan_ref_480p_30s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Durasi video hasil 30 detik; rasio mengikuti foto referensi.";\n      case "sd26_720p_30s": return mode==="t2v"?"Mode Teks ke Video: cukup isi prompt, tanpa foto referensi.": "Mode "+(mode==="i2v"?"Foto ke Video":"Referensi ke Video")+": isi prompt dan unggah 1–10 foto referensi.";
+      case "happywan_ref_480p_30s": return "Wajib isi prompt dan unggah 1–50 foto referensi. Durasi video hasil 30 detik; rasio mengikuti foto referensi.";
+      case "sd26_720p_30s": return mode==="t2v"?"Mode Teks ke Video: cukup isi prompt, tanpa foto referensi.": "Mode "+(mode==="i2v"?"Foto ke Video":"Referensi ke Video")+": isi prompt dan unggah 1–10 foto referensi.";
       case "kling_30_std": return "Unggah tepat 1 foto karakter dan 1 video gerakan. Durasi video gerakan maksimal 30 detik. Prompt tidak diperlukan.";
       case "upscale_video": return "Unggah 1 video sumber dengan durasi maksimal 30 detik. Peningkatan otomatis 2x atau 4x mengikuti resolusi video sumber; hasil maksimal 4K. FPS tersedia 60 (default) atau 30.";
       default: return "Isi prompt dan unggah file sesuai kolom input yang tersedia.";
