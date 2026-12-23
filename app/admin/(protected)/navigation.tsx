@@ -2,7 +2,8 @@ import Link from "next/link";
 import AdminLogoutButton from "../logout-button";
 
 const items = [
-  ["/admin#ringkasan", "Ringkasan"],
+  ["/studio/generator", "Buat Video"],
+  ["/admin#ringkasan", "Panel Admin"],
   ["/admin#pelanggan", "Pelanggan"],
   ["/admin#saldo", "Saldo"],
   ["/admin#notifikasi", "Notifikasi"],
