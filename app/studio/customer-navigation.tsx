@@ -10,7 +10,7 @@ const items = [
 ] as const;
 
 export default function CustomerNavigation({ email, isAdmin = false }: { email?: string | null; isAdmin?: boolean }) {
-  return <nav className="workspace-nav" aria-label="Navigasi pelanggan">
+  return <nav className="workspace-nav" aria-label="Navigasi utama">
     <div className="workspace-nav-links">
       {items.map(([href,label,icon]) => <Link key={href} href={href}><span className="workspace-nav-icon">{icon}</span><span>{label}</span></Link>)}
       {isAdmin ? <Link href="/admin"><span className="workspace-nav-icon">♛</span><span>Panel Admin</span><em>Admin</em></Link> : null}
