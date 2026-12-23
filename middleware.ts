@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isKazamaAdmin } from "@/lib/admin-access";
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -37,7 +38,7 @@ export async function middleware(request: NextRequest) {
     if (profileError) return isAdminApi
       ? NextResponse.json({ error: "Akses sementara tidak tersedia." }, { status: 503 })
       : NextResponse.redirect(new URL("/login?next=/admin&auth_error=1", request.url));
-    if (profile?.is_admin !== true) return isAdminApi
+    if (!isKazamaAdmin(user, profile)) return isAdminApi
       ? NextResponse.json({ error: "Akses ditolak." }, { status: 403 })
       : NextResponse.redirect(new URL("/studio", request.url));
     return response;
