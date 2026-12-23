@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
+import { internalVideoResultUrl } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -32,7 +33,7 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       profile: { id: profileResult.data.id, email: profileResult.data.email || user.email || "", balance: Number(profileResult.data.balance || 0), created_at: profileResult.data.created_at },
-      jobs: (jobsResult.data || []).map((job:any)=>({...job,progress:job.status==="succeeded"&&job.result_url?100:Math.max(10,Math.min(99,Number(job.generation_options?.progress)||10))})),
+      jobs: (jobsResult.data || []).map((job:any)=>({...job,result_url:job.provider==="posbot"&&job.result_url?internalVideoResultUrl(job.id):job.result_url,progress:job.status==="succeeded"&&job.result_url?100:Math.max(10,Math.min(99,Number(job.generation_options?.progress)||10))})),
       ledger: ledgerResult.data || [],
       totals: { jobs: jobsCount.count || 0, ledger: ledgerCount.count || 0 }
     }, { headers: { "Cache-Control": "no-store" } });
