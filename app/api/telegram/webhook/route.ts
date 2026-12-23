@@ -676,11 +676,13 @@ async function promptPosbotReferences(chatId:number,flow:any) {
 }
 async function showPosbotPrompt(chatId:number,flow:any) {
  const rows:any[]=[];
- if(flow.model_id==="kling4_ref_720p_15s")rows.push([{text:"📋 Lihat Daftar Rujukan",callback_data:"pb_refs_list"}]);
- rows.push([{text:"💡 Contoh Prompt",callback_data:"pb_prompt_example"}],[{text:"Batalkan",callback_data:"pb_cancel"}],[{text:"Kembali",callback_data:"pb_back"}]);
- const warning=flow.model_id==="sd26_720p_30s"?"⚠️ Foto wajah orang asli dapat ditolak oleh pemeriksaan keamanan.\n\n":"";
- const guidance=flow.model_id==="kling4_ref_720p_15s"?"Gunakan @Image1, @Image2, dan @Video1 untuk menunjuk file referensi.":flow.model_id==="wan3_ref_720p_30s"?"Gunakan @Image1 atau @Video1 untuk menunjuk referensi. Durasi hasil + total durasi video referensi maksimal 30 detik.":"Jelaskan subjek, gerakan, suasana, dan gerakan kamera yang diinginkan.";
- await sayVideoGenerator(chatId,warning+"TULIS PROMPT\n\n"+guidance+"\n\nKetik prompt video lalu kirim sebagai pesan. Maksimal "+Number(flow.prompt_max||0).toLocaleString("id-ID")+" karakter.",{inline_keyboard:rows});
+ if(flow.model_id==="kling4_ref_720p_15s")rows.push([{text:"📋 Daftar Rujukan",callback_data:"pb_refs_list"}]);
+ rows.push([{text:"💡 Contoh Prompt",callback_data:"pb_prompt_example"}]);
+ rows.push([{text:"⬅️ Kembali",callback_data:"pb_back"},{text:"✖️ Batalkan",callback_data:"pb_cancel"}]);
+ const warning=flow.model_id==="sd26_720p_30s"?"⚠️ Catatan: foto wajah orang asli bisa ditolak pemeriksaan keamanan.\n\n":"";
+ const guidance=flow.model_id==="kling4_ref_720p_15s"?"Gunakan @Image1, @Image2, dan @Video1 untuk menunjuk file referensi.":flow.model_id==="wan3_ref_720p_30s"?"Gunakan @Image1 atau @Video1 untuk menunjuk referensi. Total durasi hasil dan video acuan maksimal 30 detik.":"Jelaskan subjek, gerakan, suasana, dan gerakan kamera yang diinginkan.";
+ const max=Number(flow.prompt_max||0).toLocaleString("id-ID");
+ await sayVideoGenerator(chatId,"✍️ TULIS PROMPT VIDEO\n\n"+warning+guidance+"\n\nKirim prompt sebagai pesan teks.\nBatas: "+max+" karakter.",{inline_keyboard:rows});
 }
 async function showPosbotModelCard(chatId:number,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
