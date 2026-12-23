@@ -54,6 +54,7 @@ export function getVideoInputSteps(modelId: string, mode?: string, totalVideoDur
         images(1, "Kirim 1–10 foto referensi."),
         videos(0, "Kirim hingga 5 video referensi (opsional)"),
         { kind: "prompt", title: "Tulis prompt dengan rujukan", guidance: "Gunakan @Image1, @Image2, dan @Video1 sesuai urutan file. Daftar rujukan dapat dibuka sebelum mengirim prompt." },
+        { kind: "choice", key: "ratio", title: "Pilih rasio video", options: (config.aspect_ratios || []).map((value: string) => ({ label: value, value })) },
         summary,
       ];
     case "wan3_ref_720p_30s":
