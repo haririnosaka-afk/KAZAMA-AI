@@ -80,7 +80,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
   // The provider validates its own balance atomically when /generate is submitted.
   const {data:old}=await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id",user.id).eq("provider","posbot").eq("request_idempotency_key",idem).maybeSingle();
   if(old?.provider_job_id)return NextResponse.json({ok:true,job_id:old.id,provider_task_id:old.provider_job_id,status:old.status,model_label:model.name,price_idr:admin?0:price,token_reference:old.token_reference,duplicate:true});
-  const {data:job,error:ie}=await db.from("generation_jobs").insert({user_id:user.id,source:String(req.headers.get("x-kazama-telegram-user-id")||"")?"telegram":"website",provider:"posbot",model:model.name,model_mode:model.id==="upscale_video"?"upscale":(mode||model.modes[0]||"r2v"),status:"submitted",prompt, duration_seconds:model.id==="wan3_ref_720p_30s"?requestedDuration:model.id.includes("45s")?45:model.id.includes("30s")?30:model.id.includes("25s")?25:15,aspect_ratio:model.id==="happywan_480p_25s"?String(body.aspect_ratio||"9:16"):null,resolution:model.id.includes("720p")?"720p":"480p",reference_files:{images,videos,audios:audioUrl?[audioUrl]:[]},generation_options:{model_id:model.id,mode,fps:Number(body.fps||60),duration:requestedDuration,total_video_duration:Number(body.total_video_duration||0)},request_idempotency_key:idem,customer_price_idr:price,provider_cost_idr:model.cost_idr,token_reference:ref}).select("id").single();
+  const {data:job,error:ie}=await db.from("generation_jobs").insert({user_id:user.id,source:String(req.headers.get("x-kazama-telegram-user-id")||"")?"telegram":"website",provider:"posbot",model:model.name,model_mode:model.id==="upscale_video"?"upscale":(mode||model.modes[0]||"r2v"),status:"submitted",prompt, duration_seconds:model.id==="wan3_ref_720p_30s"?requestedDuration:model.id.includes("45s")?45:model.id.includes("30s")?30:model.id.includes("25s")?25:15,aspect_ratio:model.id==="happywan_480p_25s"?String(body.aspect_ratio||"9:16"):null,resolution:model.id.includes("720p")?"720p":"480p",reference_files:{images,videos,audios:audioUrl?[audioUrl]:[]},generation_options:{model_id:model.id,mode,fps:Number(body.fps||60),duration:requestedDuration,total_video_duration:Number(body.total_video_duration||0),progress:10,started_at:new Date().toISOString(),progress_updated_at:new Date().toISOString(),progress_source:"estimated"},request_idempotency_key:idem,customer_price_idr:price,provider_cost_idr:model.cost_idr,token_reference:ref}).select("id").single();
   if(ie||!job)throw ie||new Error("Job gagal disimpan.");
   let charged=false;
   try{
@@ -97,9 +97,54 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
    const task=await api("/generate",{method:"POST",body:JSON.stringify(payload)},45000);
    const taskId=String(task.job_id||task.job_code||task.task_id||task.task_code||task.id||task.data?.job_id||task.data?.job_code||task.data?.task_id||task.data?.task_code||task.task?.job_id||task.task?.job_code||"");
    if(task.ok===false||!taskId)throw new Error("Permintaan belum dapat dikonfirmasi.");
-   await db.from("generation_jobs").update({provider_job_id:taskId,provider_task_id:taskId,status:String(task.status||"processing").toLowerCase()==="queued"?"queued":"processing",updated_at:new Date().toISOString()}).eq("id",job.id);
+   await db.from("generation_jobs").update({provider_job_id:taskId,provider_task_id:taskId,status:String(task.status||"processing").toLowerCase()==="queued"?"queued":"processing",generation_options:{model_id:model.id,mode,fps:Number(body.fps||60),duration:requestedDuration,total_video_duration:Number(body.total_video_duration||0),progress:20,started_at:new Date().toISOString(),progress_updated_at:new Date().toISOString(),progress_source:"estimated"},updated_at:new Date().toISOString()}).eq("id",job.id);
    return NextResponse.json({ok:true,job_id:job.id,provider_task_id:taskId,status:task.status||"processing",model_label:model.name,price_idr:admin?0:price,token_reference:ref},{status:201});
   }catch(error){if(charged){const {error:re}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(re)console.error("[KAZAMA] PosBot refund needs review",re.message);}await db.from("generation_jobs").update({status:"failed",error_message:safeError(error),updated_at:new Date().toISOString()}).eq("id",job.id);return NextResponse.json({ok:false,error:safeError(error)},{status:502});}
  }catch(error){console.error("[KAZAMA] PosBot task submission failed",error);return NextResponse.json({ok:false,error:safeError()},{status:502});}
 }
-export async function GET(req:NextRequest){let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}const id=String(req.nextUrl.searchParams.get("id")||"");if(!id)return NextResponse.json({ok:false,error:"ID tugas tidak valid."},{status:400});const db=dbAdmin();const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,model,status,result_url,user_id,reference_files").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});try{const remote=await api("/status/"+encodeURIComponent(String(job.provider_job_id)),{},10000);const status=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||"processing").toLowerCase();const done=["completed","complete","done","success","succeeded","finished"].includes(status);const failed=["failed","error","cancelled","canceled","rejected","blocked"].includes(status);const url=String(remote.result_url||remote.video_url||remote.output_url||remote.download_url||remote.data?.result_url||remote.data?.video_url||remote.data?.output_url||remote.data?.download_url||remote.task?.result_url||remote.data?.task?.result_url||"");const reportedDone=done&&Boolean(url);if(failed){const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",updated_at:new Date().toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("token_reference").maybeSingle();if(transitionError)throw transitionError;const ref=String(transition?.token_reference||"");if(ref){const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(refundError)console.error("[KAZAMA] PosBot refund needs review",refundError.message);}}else{await db.from("generation_jobs").update({status:reportedDone?"completed":done?"processing":status,result_url:reportedDone?url:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("user_id",user.id);}if(reportedDone||failed)await cleanupPosbotReferences(db,job.reference_files);const rawProgress=remote.progress??remote.progress_percent??remote.data?.progress??remote.data?.progress_percent??null;const progress=reportedDone?100:done?95:typeof rawProgress==="number"?Math.max(0,Math.min(99,rawProgress<=1?rawProgress*100:rawProgress)):null;return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":failed?"failed":done?"processing":status,progress,url:reportedDone?url:null}})}catch(error){return NextResponse.json({ok:false,error:"Status video belum dapat diperbarui."},{status:502})}}
+function timeoutForModel(model:string){const name=String(model||"").toLowerCase();if(name.includes("45s"))return 18*60;if(name.includes("30s"))return 15*60;if(name.includes("25s"))return 13*60;if(name.includes("15s"))return 10*60;if(name.includes("upscale"))return 12*60;return 15*60;}
+function estimateProgress(options:any,createdAt:string,now:number){const started=Date.parse(String(options?.started_at||createdAt||""));const elapsed=Math.max(0,(now-(Number.isFinite(started)?started:now))/1000);const model=String(options?.model_id||"");const avg=model.includes("45s")?480:model.includes("30s")?360:model.includes("25s")?300:model.includes("15s")?240:model.includes("upscale")?300:360;return Math.min(90,Math.max(30,30+Math.floor((elapsed/avg)*60)));}
+export async function GET(req:NextRequest){
+ let user:any;try{user=await userFrom(req)}catch(e:any){return NextResponse.json({ok:false,error:e?.message||"Sesi akun tidak valid."},{status:e?.status||401})}
+ const id=String(req.nextUrl.searchParams.get("id")||"");if(!id)return NextResponse.json({ok:false,error:"ID tugas tidak valid."},{status:400});
+ const db=dbAdmin();
+ const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,reference_files,generation_options,created_at,error_message,token_reference").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
+ if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});
+ if(job.status==="completed"&&job.result_url)return NextResponse.json({ok:true,job:{id:job.id,status:"completed",progress:100,url:job.result_url}});
+ if(job.status==="failed")return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:job.error_message||"Video belum berhasil diproses."}});
+ try{
+  const remote=await api("/status/"+encodeURIComponent(String(job.provider_job_id||job.provider_task_id||"")),{},15000);
+  const status=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||"processing").toLowerCase();
+  const done=["completed","complete","done","success","succeeded","finished"].includes(status);
+  const failed=["failed","error","cancelled","canceled","rejected","blocked"].includes(status);
+  const url=String(remote.result_url||remote.video_url||remote.output_url||remote.download_url||remote.data?.result_url||remote.data?.video_url||remote.data?.output_url||remote.data?.download_url||remote.task?.result_url||remote.data?.task?.result_url||"");
+  const reportedDone=done&&Boolean(url);
+  const now=Date.now();
+  const options=job.generation_options&&typeof job.generation_options==="object"?job.generation_options:{};
+  const raw=remote.progress??remote.progress_percent??remote.data?.progress??remote.data?.progress_percent??null;
+  const providerPct=typeof raw==="number"&&Number.isFinite(raw)?Math.max(0,Math.min(99,raw<=1?Math.round(raw*100):Math.round(raw))):null;
+  const estimated=estimateProgress(options,job.created_at,now);
+  const prior=Math.max(10,Math.min(99,Number(options.progress)||10));
+  const nextProgress=reportedDone?100:Math.max(prior,providerPct===null?estimated:providerPct);
+  const timeoutSeconds=timeoutForModel(String(options.model_id||job.model));
+  const started=Date.parse(String(options.started_at||job.created_at||""));
+  const expired=Number.isFinite(started)&&(now-started)/1000>timeoutSeconds;
+  if(failed||expired){
+   const reason=failed?"Video tidak berhasil diproses oleh layanan.":"Proses video melewati batas waktu. Silakan coba kembali.";
+   const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status},updated_at:new Date(now).toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("token_reference").maybeSingle();
+   if(transitionError)throw transitionError;
+   const ref=String(transition?.token_reference||"");
+   if(ref){const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(refundError)console.error("[KAZAMA] PosBot refund needs review",refundError.message);}
+   await cleanupPosbotReferences(db,job.reference_files);
+   return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:reason}});
+  }
+  const newOptions={...options,progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status};
+  const update:any={status:reportedDone?"completed":done?"processing":status,result_url:reportedDone?url:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
+  const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
+  if(updateError)throw updateError;
+  if(reportedDone)await cleanupPosbotReferences(db,job.reference_files);
+  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":done?"processing":status,progress:nextProgress,url:reportedDone?url:null}});
+ }catch(error){
+  return NextResponse.json({ok:false,error:"Status video belum dapat diperbarui."},{status:502});
+ }
+}
