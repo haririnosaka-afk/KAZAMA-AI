@@ -32,7 +32,7 @@ async function providerStatuses(): Promise<Record<string,string>> {
 
 export async function GET() {
   const statuses=await providerStatuses();
-  const webModelIds=new Set(["kling_30_std","happywan_ref_480p_30s"]);
+  const webModelIds=new Set(POSBOT_MODEL_CATALOG.map(model=>model.id));
   const models=POSBOT_MODEL_CATALOG.filter(model=>webModelIds.has(model.id)).map(model=>{
     const raw=statuses[model.id]||"unknown";
     const status=/online|active|enabled|available|ready/.test(raw)?"online":/offline|maintenance|disabled|inactive|unavailable|paused/.test(raw)?"offline":"unknown";
