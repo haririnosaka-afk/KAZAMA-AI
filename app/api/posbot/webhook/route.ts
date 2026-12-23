@@ -1,3 +1,4 @@
+import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -109,28 +110,8 @@ export async function POST(req: NextRequest) {
     }).eq("id", job.id).eq("user_id", job.user_id);
     if (updateError) throw updateError;
 
-    const chatId = Number(options._kazama_telegram_chat_id || 0);
-    const messageId = Number(options._kazama_telegram_progress_message_id || 0);
-    if (String(job.source || "") === "telegram" && chatId && !options._kazama_telegram_video_sent_at && !options._kazama_telegram_delivery_claimed_at) {
-      const claimed = { ...options, _kazama_telegram_delivery_claimed_at: new Date().toISOString() };
-      const claim = await db.from("generation_jobs").update({ generation_options: claimed })
-        .eq("id", job.id).is("generation_options->>_kazama_telegram_delivery_claimed_at", null)
-        .select("id").maybeSingle();
-      if (claim.data?.id) {
-        try {
-          await sendTelegramVideo(chatId, url, messageId || undefined, String(job.model || "KAZAMA AI"));
-          await db.from("generation_jobs").update({
-            generation_options: { ...claimed, _kazama_telegram_video_sent_at: new Date().toISOString() }
-          }).eq("id", job.id);
-        } catch (deliveryError) {
-          await db.from("generation_jobs").update({
-            generation_options: { ...options, _kazama_telegram_delivery_error_at: new Date().toISOString() }
-          }).eq("id", job.id);
-          console.error("[KAZAMA] Telegram video delivery failed", deliveryError);
-        }
-      }
-    }
-    return NextResponse.json({ ok: true, status: "completed", delivered_to_telegram: String(job.source || "") === "telegram" && Boolean(chatId) });
+    const deliveredToTelegram = await deliverTelegramVideo(db, job, url);
+    return NextResponse.json({ ok: true, status: "completed", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
     console.error("[KAZAMA] Completion callback failed", error);
     return NextResponse.json({ ok: false, error: "Callback processing failed" }, { status: 500 });
