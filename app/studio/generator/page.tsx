@@ -191,7 +191,7 @@ export default function CustomerVideoGeneratorPage() {
         <div className="customer-upload-title">{selected.id==="kling_30_std"?"Foto karakter (tepat 1)":selected.id==="wan3_ref_720p_30s"?"Foto referensi (opsional, maksimal 9)":selected.id==="happywan_480p_25s"?"Foto referensi (1–10)":selected.id==="kling4_ref_720p_15s"?"Foto referensi (1–10)":"Foto referensi (1–"+selected.max_images+")"}</div>
         <div className="customer-upload-grid">
           {images.map((file,index)=><div key={file.name+file.size+index} className="customer-upload-item">
-            <img className="customer-upload-thumb" src={filePreviews.images[index]||""} alt={file.name}/>
+            <img className="customer-upload-thumb" src={filePreviews.images[index]} alt={file.name}/>
             <button type="button" className="customer-upload-remove" aria-label={"Hapus "+file.name} disabled={busy} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>×</button>
             <span className="customer-upload-filename">{file.name}</span>
           </div>)}
@@ -204,7 +204,7 @@ export default function CustomerVideoGeneratorPage() {
         <div className="customer-upload-title">{selected.id==="kling_30_std"?"Video gerakan (tepat 1)":selected.id==="upscale_video"?"Video sumber (wajib 1)":"Video referensi (maksimal "+selected.max_videos+")"}</div>
         <div className="customer-upload-grid">
           {videos.map((file,index)=><div key={file.name+file.size+index} className="customer-upload-item customer-upload-video">
-            <video className="customer-upload-thumb" src={filePreviews.videos[index]||""} muted playsInline preload="metadata"/>
+            <video className="customer-upload-thumb" src={filePreviews.videos[index]} muted playsInline preload="metadata"/>
             <span className="customer-upload-play" aria-hidden="true">▶</span>
             <button type="button" className="customer-upload-remove" aria-label={"Hapus "+file.name} disabled={busy} onClick={()=>setVideos(current=>current.filter((_,i)=>i!==index))}>×</button>
             <span className="customer-upload-filename">{file.name}</span>
