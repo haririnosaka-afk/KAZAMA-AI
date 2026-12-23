@@ -85,7 +85,8 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
   let charged=false;
   try{
    if(!admin){const {error}=await db.rpc("charge_rupiah",{p_user_id:user.id,p_reference_id:ref,p_amount_idr:price,p_description:"Generate video KAZAMA"});if(error){await db.from("generation_jobs").update({status:"failed",error_message:"Saldo tidak cukup."}).eq("id",job.id);return NextResponse.json({ok:false,error:"Saldo Rupiah tidak cukup. Silakan isi saldo terlebih dahulu."},{status:402});}charged=true;}
-   const payload:any={model:model.id};
+   const callbackSecret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
+   const payload:any={model:model.id,...(callbackSecret?{callback_url:"https://kazama-ai.kosting.my.id/api/posbot/webhook?key="+encodeURIComponent(callbackSecret)}:{})};
    if(prompt)payload.prompt=prompt;
    if(model.id==="kling_30_std"){payload.image_url=images[0];payload.video_url=videos[0];}
    else if(model.id==="upscale_video"){payload.video_url=videos[0];payload.fps=Number(body.fps||60);}
