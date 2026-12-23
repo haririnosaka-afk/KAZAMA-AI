@@ -811,7 +811,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
    await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:progressText}).catch(()=>{});
    lastPercent=percent;
   }
-  if(state.job?.status==="completed"&&state.job?.url){finished=state.job;break;}
+  if((state.job?.status==="completed"||state.job?.status==="succeeded")&&state.job?.url){finished=state.job;break;}
   if(state.job?.status==="failed") { const failure:any=new Error(state.job?.error||"Video belum berhasil diproses. Pengembalian biaya sedang diproses."); failure.retryWithNewKey=true; throw failure; }
  }
  if(deliveredByCallback){await saveFlow(telegramId,chatId,null);await sayVideoGenerator(chatId,"Video berhasil dibuat dan sudah dikirim ke chat ini.\nModel: "+model.name+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Buat Lagi dengan Model Ini",callback_data:"pb_again:"+model.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});return;}
