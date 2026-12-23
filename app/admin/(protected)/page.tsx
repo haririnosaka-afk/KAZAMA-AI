@@ -113,7 +113,7 @@ export default function AdminDashboardPage() {
       </div>
       {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
     </section>
-    <div className="grid" style={{ marginBottom: 20 }}>
+    <div id="saldo" className="grid admin-section" style={{ marginBottom: 20 }}>
       <section className="panel">
         <h2>Tambah saldo</h2>
         <label className="form">Nominal Rupiah<input type="number" min="1000" step="1000" value={amount} onChange={e => setAmount(e.target.value)}/></label>
