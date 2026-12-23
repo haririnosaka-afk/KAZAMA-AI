@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
     const storedOptions = { ...options, result_storage_path: stored.path, result_storage_bucket: "universeai-results", _kazama_web_ready_at: now, _kazama_video_storage_state: "temporary", _kazama_video_temp_saved_at: now, progress: 100, progress_source: "provider", last_provider_status: status, provider_completed_at: now, progress_updated_at: now };
     const storedUrl = internalVideoResultUrl(job.id);
     const { error: updateError } = await db.from("generation_jobs").update({
-      status: "completed",
+      status: "succeeded",
       result_url: storedUrl,
       error_message: null,
       generation_options: storedOptions,
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
 
     job.generation_options = storedOptions;
     const deliveredToTelegram = await deliverTelegramVideo(db, job, storedUrl);
-    return NextResponse.json({ ok: true, status: "completed", delivered_to_telegram: deliveredToTelegram });
+    return NextResponse.json({ ok: true, status: "succeeded", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
     console.error("[KAZAMA] Completion callback failed", error);
     return NextResponse.json({ ok: false, error: "Callback processing failed" }, { status: 500 });
