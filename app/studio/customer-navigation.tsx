@@ -7,7 +7,7 @@ const items = [
   ["/studio", "Beranda", "⌂"],
   ["/studio/generator", "Buat Video", "▷"],
   ["/studio/history", "Riwayat", "◷"],
-  ["/studio/balance", "Saldo", "▣"],
+  ["/studio/balance", "Top Up & Saldo", "▣"],
   ["/studio/account", "Pengaturan", "⚙"],
 ] as const;
 
