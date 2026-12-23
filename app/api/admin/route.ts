@@ -1,0 +1,151 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { supabaseServer } from "@/lib/supabase-server";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+function adminDb() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("Layanan akun belum tersedia.");
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+async function requireAdmin() {
+  const auth = await supabaseServer();
+  const { data: { user }, error } = await auth.auth.getUser();
+  if (error || !user) throw Object.assign(new Error("Silakan masuk sebagai admin."), { status: 401 });
+  const db = adminDb();
+  const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
+  if (profileError) throw Object.assign(new Error("Akses admin belum dapat diperiksa."), { status: 503 });
+  if (profile?.is_admin !== true) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
+  return { user, db };
+}
+
+function responseError(error: unknown) {
+  const status = Number((error as any)?.status) || 500;
+  const message = error instanceof Error ? error.message : "Permintaan belum dapat diproses.";
+  return NextResponse.json({ ok: false, error: message }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const { db } = await requireAdmin();
+    const action = req.nextUrl.searchParams.get("action") || "overview";
+    if (action === "users") {
+      const [{ data: profiles, error: pe }, { data: native, error: ne }, { data: linked, error: le }] = await Promise.all([
+        db.from("profiles").select("id,email,display_name,balance,created_at,is_admin").order("created_at", { ascending: false }).limit(500),
+        db.from("telegram_native_accounts").select("user_id,telegram_username,telegram_user_id"),
+        db.from("telegram_account_links").select("user_id,telegram_username,telegram_user_id")
+      ]);
+      if (pe || ne || le) throw pe || ne || le;
+      const telegram = new Map<string, any>();
+      for (const item of [...(native || []), ...(linked || [])]) if (!telegram.has(String(item.user_id))) telegram.set(String(item.user_id), item);
+      const users = (profiles || []).map((p: any) => {
+        const tg = telegram.get(String(p.id));
+        const isTelegram = !!tg || String(p.email || "").endsWith("@telegram.kazamaai.my.id");
+        return { id: p.id, email: p.email || "", display_name: p.display_name || "", balance: Number(p.balance || 0), created_at: p.created_at, is_admin: p.is_admin === true, account_type: isTelegram ? "Telegram" : "Website", label: tg?.telegram_username ? "@" + String(tg.telegram_username).replace(/^@/, "") : (p.display_name || p.email || "Akun Telegram"), detail: tg?.telegram_user_id ? "Telegram ID " + String(tg.telegram_user_id) : (p.email || "Akun Telegram") };
+      });
+      return NextResponse.json({ ok: true, users }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (action === "activity") {
+      const limit = Math.min(200, Math.max(1, Number(req.nextUrl.searchParams.get("limit") || 100)));
+      const { data: jobs, error } = await db.from("generation_jobs")
+        .select("id,user_id,provider_job_id,provider_task_id,source,model,status,duration_seconds,error_message,created_at,token_reference,customer_price_idr,result_url")
+        .order("created_at", { ascending: false }).limit(limit);
+      if (error) throw error;
+      const ids = [...new Set((jobs || []).map((j: any) => String(j.user_id || "")).filter(Boolean))];
+      const refs = [...new Set((jobs || []).map((j: any) => String(j.token_reference || "")).filter(Boolean))];
+      const [{ data: profiles, error: pe }, { data: native, error: ne }, { data: linked, error: le }, { data: ledger, error: le2 }] = await Promise.all([
+        ids.length ? db.from("profiles").select("id,email,display_name").in("id", ids) : Promise.resolve({ data: [], error: null }),
+        ids.length ? db.from("telegram_native_accounts").select("user_id,telegram_username").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
+        ids.length ? db.from("telegram_account_links").select("user_id,telegram_username").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
+        refs.length ? db.from("rupiah_ledger").select("reference_id,entry_type,amount_idr").in("reference_id", refs) : Promise.resolve({ data: [], error: null })
+      ]);
+      if (pe || ne || le || le2) throw pe || ne || le || le2;
+      const profileMap = new Map((profiles || []).map((p: any) => [String(p.id), p]));
+      const telegram = new Map<string, any>();
+      for (const item of [...(native || []), ...(linked || [])]) if (!telegram.has(String(item.user_id))) telegram.set(String(item.user_id), item);
+      const money = new Map<string, { charged: number; refunded: number }>();
+      for (const row of ledger || []) {
+        const key = String(row.reference_id || "");
+        const value = money.get(key) || { charged: 0, refunded: 0 };
+        if (row.entry_type === "generate_charge") value.charged += Math.abs(Number(row.amount_idr || 0));
+        if (row.entry_type === "refund") value.refunded += Math.max(0, Number(row.amount_idr || 0));
+        money.set(key, value);
+      }
+      const activities = (jobs || []).map((job: any) => {
+        const profile: any = profileMap.get(String(job.user_id));
+        const tg = telegram.get(String(job.user_id));
+        const totals = money.get(String(job.token_reference || "")) || { charged: 0, refunded: 0 };
+        const state = String(job.status || "").toLowerCase();
+        const refund_status = ["failed", "blocked"].includes(state) ? (totals.charged <= 0 ? "not_charged" : totals.refunded >= totals.charged ? "refunded" : "pending") : ["queued", "processing", "submitted"].includes(state) ? "pending" : "not_applicable";
+        return { ...job, account_label: tg?.telegram_username ? "@" + String(tg.telegram_username).replace(/^@/, "") : (profile?.email || "Akun tidak diketahui"), display_name: profile?.display_name || "", charged_amount_idr: totals.charged, refunded_amount_idr: totals.refunded, refund_status, error_message: job.error_message ? String(job.error_message).replace(/https?:\/\/\S+/g, "").replace(/(api[_-]?key|token|secret)(\s*[:=]\s*)\S+/ig, "$1$2[disembunyikan]").slice(0, 500) : null };
+      });
+      return NextResponse.json({ ok: true, activities }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (action === "tickets") {
+      const { data, error } = await db.from("support_tickets").select("id,user_id,email,category,subject,message,status,admin_reply,created_at,updated_at").order("created_at", { ascending: false }).limit(300);
+      if (error) throw error;
+      return NextResponse.json({ ok: true, tickets: data || [] }, { headers: { "Cache-Control": "no-store" } });
+    }
+    return NextResponse.json({ ok: false, error: "Permintaan tidak dikenal." }, { status: 400 });
+  } catch (error) { return responseError(error); }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const { db } = await requireAdmin();
+    let body: any;
+    try { body = await req.json(); } catch { return NextResponse.json({ ok: false, error: "Data permintaan tidak valid." }, { status: 400 }); }
+    const action = String(body.action || "");
+    const userId = String(body.user_id || "").trim();
+    if (action === "credit" || action === "deduct") {
+      const amount = Number(body.amount_idr);
+      const reason = String(body.reason || "").trim();
+      if (!userId || !Number.isSafeInteger(amount) || amount < 1000 || amount > 100000000) return NextResponse.json({ ok: false, error: "Pilih pelanggan dan nominal Rupiah minimal Rp1.000." }, { status: 400 });
+      if (action === "deduct" && (reason.length < 5 || reason.length > 160)) return NextResponse.json({ ok: false, error: "Alasan koreksi wajib diisi (5–160 karakter)." }, { status: 400 });
+      const { data: profile, error: profileError } = await db.from("profiles").select("id").eq("id", userId).maybeSingle();
+      if (profileError || !profile) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
+      const delta = action === "credit" ? amount : -amount;
+      const description = action === "credit" ? "Penambahan saldo oleh admin" : "Koreksi saldo admin: " + reason;
+      const { data: balance, error } = await db.rpc("admin_adjust_rupiah", { p_user_id: userId, p_amount_idr: delta, p_description: description });
+      if (error) {
+        if (String(error.message || "").includes("insufficient_balance")) return NextResponse.json({ ok: false, error: "Saldo pelanggan tidak cukup untuk dikurangi sebesar itu." }, { status: 409 });
+        throw error;
+      }
+      const remaining = Number(balance);
+      const title = action === "credit" ? "Saldo berhasil ditambahkan" : "Penyesuaian saldo Rupiah";
+      const message = action === "credit" ? "Rp" + amount.toLocaleString("id-ID") + " telah masuk ke saldo akunmu. Saldo terbaru: Rp" + remaining.toLocaleString("id-ID") + "." : "Rp" + amount.toLocaleString("id-ID") + " dikurangi dari saldo akun. Alasan: " + reason + ". Saldo terbaru: Rp" + remaining.toLocaleString("id-ID") + ".";
+      const { error: noticeError } = await db.from("notifications").insert({ user_id: userId, title, message, kind: "system" });
+      if (noticeError) console.error("[KAZAMA] Saldo notification failed", noticeError.message);
+      return NextResponse.json({ ok: true, balance: remaining });
+    }
+    if (action === "notify") {
+      const title = String(body.title || "").trim(), message = String(body.message || "").trim();
+      if (!title || title.length > 100 || !message || message.length > 2000) return NextResponse.json({ ok: false, error: "Judul (maks. 100 karakter) dan pesan (maks. 2.000 karakter) wajib diisi." }, { status: 400 });
+      let query = db.from("profiles").select("id");
+      if (userId) query = query.eq("id", userId);
+      const { data: profiles, error } = await query.limit(500);
+      if (error) throw error;
+      if (!profiles?.length) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
+      const rows = profiles.map((p: any) => ({ user_id: p.id, title, message, kind: "admin_message" }));
+      const { error: insertError } = await db.from("notifications").insert(rows);
+      if (insertError) throw insertError;
+      return NextResponse.json({ ok: true, sent: rows.length });
+    }
+    if (action === "reply-ticket") {
+      const id = String(body.id || ""), status = String(body.status || "open"), reply = String(body.admin_reply || "").trim();
+      if (!id || !["open", "in_progress", "resolved"].includes(status) || reply.length > 3000) return NextResponse.json({ ok: false, error: "Data laporan tidak valid." }, { status: 400 });
+      const { data: ticket, error } = await db.from("support_tickets").update({ status, admin_reply: reply || null, updated_at: new Date().toISOString() }).eq("id", id).select("id,user_id,subject,status,admin_reply").single();
+      if (error) throw error;
+      if (reply) {
+        const { error: noticeError } = await db.from("notifications").insert({ user_id: ticket.user_id, title: "Balasan laporan bantuan", message: "Admin membalas laporan: " + ticket.subject + " — " + reply.slice(0, 1500), kind: "support_reply" });
+        if (noticeError) console.error("[KAZAMA] Support reply notification failed", noticeError.message);
+      }
+      return NextResponse.json({ ok: true, ticket });
+    }
+    return NextResponse.json({ ok: false, error: "Aksi tidak dikenal." }, { status: 400 });
+  } catch (error) { return responseError(error); }
+}
