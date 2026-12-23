@@ -54,7 +54,7 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  const model=selected(String(body.model||""));if(!model)return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
  const expectedTelegramSecret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const isTelegramRequest=Boolean(expectedTelegramSecret)&&String(req.headers.get("x-kazama-internal-secret")||"")===expectedTelegramSecret&&Number(req.headers.get("x-kazama-telegram-user-id")||0)>0;
- if(!isTelegramRequest&&!["kling_30_std","happywan_ref_480p_30s"].includes(model.id))return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
+ if(!isTelegramRequest&&!POSBOT_MODEL_CATALOG.some(item=>item.id===model.id))return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
  const prompt=String(body.prompt||"").trim();
  const images=Array.isArray(body.images)?body.images.map((x:any)=>String(x||"")).filter(Boolean):[];
  const videos=Array.isArray(body.videos)?body.videos.map((x:any)=>String(x||"")).filter(Boolean):[];
