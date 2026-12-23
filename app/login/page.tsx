@@ -13,7 +13,11 @@ export default function LoginPage() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [mode,setMode] = useState<"login"|"signup">("login");
-  const getDestination = () => new URLSearchParams(window.location.search).get("next") === "/" ? "/" : "/studio";
+  const getDestination = () => {
+    const next = new URLSearchParams(window.location.search).get("next");
+    const allowed = ["/", "/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account"];
+    return next && allowed.includes(next) ? next : "/studio";
+  };
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("telegram_error")) setMessage("Login Telegram gagal atau sesi telah kedaluwarsa. Silakan coba kembali.");
