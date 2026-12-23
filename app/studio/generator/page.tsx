@@ -169,8 +169,8 @@ export default function CustomerVideoGeneratorPage() {
       {selected&&selected.id==="wan3_ref_720p_30s"&&<label>Durasi video hasil
         <select value={outputDuration} onChange={event=>setOutputDuration(event.target.value)}>{[5,10,15,20,25,30].map(value=><option key={value} value={value}>{value} detik</option>)}</select>
       </label>}
-      {selected&&selected.id==="happywan_480p_25s"&&<label>Format video
-        <select value={ratio} onChange={event=>setRatio(event.target.value)}><option value="9:16">Tegak</option><option value="16:9">Mendatar</option></select>
+      {selected&&Array.isArray(selected.aspect_ratios)&&selected.aspect_ratios.length>0&&<label>Rasio video
+        <select value={selected.aspect_ratios.includes(ratio)?ratio:selected.aspect_ratios[0]} onChange={event=>setRatio(event.target.value)}>{selected.aspect_ratios.map(value=><option key={value} value={value}>{value}</option>)}</select>
       </label>}
       {selected&&selected.id==="upscale_video"&&<label>FPS video hasil
         <select value={fps} onChange={event=>setFps(event.target.value)}><option value="60">60 FPS</option><option value="30">30 FPS</option></select>
