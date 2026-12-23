@@ -115,7 +115,7 @@ export async function GET(req:NextRequest){
  const db=dbAdmin();
  const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,source,reference_files,generation_options,created_at,error_message,token_reference,duration_seconds").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
  if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});
- if(job.status==="completed"&&job.result_url){await deliverTelegramVideo(db,job,job.result_url);const {data:latest}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();const latestOptions=latest?.generation_options||{};return NextResponse.json({ok:true,job:{id:job.id,status:"completed",progress:100,url:job.result_url,telegram_video_sent:Boolean(latestOptions._kazama_telegram_video_sent_at),telegram_video_delivery_pending:Boolean(latestOptions._kazama_telegram_delivery_claimed_at&&!latestOptions._kazama_telegram_video_sent_at)}});}
+ if(job.status==="succeeded"&&job.result_url){await deliverTelegramVideo(db,job,job.result_url);const {data:latest}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();const latestOptions=latest?.generation_options||{};return NextResponse.json({ok:true,job:{id:job.id,status:"succeeded",progress:100,url:job.result_url,telegram_video_sent:Boolean(latestOptions._kazama_telegram_video_sent_at),telegram_video_delivery_pending:Boolean(latestOptions._kazama_telegram_delivery_claimed_at&&!latestOptions._kazama_telegram_video_sent_at)}});}
  if(job.status==="failed"&&!job.provider_job_id&&!job.provider_task_id)return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:job.error_message||"Video belum berhasil diproses."}});
  try{
   const remote=await fetchProviderStatus(String(job.provider_job_id||job.provider_task_id||""));
@@ -154,14 +154,14 @@ export async function GET(req:NextRequest){
    newOptions={...newOptions,result_storage_path:stored.path,result_storage_bucket:"universeai-results",_kazama_web_ready_at:savedAt,_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:savedAt};
    storedResultUrl=internalVideoResultUrl(job.id);
   }
-  const update:any={status:reportedDone?"completed":"processing",result_url:storedResultUrl,error_message:reportedDone?null:job.status==="failed"?job.error_message:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
+  const update:any={status:reportedDone?"succeeded":"processing",result_url:storedResultUrl,error_message:reportedDone?null:job.status==="failed"?job.error_message:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
   const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
   if(updateError)throw updateError;
   if(reportedDone){job.generation_options=newOptions;await cleanupPosbotReferences(db,job.reference_files);await deliverTelegramVideo(db,job,storedResultUrl||url);}
   const {data:latestMeta}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();
   const telegramVideoSent=Boolean(latestMeta?.generation_options?._kazama_telegram_video_sent_at);
   const telegramDeliveryPending=Boolean(latestMeta?.generation_options?._kazama_telegram_delivery_claimed_at&&!telegramVideoSent);
-  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"completed":"processing",progress:nextProgress,url:reportedDone?storedResultUrl:null,telegram_video_sent:telegramVideoSent,telegram_video_delivery_pending:telegramDeliveryPending}});
+  return NextResponse.json({ok:true,job:{id:job.id,status:reportedDone?"succeeded":"processing",progress:nextProgress,url:reportedDone?storedResultUrl:null,telegram_video_sent:telegramVideoSent,telegram_video_delivery_pending:telegramDeliveryPending}});
  }catch(error){
   return NextResponse.json({ok:false,error:"Status video belum dapat diperbarui."},{status:502});
  }
