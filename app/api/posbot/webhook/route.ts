@@ -1,4 +1,5 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
+import { storeProviderVideo, internalVideoResultUrl } from "@/lib/video-result-storage";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -100,17 +101,22 @@ export async function POST(req: NextRequest) {
       .eq("provider_job_id", jobId).eq("provider", "posbot").maybeSingle();
     if (error || !job) return NextResponse.json({ ok: false, error: "Task not found" }, { status: 404 });
 
+    const stored = await storeProviderVideo(db, job.id, url);
+    const now = new Date().toISOString();
     const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
+    const storedOptions = { ...options, result_storage_path: stored.path, result_storage_bucket: "universeai-results", _kazama_web_ready_at: now, _kazama_video_storage_state: "temporary", _kazama_video_temp_saved_at: now, progress: 100, progress_source: "provider", last_provider_status: status, provider_completed_at: now, progress_updated_at: now };
+    const resultUrl = internalVideoResultUrl(job.id);
     const { error: updateError } = await db.from("generation_jobs").update({
       status: "completed",
-      result_url: url,
+      result_url: resultUrl,
       error_message: null,
-      generation_options: { ...options, progress: 100, progress_source: "provider", last_provider_status: status, provider_completed_at: new Date().toISOString(), progress_updated_at: new Date().toISOString() },
-      updated_at: new Date().toISOString()
+      generation_options: storedOptions,
+      updated_at: now
     }).eq("id", job.id).eq("user_id", job.user_id);
     if (updateError) throw updateError;
 
-    const deliveredToTelegram = await deliverTelegramVideo(db, job, url);
+    job.generation_options = storedOptions;
+    const deliveredToTelegram = await deliverTelegramVideo(db, job, resultUrl);
     return NextResponse.json({ ok: true, status: "completed", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
     console.error("[KAZAMA] Completion callback failed", error);
