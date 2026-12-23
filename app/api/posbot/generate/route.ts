@@ -131,7 +131,9 @@ export async function GET(req:NextRequest){
   const nextProgress=reportedDone?100:Math.max(prior,providerPct===null?estimated:providerPct);
   const timeoutSeconds=timeoutForModel(String(options.model_id||job.model),Number(job.duration_seconds||options.duration||0));
   const started=Date.parse(String(options.started_at||job.created_at||""));
-  const completedAt=Date.parse(String(options.provider_completed_at||""));\n  const completionGraceExpired=done&&!url&&Number.isFinite(completedAt)&&(now-completedAt)/1000>10*60;\n  const expired=Number.isFinite(started)&&(now-started)/1000>timeoutSeconds&&!done||completionGraceExpired;
+  const completedAt=Date.parse(String(options.provider_completed_at||""));
+  const completionGraceExpired=done&&!url&&Number.isFinite(completedAt)&&(now-completedAt)/1000>10*60;
+  const expired=Number.isFinite(started)&&(now-started)/1000>timeoutSeconds&&!done||completionGraceExpired;
   if(failed||expired){
    const reason=failed?"Video tidak berhasil diproses oleh layanan.":"Proses video melewati batas waktu. Silakan coba kembali.";
    const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status},updated_at:new Date(now).toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("token_reference").maybeSingle();
