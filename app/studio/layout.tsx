@@ -9,7 +9,7 @@ export default async function StudioLayout({ children }: Readonly<{ children: Re
   return <>
     <header className="shell topbar customer-topbar">
       <Link className="brand" href="/">KAZAMA AI</Link>
-      <nav className="nav" aria-label="Navigasi pelanggan"><Link href="/">Beranda</Link><span>{user.email}</span><CustomerLogoutButton /></nav>
+      <nav className="nav customer-nav" aria-label="Navigasi pelanggan"><Link href="/studio">Dashboard</Link><Link href="/studio/generator">Video Generator</Link><Link href="/studio/history">Riwayat Generate</Link><Link href="/studio/balance">Riwayat Saldo</Link><Link href="/studio/account">Akun</Link><span>{user.email}</span><CustomerLogoutButton /></nav>
     </header>
     {children}
   </>;
