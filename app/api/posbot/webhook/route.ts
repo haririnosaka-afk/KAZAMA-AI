@@ -85,10 +85,11 @@ export async function POST(req: NextRequest) {
   let body: any = {};
   try { body = await req.json(); } catch {}
   const jobId = String(body.job_id || body.job_code || body.task_id || body.id || body.data?.job_id || "");
-  if (!jobId) return NextResponse.json({ ok: false, error: "Missing job id" }, { status: 400 });
+  const kazamaJobId = String(req.nextUrl.searchParams.get("kazama_job_id") || "");
+  if (!jobId && !kazamaJobId) return NextResponse.json({ ok: false, error: "Missing job reference" }, { status: 400 });
 
   try {
-    const remote = await providerJob(jobId).catch(() => body);
+    const remote = jobId ? await providerJob(jobId).catch(() => body) : body;
     const rawStatus = remote.status || remote.data?.status || remote.job?.status || body.status || body.data?.status || "";
     const status = String(rawStatus).toLowerCase();
     if (normalizeProviderStatus(status) !== "succeeded") {
@@ -100,13 +101,13 @@ export async function POST(req: NextRequest) {
     const db = dbAdmin();
     const { data: job, error } = await db.from("generation_jobs")
       .select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id")
-      .eq("id", String(req.nextUrl.searchParams.get("kazama_job_id") || "") || "__no_job__").eq("provider", "posbot").maybeSingle();
+      .eq("id", kazamaJobId || "__no_job__").eq("provider", "posbot").maybeSingle();
     let matchedJob = job;
     if (!matchedJob) {
       const fallback = await db.from("generation_jobs").select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id").eq("provider_job_id", jobId).eq("provider", "posbot").maybeSingle();
       matchedJob = fallback.data;
     }
-    if (matchedJob && !matchedJob.provider_job_id) await db.from("generation_jobs").update({provider_job_id:jobId,provider_task_id:jobId,status:"processing"}).eq("id",matchedJob.id);
+    if (matchedJob && jobId && !matchedJob.provider_job_id) await db.from("generation_jobs").update({provider_job_id:jobId,provider_task_id:jobId,status:"processing"}).eq("id",matchedJob.id);
     const jobRecord = matchedJob;
     if (!jobRecord) return NextResponse.json({ ok: false, error: "Task not found" }, { status: 404 });
 
