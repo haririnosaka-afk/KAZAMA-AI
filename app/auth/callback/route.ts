@@ -61,18 +61,22 @@ export async function GET(request: NextRequest) {
   }
 
   let destination = requestedDestination;
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error("[KAZAMA AUTH CALLBACK] Admin profile lookup failed", safeAuthError(profileError));
+  // The configured admin email is authoritative; avoid a profiles query that
+  // may be blocked by database function permissions/RLS on the login path.
+  if (isKazamaAdmin(user, null)) {
+    destination = "/admin";
+  } else {
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profileError) {
+      console.error("[KAZAMA AUTH CALLBACK] Admin profile lookup failed", safeAuthError(profileError));
+    }
+    if (isKazamaAdmin(user, profile)) destination = "/admin";
+    else if (destination === "/admin") destination = "/studio";
   }
-
-  if (isKazamaAdmin(user, profile)) destination = "/admin";
-  else if (destination === "/admin") destination = "/studio";
 
   const publicOrigin = process.env.NEXT_PUBLIC_SITE_URL
     ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin
