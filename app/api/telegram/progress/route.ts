@@ -34,7 +34,11 @@ async function providerStatus(id:string) {
   throw new Error("Task unavailable");
 }
 function progressBar(p:number) { const n=Math.max(0,Math.min(10,Math.round(p/10))); return "▓".repeat(n)+"░".repeat(10-n); }
+function normalizeTelegramText(value:string):string {
+  return String(value||"").replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\n");
+}
 async function editTelegram(chatId:number,messageId:number,text:string) {
+  text=normalizeTelegramText(text);
   const token=String(process.env.TELEGRAM_BOT_TOKEN||"");
   if(!token) throw new Error("Bot unavailable");
   const response=await fetch("https://api.telegram.org/bot"+token+"/editMessageText",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,message_id:messageId,text,disable_web_page_preview:true}),cache:"no-store",signal:AbortSignal.timeout(20000)});
