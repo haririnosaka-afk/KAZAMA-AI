@@ -51,11 +51,16 @@ export async function GET(req: NextRequest) {
       method: "GET",
       headers,
       cache: "no-store",
-      redirect: "error",
+      redirect: "follow",
       
     }, { attempts: 3, timeoutMs: 60000, baseDelayMs: 1000 });
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503 });
+    }
+    const finalHost = new URL(upstream.url || parsed.toString()).hostname.toLowerCase();
+    if (finalHost !== "cdn.posbot.web.id" && !finalHost.endsWith(".posbot.web.id")) {
+      await upstream.body.cancel().catch(() => undefined);
+      return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 502 });
     }
 
     const responseHeaders = new Headers({
