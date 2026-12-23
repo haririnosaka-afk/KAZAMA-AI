@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
-import { internalVideoResultUrl } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
+import { fetchWithRetry } from "@/lib/universal-provider-engine";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,7 +26,7 @@ async function providerStatus(id:string) {
   const key=String(process.env.POSBOT_API_KEY||"").trim();
   if(!key) throw new Error("Unavailable");
   for(const path of ["/jobs/"+encodeURIComponent(id),"/status/"+encodeURIComponent(id)]) {
-    const response=await fetch(BASE+path,{headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(20000)});
+    const response=await fetchWithRetry(BASE+path,{headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store"},{attempts:3,timeoutMs:20000,baseDelayMs:1000});
     const raw=await response.text(); let data:any={}; try{data=raw?JSON.parse(raw):{};}catch{}
     if(response.status===404||response.status===405) continue;
     if(!response.ok) throw new Error("Status unavailable");
