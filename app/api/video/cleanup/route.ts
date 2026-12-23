@@ -40,7 +40,7 @@ export async function POST(req:NextRequest) {
   const db = dbAdmin();
   const { data: jobs, error } = await db.from("generation_jobs")
     .select("id,user_id,provider_job_id,model,status,result_url,generation_options")
-    .eq("provider","posbot").in("status",["completed","failed"])
+    .eq("provider","posbot").in("status",["succeeded","failed"])
     .order("updated_at",{ascending:true}).limit(200);
   if (error) return NextResponse.json({ok:false},{status:500});
   let retried = 0, permanent = 0, removed = 0;
@@ -65,7 +65,7 @@ export async function POST(req:NextRequest) {
             options = {...options,result_storage_path:null,_kazama_storage_pending:true,_kazama_video_storage_state:"temporary",_kazama_video_temp_saved_at:savedAt};
           }
           options = {...options,_kazama_web_ready_at:savedAt,progress:100,progress_source:"provider",last_provider_status:remoteStatus,provider_completed_at:savedAt};
-          const {error:recoverError}=await db.from("generation_jobs").update({status:"completed",result_url:storedUrl,error_message:null,generation_options:options,updated_at:savedAt}).eq("id",job.id).eq("status","failed");
+          const {error:recoverError}=await db.from("generation_jobs").update({status:"succeeded",result_url:storedUrl,error_message:null,generation_options:options,updated_at:savedAt}).eq("id",job.id).eq("status","failed");
           if (recoverError) throw recoverError;
           job.status = "completed"; job.result_url = storedUrl; job.generation_options = options;
           const delivered = await deliverTelegramVideo(db,job,storedUrl);
@@ -77,7 +77,7 @@ export async function POST(req:NextRequest) {
       }
       continue;
     }
-    if (job.status !== "completed" || !job.result_url) continue;
+    if (job.status !== "succeeded" || !job.result_url) continue;
     let path = String(options.result_storage_path || "");
     if (!path && options._kazama_storage_pending && job.provider_job_id) {
       try {
