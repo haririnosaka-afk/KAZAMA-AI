@@ -194,7 +194,7 @@ export default function CustomerVideoGeneratorPage() {
         <button className="button secondary" type="button" disabled={busy||(!images.length&&!videos.length&&!audios.length&&!prompt)} onClick={resetForm}>Kosongkan formulir</button>
       </div>
       {status&&<p className="notice">{status} {busy&&progress>0?progress+"%":""}</p>}
-      {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#8b5cf6",transition:"width .3s"}}/></div>}
+      {busy&&<div style={{height:8,background:"#273449",borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"#2879d8",transition:"width .3s"}}/></div>}
       {resultUrl&&<div className="panel"><h2>Video berhasil dibuat</h2><video src={resultUrl} controls playsInline style={{width:"100%",borderRadius:12}}/><p className="notice">Video diputar langsung di KAZAMA AI.</p></div>}
     </form>
   </main>;
