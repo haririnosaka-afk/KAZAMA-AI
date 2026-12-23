@@ -53,7 +53,7 @@ export async function GET(req:NextRequest) {
   if(!expected||supplied!==expected) return NextResponse.json({ok:false},{status:401});
   const db=dbAdmin();
   const {data:jobs,error}=await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,model,status,created_at,generation_options,result_url")
+    .select("id,user_id,provider_job_id,provider_task_id,model,status,created_at,generation_options,result_url,reference_files")
     .eq("provider","posbot").in("status",["queued","pending","submitted","processing","running","succeeded"])
     .order("created_at",{ascending:true}).limit(100);
   if(error) return NextResponse.json({ok:false},{status:500});
@@ -89,6 +89,7 @@ export async function GET(req:NextRequest) {
       continue;
     }
     if(FAILED.includes(state)) {
+      await cleanupProviderInputFiles(db,job.reference_files);
       if(chatId>0&&messageId>0) try{await editTelegram(chatId,messageId,"❌ Video belum berhasil diproses. Silakan hubungi admin KAZAMA AI.\\nID riwayat: "+job.id);}catch{}
       failed++;
       continue;
