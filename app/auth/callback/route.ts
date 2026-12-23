@@ -7,30 +7,75 @@ function safeDestination(value: string | null) {
   return ["/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account", "/admin"].includes(value || "") ? value! : "/studio";
 }
 
+function safeAuthError(error: unknown) {
+  if (!error || typeof error !== "object") return { message: "Unknown authentication error" };
+  const value = error as { name?: unknown; code?: unknown; status?: unknown; message?: unknown };
+  return {
+    name: typeof value.name === "string" ? value.name : undefined,
+    code: typeof value.code === "string" ? value.code : undefined,
+    status: typeof value.status === "number" ? value.status : undefined,
+    message: typeof value.message === "string" ? value.message.slice(0, 300) : undefined,
+  };
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const requestedDestination = safeDestination(requestUrl.searchParams.get("next"));
+
+  if (!code) {
+    console.error("[KAZAMA AUTH CALLBACK] Missing authorization code", {
+      hasError: requestUrl.searchParams.has("error"),
+      error: requestUrl.searchParams.get("error"),
+      errorDescription: requestUrl.searchParams.get("error_description")?.slice(0, 200) ?? null,
+    });
+    return NextResponse.redirect(new URL("/login?auth_error=1", requestUrl.origin));
+  }
+
   const jar = await cookies();
-  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    cookies: {
-      getAll() { return jar.getAll(); },
-      setAll(values: Array<{ name: string; value: string; options?: any }>) {
-        try { values.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch {}
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return jar.getAll();
+        },
+        setAll(values: Array<{ name: string; value: string; options?: any }>) {
+          values.forEach(({ name, value, options }) => jar.set(name, value, options));
+        },
       },
     },
-  });
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) return NextResponse.redirect(new URL("/login?auth_error=1", requestUrl.origin));
+  );
+
+  const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+  if (exchangeError) {
+    console.error("[KAZAMA AUTH CALLBACK] Code exchange failed", safeAuthError(exchangeError));
+    return NextResponse.redirect(new URL("/login?auth_error=1", requestUrl.origin));
   }
-  const { data: { user } } = await supabase.auth.getUser();
+
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) {
+    console.error("[KAZAMA AUTH CALLBACK] Session verification failed", safeAuthError(userError));
+    return NextResponse.redirect(new URL("/login?auth_error=1", requestUrl.origin));
+  }
+
   let destination = requestedDestination;
-  if (user) {
-    const { data: profile } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
-    if (isKazamaAdmin(user, profile)) destination = "/admin";
-    else if (destination === "/admin") destination = "/studio";
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("is_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error("[KAZAMA AUTH CALLBACK] Admin profile lookup failed", safeAuthError(profileError));
   }
-  const publicOrigin = process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin : requestUrl.origin;
+
+  if (isKazamaAdmin(user, profile)) destination = "/admin";
+  else if (destination === "/admin") destination = "/studio";
+
+  const publicOrigin = process.env.NEXT_PUBLIC_SITE_URL
+    ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin
+    : requestUrl.origin;
   return NextResponse.redirect(new URL(destination, publicOrigin));
 }
