@@ -2,30 +2,27 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+function safeDestination(value: string | null) {
+  return value === "/studio" || value === "/admin" ? value : "/";
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
-  const next = requestUrl.searchParams.get("next") || "/studio";
-  const destination = next.startsWith("/") && !next.startsWith("//") ? next : "/studio";
-
+  const destination = safeDestination(requestUrl.searchParams.get("next"));
   if (code) {
     const jar = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() { return jar.getAll(); },
-          setAll(values: Array<{ name: string; value: string; options?: any }>) {
-            try { values.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch {}
-          },
+    const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      cookies: {
+        getAll() { return jar.getAll(); },
+        setAll(values: Array<{ name: string; value: string; options?: any }>) {
+          try { values.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch {}
         },
       },
-    );
-    await supabase.auth.exchangeCodeForSession(code);
+    });
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) return NextResponse.redirect(new URL("/login?auth_error=1", requestUrl.origin));
   }
-
-  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  const publicOrigin = configuredSiteUrl ? new URL(configuredSiteUrl).origin : requestUrl.origin;
+  const publicOrigin = process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin : requestUrl.origin;
   return NextResponse.redirect(new URL(destination, publicOrigin));
 }

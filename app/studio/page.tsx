@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -29,7 +28,6 @@ export default function StudioPage() {
   const [progress,setProgress]=useState(0);
   const [resultUrl,setResultUrl]=useState("");
   const [error,setError]=useState("");
-  const [email,setEmail]=useState("");
 
   useEffect(()=>{
     let alive=true;
@@ -43,7 +41,6 @@ export default function StudioPage() {
         ]);
         if(!alive)return;
         if(!result.data.user){router.replace("/login");return;}
-        setEmail(result.data.user.email||"");
       } catch(e:any) {
         if(alive)setError(e?.message||"Studio belum dapat dibuka. Silakan coba kembali.");
       } finally {
@@ -148,7 +145,7 @@ export default function StudioPage() {
   if(authLoading)return <main className="shell"><section className="panel" style={{maxWidth:620,margin:"48px auto",textAlign:"center"}}><p className="notice">Memeriksa akun dan menyiapkan Studio...</p><button type="button" className="button secondary" onClick={()=>window.location.reload()}>Muat ulang</button></section></main>;
   return (
     <main className="shell">
-      <header className="topbar"><Link className="brand" href="/">KAZAMA AI</Link><nav className="nav"><Link href="/">Beranda</Link><span>{email}</span><button type="button" className="textButton" onClick={async()=>{await createSupabaseBrowserClient().auth.signOut();router.replace("/login");}}>Keluar</button></nav></header>
+      
       <section className="hero" style={{maxWidth:900,paddingTop:48}}>
         <div className="eyebrow">STUDIO KREATIF KAZAMA AI</div><h1 style={{fontSize:"clamp(38px,7vw,58px)"}}>Studio Video AI</h1>
         <p>Pilih salah satu dari 10 model video. Harga akan dipotong dari saldo saat proses dimulai.</p>

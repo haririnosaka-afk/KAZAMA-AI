@@ -138,3 +138,17 @@ form.panel .notice[role="alert"] {
   form.panel > .actions .button { flex: 1 1 100%; }
   form.panel .notice[style] { overflow-wrap: anywhere; }
 }
+
+
+/* Distinct navigation shells for the customer and admin areas */
+.admin-brand-label { display:inline-block; margin-left:8px; padding:4px 7px; border:1px solid rgba(196,181,253,.35); border-radius:6px; color:#c4b5fd; font-size:10px; letter-spacing:.14em; vertical-align:middle; }
+.admin-topbar { border-bottom-color:rgba(196,181,253,.28); }
+.admin-account { max-width:min(34vw,220px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.customer-topbar { margin-bottom:0; }
+.admin-login-shell .hero { padding-top:64px; }
+.admin-login-shell .panel { max-width:520px; }
+@media (max-width:600px) {
+  .admin-brand-label { margin-left:4px; font-size:9px; }
+  .admin-account { max-width:28vw; }
+  .admin-topbar .nav, .customer-topbar .nav { gap:9px; }
+}
