@@ -56,11 +56,17 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     // Reuse a previously staged file after a failed Telegram attempt.
     if (!tempPath) {
       const parsed = new URL(videoUrl);
-      if (parsed.protocol !== "https:") throw new Error("Unsafe result URL");
+      const allowedHost = (host: string) => host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id");
+      if (parsed.protocol !== "https:" || !allowedHost(parsed.hostname.toLowerCase())) throw new Error("Unsafe result URL");
       const media = await fetchWithRetry(parsed.toString(), { cache: "no-store", redirect: "follow" }, {
         attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
       });
-      if (!media.ok || !media.body) throw new Error("Video download failed");
+      const finalHost = new URL(media.url || parsed.toString()).hostname.toLowerCase();
+      if (!allowedHost(finalHost)) {
+        await media.body?.cancel().catch(() => undefined);
+        throw new Error("Video download redirected to an untrusted host");
+      }
+      if (!media.ok || !media.body) throw new Error("Video download failed (HTTP " + media.status + ")");
       type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
       const declaredLength = Number(media.headers.get("content-length") || 0);
