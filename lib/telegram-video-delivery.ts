@@ -58,15 +58,67 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       const parsed = new URL(videoUrl);
       const allowedHost = (host: string) => host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id");
       if (parsed.protocol !== "https:" || !allowedHost(parsed.hostname.toLowerCase())) throw new Error("Unsafe result URL");
-      const media = await fetchWithRetry(parsed.toString(), { cache: "no-store", redirect: "follow" }, {
+      let effectiveVideoUrl = parsed.toString();
+      let media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
         attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
       });
-      const finalHost = new URL(media.url || parsed.toString()).hostname.toLowerCase();
+
+      // Provider result URLs can briefly return 404 while the output is being published.
+      // Refresh the task status instead of repeatedly downloading the same stale URL.
+      if (media.status === 404 && job.provider_job_id) {
+        await media.body?.cancel().catch(() => undefined);
+        const apiKey = String(process.env.POSBOT_API_KEY || "").trim();
+        if (apiKey) {
+          const extractUrl = (value: any): string => {
+            const candidates = [
+              value?.result_url, value?.video_url, value?.output_url, value?.download_url, value?.file_url, value?.url,
+              value?.result?.url, value?.result?.video_url, value?.result?.result_url,
+              value?.output?.url, value?.data?.result_url, value?.data?.video_url,
+              value?.data?.output_url, value?.data?.url, value?.data?.result?.url,
+              value?.data?.result?.video_url, value?.data?.output?.url,
+              value?.job?.result_url, value?.job?.video_url, value?.job?.result?.url,
+              value?.data?.job?.result_url, value?.data?.job?.video_url, value?.data?.job?.result?.url
+            ];
+            return String(candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item)) || "");
+          };
+          for (const endpoint of ["/jobs/", "/status/"]) {
+            try {
+              const refreshed = await fetchWithRetry(
+                "https://api.posbot.web.id/api/v1" + endpoint + encodeURIComponent(String(job.provider_job_id)),
+                { headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" }, cache: "no-store" },
+                { attempts: 2, timeoutMs: 20000, baseDelayMs: 1000 }
+              );
+              if (!refreshed.ok) continue;
+              const payload = await refreshed.json().catch(() => ({}));
+              const freshUrl = extractUrl(payload);
+              if (!freshUrl) continue;
+              const freshParsed = new URL(freshUrl);
+              if (freshParsed.protocol !== "https:" || !allowedHost(freshParsed.hostname.toLowerCase())) continue;
+              effectiveVideoUrl = freshParsed.toString();
+              media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
+                attempts: 3, timeoutMs: 60000, baseDelayMs: 1500
+              });
+              if (media.status !== 404) break;
+              await media.body?.cancel().catch(() => undefined);
+            } catch {
+              // Try the provider's alternate status endpoint.
+            }
+          }
+        }
+      }
+      const finalHost = new URL(media.url || effectiveVideoUrl).hostname.toLowerCase();
       if (!allowedHost(finalHost)) {
         await media.body?.cancel().catch(() => undefined);
         throw new Error("Video download redirected to an untrusted host");
       }
       if (!media.ok || !media.body) throw new Error("Video download failed (HTTP " + media.status + ")");
+      if (effectiveVideoUrl !== parsed.toString()) {
+        const refreshedOptions = { ...options, provider_result_url: effectiveVideoUrl };
+        const { error: refreshedSaveError } = await db.from("generation_jobs").update({ result_url: effectiveVideoUrl, generation_options: refreshedOptions })
+          .eq("id", job.id).eq("user_id", job.user_id);
+        if (refreshedSaveError) throw refreshedSaveError;
+        options = refreshedOptions;
+      }
       type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
       const declaredLength = Number(media.headers.get("content-length") || 0);
