@@ -26,7 +26,11 @@ async function identity(req: NextRequest) {
     if (linked.error || native.error) throw new Error("Akun Telegram belum dapat diperiksa.");
     const userId = String(linked.data?.user_id || native.data?.user_id || "");
     if (!userId) throw Object.assign(new Error("Akun Telegram belum siap. Ketik /start terlebih dahulu."), { status: 401 });
-    return { db, userId, source: "telegram" as const, isAdmin: false };
+    const { data: profile, error: profileError } = await db.from("profiles").select("is_admin,email").eq("id", userId).maybeSingle();
+    if (profileError) throw profileError;
+    const adminEmail = String(process.env.KAZAMA_ADMIN_EMAIL || "").toLowerCase();
+    const isAdmin = profile?.is_admin === true || (!!adminEmail && String(profile?.email || "").toLowerCase() === adminEmail);
+    return { db, userId, source: "telegram" as const, isAdmin };
   }
   const auth = await supabaseServer();
   const { data: { user }, error } = await auth.auth.getUser();
