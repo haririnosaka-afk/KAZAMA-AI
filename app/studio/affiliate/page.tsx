@@ -69,7 +69,7 @@ export default function AffiliatePage() {
         </form>
       </section>
       <section className="panel" style={{marginBottom:18}}><h2>Riwayat komisi</h2>
-        {data.commissions.length ? data.commissions.map((x:any)=><article key={x.id} style={{borderTop:"1px solid var(--border)",padding:"12px 0"}}><strong>+{money(x.amount_idr)}</strong><p className="notice">Top-up referral {money(x.topup_amount_idr || 0)} · {Number(x.commission_rate_percent || 10)}% · {date(x.created_at)}</p></article>) : <p className="notice">Belum ada komisi.</p>}
+        {data.commissions.length ? data.commissions.map((x:any)=><article key={x.id} style={{borderTop:"1px solid var(--border)",padding:"12px 0"}}><strong>+{money(x.amount_idr)}</strong><p className="notice">Top-up referral {x.topup_amount_idr ? money(x.topup_amount_idr) : "Riwayat lama"} · {Number(x.commission_rate_percent || 10)}% · {date(x.created_at)}</p></article>) : <p className="notice">Belum ada komisi.</p>}
       </section>
       <section className="panel" style={{marginBottom:18}}><h2>Daftar referral</h2>
         {data.referrals.length ? data.referrals.map((x:any)=><article key={x.id} style={{borderTop:"1px solid var(--border)",padding:"12px 0"}}><strong>Referral terdaftar</strong><p className="notice">Status {x.status} · Komisi terkumpul {money(x.commission_idr || 0)} · {date(x.created_at)}</p></article>) : <p className="notice">Belum ada teman yang bergabung.</p>}
