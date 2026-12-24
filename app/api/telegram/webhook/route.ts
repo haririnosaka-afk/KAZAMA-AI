@@ -539,15 +539,15 @@ async function showCredits(chatId: number, telegramId: number) {
   ];
   const rows: any[] = [];
   for (let i = 0; i < packages.length; i += 2) {
-    rows.push(packages.slice(i, i + 2).map(([name, credits, price], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · " + (Number(price) / 1000) + "K", callback_data: "topup_qris:" + (i + offset) })));
+    rows.push(packages.slice(i, i + 2).map(([name, credits], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · Rp" + Number(credits).toLocaleString("id-ID"), callback_data: "topup_qris:" + (i + offset) })));
   }
   const pendingGenerator = await readFlow(telegramId);
   if (pendingGenerator?.provider === "posbot" && pendingGenerator.step === "confirm") rows.push([{ text: "↩️ Lanjutkan Buat Video", callback_data: "pb_check_balance" }]);
   rows.push([{ text: "🆘 Bantuan Pembayaran", callback_data: "support_category:payment_issue" }, { text: "↩️ Menu Utama", callback_data: "open_menu" }]);
   await say(chatId,
     "💳 SALDO & ISI ULANG\n\nSaldo tersedia: Rp" + account.credits.toLocaleString("id-ID") + "\n\nPAKET ISI SALDO KAZAMA AI\n" +
-    packages.map(([name, credits, price]) => "• " + name + ": Saldo Rp" + Number(credits).toLocaleString("id-ID") + " · Bayar Rp" + Number(price).toLocaleString("id-ID")).join("\n") +
-    "\n\nIsi saldo diproses otomatis setelah pembayaran QRIS terverifikasi.",
+    packages.map(([name, credits]) => "• " + name + ": Rp" + Number(credits).toLocaleString("id-ID")).join("\n") +
+    "\n\nNominal pembayaran akhir ditampilkan setelah kamu memilih paket dan QRIS dibuat.",
     { inline_keyboard: rows }
   );
 }
