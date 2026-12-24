@@ -487,7 +487,7 @@ async function showAffiliate(chatId: number, telegramId: number, origin: string)
     "Teman terdaftar: " + Number(data.stats.friends || 0).toLocaleString("id-ID") + "\n" +
     "Saldo komisi Telegram: Rp" + Number(data.account.balance_idr || 0).toLocaleString("id-ID") + "\n" +
     "Total komisi: Rp" + Number(data.stats.earned_idr || 0).toLocaleString("id-ID") + "\n\n" +
-    "Komisi 5% dari top up pertama minimal Rp50.000 setelah teman memakai layanan minimal Rp20.000. Maksimal Rp5.000 per teman dan Rp50.000 per bulan. Minimal penarikan Rp50.000.\n\n" +
+    "Komisi 10% dari setiap top-up berhasil oleh teman yang kamu undang. Berlaku seumur hidup selama teman menggunakan akun yang sama. Tidak ada batas komisi bulanan. Minimal penarikan Rp50.000.\n\n" +
     "Penarikan tidak langsung dikirim. Setiap pengajuan menunggu pemeriksaan dan persetujuan admin terlebih dahulu.\n\n" +
     "RIWAYAT PENARIKAN\n" + (recent || "Belum ada pengajuan penarikan.") + "\n\nSaldo affiliate Telegram terpisah dari Website.",
     { inline_keyboard: [
