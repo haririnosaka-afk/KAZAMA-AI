@@ -50,7 +50,8 @@ Jangan pernah menaruh API key provider di browser. Semua request provider harus 
 ## Penyimpanan
 
 - Input: Supabase Storage `universeai-inputs`, sementara.
-- Output Web: tidak disimpan di Supabase; URL provider langsung pada job dan diputar melalui proxy KAZAMA.\n- Output Telegram: salinan sementara di `universeai-results`, hanya untuk proses pengiriman; hapus setelah Telegram mengonfirmasi berhasil. Jika gagal, simpan sementara untuk retry.
+- Output Web: tidak disimpan di Supabase; URL provider langsung pada job dan diputar melalui proxy KAZAMA.
+- Output Telegram: salinan sementara di `universeai-results`, hanya untuk proses pengiriman; hapus setelah Telegram mengonfirmasi berhasil. Jika gagal, simpan sementara untuk retry.
 - Database: gunakan tabel/kolom job yang sudah ada. KUPE tidak memerlukan migration atau perubahan schema.
 - Riwayat lama yang memiliki `generation_options.result_storage_path` tetap didukung oleh endpoint hasil agar video lama tidak rusak.
 
@@ -61,7 +62,8 @@ Jangan pernah menaruh API key provider di browser. Semua request provider harus 
 - `app/api/posbot/webhook/route.ts`: callback dan korelasi ID job.
 - `app/api/telegram/progress/route.ts`: pemantauan job untuk Telegram.
 - `app/api/video/result/route.ts`: proxy video provider melalui KAZAMA.
-- `lib/telegram-video-delivery.ts`: staging sementara hasil Telegram, retry dari file yang sama, penanda sukses, validasi host unduhan, dan cleanup setelah konfirmasi Telegram.\n- `app/api/telegram/progress/route.ts`: menyelaraskan status gagal dengan job, melakukan refund melalui mekanisme yang sudah ada, dan tidak menyatakan video terkirim jika pengiriman masih gagal.
+- `lib/telegram-video-delivery.ts`: staging sementara hasil Telegram, retry dari file yang sama, penanda sukses, validasi host unduhan, dan cleanup setelah konfirmasi Telegram.
+- `app/api/telegram/progress/route.ts`: menyelaraskan status gagal dengan job, melakukan refund melalui mekanisme yang sudah ada, dan tidak menyatakan video terkirim jika pengiriman masih gagal.
 - `app/api/posbot/upload/route.ts`: penyimpanan sementara input.
 
 ## Batasan PosBot yang perlu diketahui
