@@ -89,7 +89,7 @@ function estimateProgress(job: any) {
 function safeCustomerError(error: any) {
   const status = Number(error?.status || 0);
   const reason = String(error?.reason || "").toLowerCase();
-  if (status === 402 || reason.includes("insufficient_balance")) return "Saldo KAZAMA AI tidak mencukupi untuk membuat video.";
+  if (status === 402 || reason.includes("insufficient_balance")) return "Layanan video sedang belum dapat memproses permintaan. Silakan coba kembali nanti.";
   if (status === 403 || reason.includes("model_not_allowed")) return "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin.";
   if (status === 429) return "Permintaan sedang ramai. Tunggu sebentar lalu coba kembali.";
   if (status === 400) return "Input belum sesuai ketentuan model. Periksa prompt dan file referensi.";
