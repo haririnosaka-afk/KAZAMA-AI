@@ -943,7 +943,7 @@ async function handlePromptTextFile(chatId: number, telegramId: number, origin: 
   const fileName = String(document.file_name || "");
   if (!/\.txt$/i.test(fileName) || !document.file_id) return false;
   const flow = await readFlow(telegramId);
-  if (!flow || flow.step !== "prompt" || !["seedance", "universeai", "posbot"].includes(String(flow.provider || ""))) {
+  if (!flow || flow.step !== "prompt" || !["seedance", "universeai", "posbot", "kupe_sml"].includes(String(flow.provider || ""))) {
     await say(chatId, "File .txt bisa digunakan saat bot sedang meminta prompt. Mulai atau lanjutkan generator sampai muncul instruksi TULIS PROMPT VIDEO, lalu kirim file .txt.");
     return true;
   }
@@ -1734,7 +1734,9 @@ export async function POST(req: NextRequest) {
       try {
         const activeFlow = telegramId ? await readFlow(telegramId).catch(() => null) : null;
         const mappedMessage = customerSafeTelegramError(detail);
-        const safeMessage = activeFlow?.provider === "posbot" || (activeFlow?.provider !== "universeai" && /posbot/i.test(mappedMessage))
+        const safeMessage = activeFlow?.provider === "kupe_sml"
+          ? "Permintaan video belum berhasil diproses. Periksa prompt dan referensi, lalu coba lagi. Jika masih gagal, hubungi admin KAZAMA AI."
+          : activeFlow?.provider === "posbot" || (activeFlow?.provider !== "universeai" && /posbot/i.test(mappedMessage))
           ? "Permintaan video belum berhasil diproses. Periksa prompt dan referensi, lalu coba lagi. Jika masih gagal, hubungi admin KAZAMA AI."
           : mappedMessage;
         await say(chatId, "⚠️ " + safeMessage);
