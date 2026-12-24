@@ -8,9 +8,9 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function CreatorVideoPage() {
   const [modelId, setModelId] = useState(CREATOR_MODELS[0].id);
-  const [quality, setQuality] = useState(CREATOR_MODELS[0].qualities[0]);
-  const [duration, setDuration] = useState(String(CREATOR_MODELS[0].durations[0]));
-  const [aspect, setAspect] = useState(CREATOR_MODELS[0].aspectRatios[0]);
+  const [quality, setQuality] = useState(CREATOR_MODELS[0].defaultQuality);
+  const [duration, setDuration] = useState(String(CREATOR_MODELS[0].defaultDuration));
+  const [aspect, setAspect] = useState(CREATOR_MODELS[0].defaultAspect);
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [videos, setVideos] = useState<File[]>([]);
@@ -28,9 +28,9 @@ export default function CreatorVideoPage() {
     const next = getCreatorModel(id);
     if (!next) return;
     setModelId(id);
-    setQuality(next.qualities[0]);
-    setDuration(String(next.durations[0]));
-    setAspect(next.aspectRatios[0]);
+    setQuality(next.defaultQuality);
+    setDuration(String(next.defaultDuration));
+    setAspect(next.defaultAspect);
     setPrompt("");
     setImages([]);
     setVideos([]);
@@ -125,7 +125,7 @@ export default function CreatorVideoPage() {
         const state = await poll.json().catch(() => ({}));
         if (!poll.ok || !state.ok) continue;
         const job = state.job || {};
-        setProgress(Math.max(progress, Math.min(99, Number(job.progress || 10))));
+        setProgress((current) => Math.max(current, Math.min(99, Number(job.progress || 10))));
         if (job.status === "succeeded" && job.url) {
           setProgress(100);
           setResult(String(job.url));
@@ -135,7 +135,7 @@ export default function CreatorVideoPage() {
         if (job.status === "failed") throw new Error(job.error || "Video belum berhasil dibuat.");
         setStatus("Video sedang diproses...");
       }
-      setStatus("Pekerjaan masih berjalan. Buka kembali halaman ini dan periksa Riwayat untuk pembaruan.");
+      setStatus("Pekerjaan masih berjalan. Status dapat diperiksa kembali melalui menu Riwayat.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Video belum berhasil diproses.");
       setStatus("");
