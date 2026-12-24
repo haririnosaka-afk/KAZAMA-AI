@@ -26,7 +26,7 @@ export default function LoginPage() {
   const [mode,setMode] = useState<"login"|"signup">("login");
   const getDestination = () => {
     const next = new URLSearchParams(window.location.search).get("next");
-    const allowed = ["/", "/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account", "/admin"];
+    const allowed = ["/", "/studio", "/studio/generator", "/studio/history", "/studio/balance", "/studio/account", "/studio/affiliate", "/admin"];
     return next && allowed.includes(next) ? next : "/studio";
   };
 
@@ -58,9 +58,11 @@ export default function LoginPage() {
     try {
       const supabase=createSupabaseBrowserClient();
       if(mode==="signup") {
-        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(getDestination())}});
+        const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(getDestination())+"&mode=signup&ref="+encodeURIComponent(new URLSearchParams(window.location.search).get("ref")||"")}});
         if(error)throw error;
         if(data.session) {
+          const ref = new URLSearchParams(window.location.search).get("ref") || "";
+          if (ref) await fetch("/api/affiliate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"attach_referral",referralCode:ref})}).catch(()=>{});
           const destination=await getAccountDestination();
           router.replace(destination); router.refresh();
         } else setMessage("Pendaftaran berhasil. Periksa email untuk mengonfirmasi akun.");
@@ -77,7 +79,7 @@ export default function LoginPage() {
   async function google() {
     setBusy(true);setMessage("");
     try {
-      const {error}=await createSupabaseBrowserClient().auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(getDestination())}});
+      const {error}=await createSupabaseBrowserClient().auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/auth/callback?next="+encodeURIComponent(getDestination())+"&mode="+mode+"&ref="+encodeURIComponent(new URLSearchParams(window.location.search).get("ref")||"")}});
       if(error)throw error;
     } catch {setMessage("Login Google belum dapat diproses. Silakan coba kembali.");setBusy(false);}
   }
