@@ -58,5 +58,5 @@ export function getCreatorModel(id: string) {
 }
 
 export function qualityLabel(value: string) {
-  return value === "480p" ? "Standar" : value === "720p" ? "Tinggi" : "Premium";
+  return value;
 }
