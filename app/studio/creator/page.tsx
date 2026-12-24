@@ -66,6 +66,22 @@ export default function CreatorVideoPage() {
       element.src = objectUrl;
     });
   }
+  async function audioDuration(file: File): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const element = document.createElement("audio");
+      const objectUrl = URL.createObjectURL(file);
+      const cleanup = () => URL.revokeObjectURL(objectUrl);
+      element.preload = "metadata";
+      element.onloadedmetadata = () => {
+        const seconds = Number(element.duration);
+        cleanup();
+        if (Number.isFinite(seconds) && seconds > 0) resolve(seconds);
+        else reject(new Error("Durasi audio referensi tidak dapat dibaca."));
+      };
+      element.onerror = () => { cleanup(); reject(new Error("Audio referensi tidak dapat dibaca.")); };
+      element.src = objectUrl;
+    });
+  }
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,8 +111,15 @@ export default function CreatorVideoPage() {
           setError("Durasi setiap video referensi maksimal 45 detik."); return;
         }
       }
+      if (audios.length) {
+        const lengths = await Promise.all(audios.map(audioDuration));
+        const max = model.id.startsWith("happywan") ? 45 : 30;
+        if (lengths.some((value) => value < 2 || value > max)) {
+          setError("Durasi audio referensi harus 2–" + max + " detik."); return;
+        }
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Video referensi tidak dapat diperiksa.");
+      setError(reason instanceof Error ? reason.message : "Media referensi tidak dapat diperiksa.");
       return;
     }
 
