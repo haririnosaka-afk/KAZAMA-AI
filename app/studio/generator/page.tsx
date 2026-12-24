@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { CREATOR_MODELS, getCreatorModel, qualityLabel } from "@/lib/creator-catalog";
 
 type Model = {
   id: string; name: string; max_images: number; max_videos: number; max_audio: number;
   max_prompt_length: number; modes: string[]; duration: number; price_idr: number; status?: string;
   min_images?: number; min_videos?: number; aspect_ratios?: string[]; duration_options?: number[]; fps_options?: number[]; scale_options?: string[];
+  creator?: boolean; qualities?: Array<"480p" | "720p" | "1080p">; default_quality?: "480p" | "720p" | "1080p"; retail_price?: Record<string, number>;
 };
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
@@ -38,6 +40,7 @@ export default function CustomerVideoGeneratorPage() {
   const [fps,setFps]=useState("60");
   const [scale,setScale]=useState("2x");
   const [outputDuration,setOutputDuration]=useState("30");
+  const [creatorQuality,setCreatorQuality]=useState<"480p"|"720p"|"1080p">("720p");
   const [busy,setBusy]=useState(false);
   const [authLoading,setAuthLoading]=useState(true);
   const [status,setStatus]=useState("");
@@ -69,8 +72,15 @@ export default function CustomerVideoGeneratorPage() {
         ...item,
         name:item.name.replace(/\s+\d{3,4}p\b/ig,"").trim()
       }));
-      setModels(visible);
-      setModelId(current=>current&&visible.some((item:Model)=>item.id===current)?current:(visible[0]?.id||""));
+      const added:Model[]=CREATOR_MODELS.map(item=>({
+        id:item.id,name:item.label,max_images:item.maxImages,max_videos:item.maxVideos,max_audio:item.maxAudios,
+        max_prompt_length:item.promptMax,modes:["t2v","i2v","r2v"],duration:item.defaultDuration,price_idr:Math.min(...Object.values(item.retailPrice)),
+        status:"online",min_images:item.minImages||0,aspect_ratios:item.aspectRatios,duration_options:item.durations,
+        creator:true,qualities:item.qualities,default_quality:item.defaultQuality,retail_price:item.retailPrice
+      }));
+      const combined=[...visible,...added];
+      setModels(combined);
+      setModelId(current=>current&&combined.some((item:Model)=>item.id===current)?current:(combined[0]?.id||""));
     }
   }
   useEffect(()=>{
@@ -80,14 +90,17 @@ export default function CustomerVideoGeneratorPage() {
   },[images,videos,audios]);
 
   const selected=useMemo(()=>models.find(item=>item.id===modelId)||null,[models,modelId]);
-  const guide=selected?MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih.":"";
+  const guide=selected?(selected.creator?"Isi prompt dan pilih kualitas serta durasi. Tambahkan media referensi bila diperlukan.":MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih."):"";
+  const creatorModel=selected?.creator?getCreatorModel(selected.id):null;
+  const displayedPrice=creatorModel?Number(creatorModel.retailPrice[creatorQuality]||0):Number(selected?.price_idr||0);
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
     setMode("t2v");setRatio("9:16");setFps("60");setScale("2x");setOutputDuration("30");
+    if(selected?.creator)setCreatorQuality(creatorModel?.defaultQuality||"720p");
   }
-  async function upload(file:File){
+  async function upload(file:File,creator=false){
     const form=new FormData();form.append("file",file);
-    const response=await fetch("/api/posbot/upload",{method:"POST",body:form});
+    const response=await fetch(creator?"/api/creator/upload":"/api/posbot/upload",{method:"POST",body:form});
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok||!payload.url)throw new Error(payload.error||"File referensi gagal diunggah. Periksa file, lalu coba kembali.");
     return String(payload.url);
@@ -105,9 +118,10 @@ export default function CustomerVideoGeneratorPage() {
   async function generate(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(!selected||busy)return;
     setError("");setResultUrl("");setProgress(0);
-    const id=selected.id,imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
+    const id=selected.id,isCreator=selected.creator===true,imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
     if(prompt.length>selected.max_prompt_length){setError("Prompt melebihi batas karakter model yang dipilih.");return;}
-    if(selected.max_prompt_length>0&&!prompt.trim()){setError("Silakan isi prompt terlebih dahulu.");return;}
+    if((selected.max_prompt_length>0||isCreator)&&!prompt.trim()){setError("Silakan isi prompt terlebih dahulu.");return;}
+    if(isCreator&&(!creatorModel||!creatorModel.durations.includes(Number(outputDuration))||!creatorModel.qualities.includes(creatorQuality))){setError("Pilihan kualitas atau durasi belum sesuai.");return;}
     if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(id)&&prompt.trim().length<3){setError("Prompt harus berisi minimal 3 karakter.");return;}
     if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah file referensi melebihi batas model yang dipilih.");return;}
     if(id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Tambahkan minimal satu foto atau video referensi.");return;}
@@ -128,7 +142,28 @@ export default function CustomerVideoGeneratorPage() {
     if(id==="upscale_video"&&(!(selected.fps_options||[30,60]).includes(Number(fps))||!(selected.scale_options||["2x","4x"]).includes(scale))){setError("Pilih skala 2x atau 4x dan FPS yang tersedia.");return;}
     setBusy(true);setStatus("Mengunggah file referensi...");
     try{
-      const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(upload)),Promise.all(videos.map(upload)),Promise.all(audios.map(upload))]);
+      const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(file=>upload(file,isCreator))),Promise.all(videos.map(file=>upload(file,isCreator))),Promise.all(audios.map(file=>upload(file,isCreator)))]);
+      if(isCreator){
+        setStatus("Memulai pembuatan video...");
+        const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,images:imageUrls,videos:videoUrls,audios:audioUrls})});
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
+        setStatus("Video sedang diproses. Mohon tunggu...");
+        for(let attempt=0;attempt<120;attempt++){
+          await delay(30000);
+          const poll=await fetch("/api/creator/generate?id="+encodeURIComponent(String(payload.job_id)),{cache:"no-store"});
+          const state=await poll.json().catch(()=>({}));
+          if(!poll.ok||!state.ok)continue;
+          const job=state.job||{},value=Number(job.progress);
+          const next=job.status==="succeeded"&&job.url?100:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
+          setProgress(next);
+          setStatus(next>=99?"Menyiapkan hasil video...":"Video sedang diproses...");
+          if(job.status==="succeeded"&&job.url){setProgress(100);setResultUrl(String(job.url));setStatus("Video berhasil dibuat dan siap diputar.");return;}
+          if(job.status==="failed")throw new Error(job.error||"Video belum berhasil dibuat.");
+        }
+        setProgress(99);setStatus("Proses masih berjalan. Periksa kembali melalui menu Riwayat.");
+        return;
+      }
       setStatus("Mengirim permintaan pembuatan video...");
       const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({
         model:id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,
@@ -161,11 +196,23 @@ export default function CustomerVideoGeneratorPage() {
     <form className="panel" onSubmit={generate}>
       <label>Pilih model video
         <select value={modelId} onChange={event=>{setModelId(event.target.value);resetForm();}} disabled={busy||models.length===0}>
-          {models.map(item=><option key={item.id} value={item.id} disabled={item.status==="offline"}>{item.name} — {rupiah(item.price_idr)}{item.status==="offline"?" · Tidak tersedia":""}</option>)}
+          {models.map(item=><option key={item.id} value={item.id} disabled={item.status==="offline"}>{item.name} — {item.creator?"mulai "+rupiah(item.price_idr):rupiah(item.price_idr)}{item.status==="offline"?" · Tidak tersedia":""}</option>)}
         </select>
       </label>
       {selected&&<>
-        <p className="notice">Harga: <strong>{rupiah(selected.price_idr)}</strong> · Durasi hasil: {selected.duration} detik</p>
+        {selected.creator&&creatorModel&&<div className="form-grid">
+          <label>Kualitas
+            <select value={creatorQuality} onChange={event=>setCreatorQuality(event.target.value as typeof creatorQuality)} disabled={busy}>
+              {creatorModel.qualities.map(value=><option key={value} value={value}>{qualityLabel(value)}</option>)}
+            </select>
+          </label>
+          <label>Durasi
+            <select value={outputDuration} onChange={event=>setOutputDuration(event.target.value)} disabled={busy}>
+              {creatorModel.durations.map(value=><option key={value} value={value}>{value} detik</option>)}
+            </select>
+          </label>
+        </div>}
+        <p className="notice">Harga: <strong>{rupiah(displayedPrice)}</strong> · Durasi hasil: {selected.creator?outputDuration:selected.duration} detik</p>
         <p className="notice">{guide}</p>
       </>}
       {selected&&selected.id==="sd26_720p_30s"&&<label>Mode
