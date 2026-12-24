@@ -30,9 +30,12 @@ function apiKey() {
 }
 async function providerRequest(path: string, init: RequestInit = {}, timeoutMs = 25000) {
   const key = apiKey();
+  const headers = new Headers(init.headers || {});
+  headers.set("Accept", "application/json");
+  headers.set("X-SML-Key", key);
   const response = await fetch(API_BASE + path, {
     ...init,
-    headers: { Accept: "application/json", "X-SML-Key": key, ...(init.headers || {}) },
+    headers,
     cache: "no-store",
     signal: AbortSignal.timeout(timeoutMs)
   });
@@ -213,7 +216,7 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas tidak valid." }, { status: 400 });
   const db = adminDb();
   const { data: job, error } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,reference_files,created_at,duration_seconds,token_reference")
+    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,reference_files,created_at,duration_seconds,token_reference,request_idempotency_key")
     .eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
   if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/kupe/sml/result?id=" + encodeURIComponent(job.id) } });
