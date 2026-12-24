@@ -53,7 +53,7 @@ export async function GET(req:NextRequest) {
   if(!expected||supplied!==expected) return NextResponse.json({ok:false},{status:401});
   const db=dbAdmin();
   const {data:jobs,error}=await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,model,status,created_at,generation_options,result_url,reference_files")
+    .select("id,user_id,provider_job_id,provider_task_id,model,status,created_at,generation_options,result_url,reference_files,token_reference")
     .eq("provider","posbot").in("status",["queued","pending","submitted","processing","running","succeeded"])
     .order("created_at",{ascending:true}).limit(100);
   if(error) return NextResponse.json({ok:false},{status:500});
@@ -82,15 +82,30 @@ export async function GET(req:NextRequest) {
       const {error:saveError}=await db.from("generation_jobs").update({status:"succeeded",result_url:url,error_message:null,generation_options:options,updated_at:now}).eq("id",job.id).eq("user_id",job.user_id);
       if(saveError) continue;
       const completedJob={...job,status:"succeeded",result_url:url,generation_options:options};
-      if(await deliverTelegramVideo(db,completedJob,url)) delivered++;
+      const sent=await deliverTelegramVideo(db,completedJob,url);
+      if(sent) delivered++;
       await cleanupProviderInputFiles(db,job.reference_files);
-      if(chatId>0&&messageId>0) try{await editTelegram(chatId,messageId,"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo berhasil dikirim.");}catch{}
+      if(chatId>0&&messageId>0) try{
+        await editTelegram(chatId,messageId,sent
+          ? "✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo berhasil dikirim."
+          : "✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo selesai. Pengiriman sedang dicoba kembali.");
+      }catch{}
       updated++;
       continue;
     }
     if(FAILED.includes(state)) {
+      const reason="Video tidak berhasil diproses. Biaya akan dikembalikan jika sudah terpotong.";
+      const {data:transition,error:transitionError}=await db.from("generation_jobs")
+        .update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date().toISOString(),last_provider_status:state},updated_at:new Date().toISOString()})
+        .eq("id",job.id).eq("user_id",job.user_id).not("status","in","(failed,completed,succeeded)")
+        .select("token_reference").maybeSingle();
+      if(transitionError) continue;
+      if(transition?.token_reference) {
+        const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:job.user_id,p_reference_id:transition.token_reference,p_reason:"Pengembalian biaya generate video"});
+        if(refundError) console.error("[KAZAMA] Telegram monitor refund needs review",refundError.message);
+      }
       await cleanupProviderInputFiles(db,job.reference_files);
-      if(chatId>0&&messageId>0) try{await editTelegram(chatId,messageId,"❌ Video belum berhasil diproses. Silakan hubungi admin KAZAMA AI.\\nID riwayat: "+job.id);}catch{}
+      if(chatId>0&&messageId>0) try{await editTelegram(chatId,messageId,"❌ Video belum berhasil diproses. Biaya akan dikembalikan jika sudah terpotong.\\nID riwayat: "+job.id);}catch{}
       failed++;
       continue;
     }
