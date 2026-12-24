@@ -612,7 +612,7 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}) {
   const displayName = [String(from?.first_name || ""), String(from?.last_name || "")].filter(Boolean).join(" ").trim()
     || (from?.username ? "@" + String(from.username) : "Pengguna Telegram");
   const rows: any[] = [
-    [{ text: "🎬 Studio Video · 10 Model", callback_data: "open_video" }],
+    [{ text: "🎬 Studio Video · Semua Model", callback_data: "open_video" }],
     [
       { text: "💰 Saldo", callback_data: "menu_credits" },
       { text: "➕ Isi Saldo", callback_data: "menu_credits" }
@@ -1680,7 +1680,7 @@ export async function POST(req: NextRequest) {
       await showAdminPanel(chatId, telegramId, origin);
     } else if (/^\/help(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await say(chatId,
-        "KAZAMA AI · VIDEO GENERATOR\n\n/video — buka 10 model Video Generator KAZAMA dan generate langsung dari Telegram\n/saldo — saldo dan isi saldo Rupiah\n/account — informasi akun\n/support — Pusat Bantuan\n/cancel — batalkan proses\n\nUpload foto/video referensi, masukkan prompt, periksa harga, lalu konfirmasi generate. Saldo dan riwayat menggunakan akun Telegram KAZAMA kamu."
+        "KAZAMA AI · VIDEO GENERATOR\n\n/video — buka daftar model Video Generator KAZAMA dan generate langsung dari Telegram\n/saldo — saldo dan isi saldo Rupiah\n/account — informasi akun\n/support — Pusat Bantuan\n/cancel — batalkan proses\n\nUpload foto/video referensi, masukkan prompt, periksa harga, lalu konfirmasi generate. Saldo dan riwayat menggunakan akun Telegram KAZAMA kamu."
       );
     } else if (text && !text.startsWith("/") && !(message.photo?.length || message.video || message.video_note || message.animation || message.audio || message.voice || message.document)) {
       const flow = await readFlow(telegramId);
