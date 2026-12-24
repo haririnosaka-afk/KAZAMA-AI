@@ -45,10 +45,14 @@ begin
   return new;
 end;
 $$;
+revoke all on function public.kazama_affiliate_log_withdrawal_event() from public, anon, authenticated;
+grant execute on function public.kazama_affiliate_log_withdrawal_event() to service_role;
 drop trigger if exists kazama_affiliate_withdrawal_event_trigger on public.kazama_affiliate_withdrawals;
 create trigger kazama_affiliate_withdrawal_event_trigger
 after insert or update of status on public.kazama_affiliate_withdrawals
 for each row execute function public.kazama_affiliate_log_withdrawal_event();
+
+drop function if exists public.kazama_affiliate_register_topup(uuid,text,bigint);
 
 create or replace function public.kazama_affiliate_register_topup(
   p_user_id uuid, p_source text, p_amount_idr bigint, p_reference_id text
