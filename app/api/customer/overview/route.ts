@@ -33,7 +33,19 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       profile: { id: profileResult.data.id, email: profileResult.data.email || user.email || "", balance: Number(profileResult.data.balance || 0), created_at: profileResult.data.created_at },
-      jobs: (jobsResult.data || []).map((job:any)=>({...job,result_url:job.provider==="posbot"&&job.result_url?internalVideoResultUrl(job.id):job.result_url,progress:job.status==="succeeded"&&job.result_url?100:Math.max(10,Math.min(99,Number(job.generation_options?.progress)||10))})),
+      jobs: (jobsResult.data || []).map((job:any)=>{
+        const creator = job.provider === "kupe_sml";
+        const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+        return {
+          ...job,
+          provider: creator ? "creator" : job.provider,
+          generation_options: creator ? { model_id: options.model_id, progress: options.progress } : job.generation_options,
+          result_url: job.provider === "posbot" && job.result_url
+            ? internalVideoResultUrl(job.id)
+            : creator && job.result_url ? "/api/creator/result?id=" + encodeURIComponent(job.id) : job.result_url,
+          progress: job.status === "succeeded" && job.result_url ? 100 : Math.max(10, Math.min(99, Number(options.progress) || 10))
+        };
+      }),
       ledger: ledgerResult.data || [],
       totals: { jobs: jobsCount.count || 0, ledger: ledgerCount.count || 0 }
     }, { headers: { "Cache-Control": "no-store" } });
