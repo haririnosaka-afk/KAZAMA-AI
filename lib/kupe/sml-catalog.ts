@@ -31,7 +31,7 @@ export const CREATOR_MODELS: CreatorModel[] = [
     id: "happywan_prime", label: "HappyWan Prime", apiType: "happy-wan-prime",
     providerCost: { "480p": 6500, "720p": 13000, "1080p": 17000 },
     retailPrice: { "480p": 11500, "720p": 18000, "1080p": 22000 },
-    durations: [5, 15, 25, 30, 35, 45], qualities: ["480p", "720p", "1080p"],
+    durations: [5, 15, 25, 30, 35, 45], defaultDuration: 30, defaultQuality: "720p", defaultAspect: "9:16", qualities: ["480p", "720p", "1080p"],
     maxImages: 50, maxVideos: 10, maxAudios: 10, maxVideoReferenceSeconds: 45, promptMax: 23000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5", "Adaptive"]
   },
