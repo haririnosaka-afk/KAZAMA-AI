@@ -6,7 +6,6 @@ import CustomerLogoutButton from "./customer-logout-button";
 const items = [
   ["/studio", "Beranda", "⌂"],
   ["/studio/generator", "Buat Video", "▷"],
-  ["/studio/creator", "Video Studio", "✦"],
   ["/studio/history", "Riwayat", "◷"],
   ["/studio/balance", "Top Up & Saldo", "▣"],
   ["/studio/affiliate", "Affiliate", "♧"],
