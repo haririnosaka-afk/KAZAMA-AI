@@ -122,7 +122,7 @@ export async function POST(req: NextRequest) {
   const audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
   const price = getCreatorPrice(model, resolution);
   if (!prompt || prompt.length > model.promptMax) return NextResponse.json({ ok: false, error: "Prompt wajib diisi dan harus sesuai batas karakter." }, { status: 400 });
-  if (!model.durations.includes(duration) || !model.qualities.includes(resolution) || !price.cost || !price.retail) {
+  if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !price.cost || !price.retail) {
     return NextResponse.json({ ok: false, error: "Pilihan durasi atau kualitas tidak tersedia." }, { status: 400 });
   }
   if (!model.aspectRatios.includes(aspect)) return NextResponse.json({ ok: false, error: "Rasio video tidak tersedia." }, { status: 400 });
