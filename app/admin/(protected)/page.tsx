@@ -22,6 +22,7 @@ export default function AdminDashboardPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selected, setSelected] = useState("");
   const [amount, setAmount] = useState("10000");
+  const [topupSource, setTopupSource] = useState("website");
   const [reason, setReason] = useState("");
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -47,6 +48,7 @@ export default function AdminDashboardPage() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const selectedUser = users.find(u => u.id === selected);
+  useEffect(() => { if (selectedUser) setTopupSource(selectedUser.account_type === "Telegram" ? "telegram" : "website"); }, [selectedUser?.id, selectedUser?.account_type]);
   const filteredUsers = useMemo(() => users.filter(u => [u.label, u.email, u.detail].join(" ").toLowerCase().includes(query.toLowerCase())), [users, query]);
   const totals = useMemo(() => ({ customers: users.length, balance: users.reduce((sum, u) => sum + Number(u.balance || 0), 0), jobs: activities.length, openTickets: tickets.filter(t => t.status !== "resolved").length }), [users, activities, tickets]);
 
@@ -61,7 +63,7 @@ export default function AdminDashboardPage() {
     if (!confirmation) return;
     setBusy(kind); setError(""); setNotice("");
     try {
-      const result = await api("/api/admin", { action: kind, user_id: selected, amount_idr: value, reason: reason.trim() });
+      const result = await api("/api/admin", { action: kind, user_id: selected, amount_idr: value, reason: reason.trim(), source: kind === "credit" ? topupSource : undefined });
       setNotice("Berhasil. Saldo terbaru " + money(result.balance) + ".");
       setReason(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Penyesuaian saldo gagal."); }
@@ -117,8 +119,9 @@ export default function AdminDashboardPage() {
       <section className="panel">
         <h2>Tambah saldo</h2>
         <label className="form">Nominal Rupiah<input type="number" min="1000" step="1000" value={amount} onChange={e => setAmount(e.target.value)}/></label>
+        <label className="form">Sumber top-up untuk komisi referral<select value={topupSource} onChange={e => setTopupSource(e.target.value)}><option value="website">Website</option><option value="telegram">Telegram</option></select></label>
         <button className="button" disabled={!selected || !!busy} onClick={() => void adjust("credit")}>{busy === "credit" ? "Memproses..." : "Tambah saldo setelah pembayaran"}</button>
-        <p className="notice">Pastikan pembayaran pelanggan sudah diterima sebelum menambah saldo.</p>
+        <p className="notice">Pastikan pembayaran pelanggan sudah diterima. Jika pelanggan memiliki referral pada sumber yang dipilih, komisi 10% akan dicatat otomatis.</p>
       </section>
       <section className="panel">
         <h2>Koreksi saldo</h2>
