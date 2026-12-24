@@ -35,7 +35,7 @@ grant all on public.kazama_affiliate_accounts, public.kazama_affiliate_referrals
   public.kazama_affiliate_withdrawal_events to service_role;
 
 create or replace function public.kazama_affiliate_log_withdrawal_event()
-returns trigger language plpgsql security definer set search_path = '' as $affiliate$$
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
     insert into public.kazama_affiliate_withdrawal_events(withdrawal_id,source,user_id,old_status,new_status,note)
