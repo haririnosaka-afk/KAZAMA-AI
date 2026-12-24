@@ -89,12 +89,12 @@ end;
 $$;
 
 create or replace function public.kazama_affiliate_on_generation()
-returns trigger language plpgsql security definer set search_path = '' as $affiliate$
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   -- Affiliate rewards are issued only from verified top-up settlement events.
   return new;
 end;
-$affiliate$;
+$$;
 
 create or replace function public.kazama_try_award_affiliate(p_referral_id uuid)
 returns bigint language plpgsql security definer set search_path = '' as $$
