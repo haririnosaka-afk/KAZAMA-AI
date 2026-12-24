@@ -38,7 +38,7 @@ export function useCustomerOverview() {
           ...pending.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
           ...creatorPending.map(job => fetch("/api/creator/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null))
         ]);
-        if (pending.length) {
+        if (pending.length || creatorPending.length) {
           const latest = await fetch("/api/customer/overview", { cache: "no-store" });
           const updated = await latest.json().catch(() => ({}));
           if (active && latest.ok && updated.ok) setData(updated as CustomerOverview);
