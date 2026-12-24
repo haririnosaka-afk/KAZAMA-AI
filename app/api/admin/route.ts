@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
@@ -109,12 +110,27 @@ export async function POST(req: NextRequest) {
       if (action === "deduct" && (reason.length < 5 || reason.length > 160)) return NextResponse.json({ ok: false, error: "Alasan koreksi wajib diisi (5–160 karakter)." }, { status: 400 });
       const { data: profile, error: profileError } = await db.from("profiles").select("id").eq("id", userId).maybeSingle();
       if (profileError || !profile) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
-      const delta = action === "credit" ? amount : -amount;
-      const description = action === "credit" ? "Penambahan saldo oleh admin" : "Koreksi saldo admin: " + reason;
-      const { data: balance, error } = await db.rpc("admin_adjust_rupiah", { p_user_id: userId, p_amount_idr: delta, p_description: description });
-      if (error) {
-        if (String(error.message || "").includes("insufficient_balance")) return NextResponse.json({ ok: false, error: "Saldo pelanggan tidak cukup untuk dikurangi sebesar itu." }, { status: 409 });
-        throw error;
+      const description = action === "credit" ? "Penambahan saldo manual oleh admin setelah pembayaran diterima" : "Koreksi saldo admin: " + reason;
+      let balance: number | string | null;
+      if (action === "credit") {
+        const source = String(body.source || "");
+        if (source !== "website" && source !== "telegram") return NextResponse.json({ ok: false, error: "Pilih sumber top-up Website atau Telegram." }, { status: 400 });
+        const { data, error } = await db.rpc("admin_manual_topup_with_affiliate", {
+          p_user_id: userId,
+          p_amount_idr: amount,
+          p_description: description,
+          p_source: source,
+          p_reference_id: "admin-topup-" + randomUUID()
+        });
+        if (error) throw error;
+        balance = data;
+      } else {
+        const { data, error } = await db.rpc("admin_adjust_rupiah", { p_user_id: userId, p_amount_idr: -amount, p_description: description });
+        if (error) {
+          if (String(error.message || "").includes("insufficient_balance")) return NextResponse.json({ ok: false, error: "Saldo pelanggan tidak cukup untuk dikurangi sebesar itu." }, { status: 409 });
+          throw error;
+        }
+        balance = data;
       }
       const remaining = Number(balance);
       const title = action === "credit" ? "Saldo berhasil ditambahkan" : "Penyesuaian saldo Rupiah";
