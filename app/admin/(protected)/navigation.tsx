@@ -8,6 +8,7 @@ const items = [
   ["/admin#saldo", "Saldo", "▣"],
   ["/admin#notifikasi", "Notifikasi", "♧"],
   ["/admin#aktivitas", "Aktivitas", "◷"],
+  ["/admin/affiliate", "Affiliate Monitoring", "♧"],
   ["/admin#bantuan", "Bantuan", "◉"],
 ] as const;
 
