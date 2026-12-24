@@ -23,7 +23,6 @@ export default function CreatorVideoPage() {
 
   const model = useMemo(() => getCreatorModel(modelId)!, [modelId]);
   const price = getCreatorPrice(model, quality);
-  const minimumPrice = Math.min(...Object.values(model.retailPrice));
 
   function chooseModel(id: string) {
     const next = getCreatorModel(id);
