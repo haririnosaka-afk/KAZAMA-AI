@@ -224,10 +224,10 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas tidak valid." }, { status: 400 });
   const db = adminDb();
   const { data: job, error } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,reference_files,created_at,duration_seconds,token_reference,request_idempotency_key")
+    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,reference_files,created_at,duration_seconds,token_reference,request_idempotency_key,error_message")
     .eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
-  if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/kupe/sml/result?id=" + encodeURIComponent(job.id) } });
+  if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
   if (job.status === "failed") return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: job.error_message || "Video belum berhasil diproses." } });
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
@@ -253,7 +253,7 @@ export async function GET(req: NextRequest) {
       const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
       if (updateError) throw updateError;
       await cleanupInputs(db, job.reference_files);
-      return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/kupe/sml/result?id=" + encodeURIComponent(job.id) } });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
     }
     if (FAILED.has(status)) {
       const reason = "Video tidak berhasil diproses. Biaya akan dikembalikan jika sudah terpotong.";
