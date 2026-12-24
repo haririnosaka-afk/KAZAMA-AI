@@ -135,6 +135,12 @@ export async function POST(req: NextRequest) {
     try { if (!new URL(raw).pathname.includes(ownPrefix)) throw new Error(); }
     catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
   }
+  try { apiKey(); } catch (error: any) {
+    return NextResponse.json({ ok: false, error: error.message || "Fitur video belum siap digunakan." }, { status: 503 });
+  }
+  if (!(await isModelEnabled(model.apiType))) {
+    return NextResponse.json({ ok: false, error: "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin." }, { status: 403 });
+  }
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const db = adminDb();
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
@@ -165,7 +171,6 @@ export async function POST(req: NextRequest) {
       }
       charged = true;
     }
-    if (!(await isModelEnabled(model.apiType))) throw Object.assign(new Error("Model unavailable"), { status: 403, reason: "model_not_allowed" });
     let result: any;
     try {
       result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
