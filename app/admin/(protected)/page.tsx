@@ -95,6 +95,11 @@ export default function AdminDashboardPage() {
     <div className="eyebrow">AREA ADMIN · KAZAMA AI</div>
     <h1 style={{ fontSize: "clamp(34px,6vw,52px)", margin: "12px 0" }}>Dashboard Admin</h1>
     <p className="notice">Kelola pelanggan, penyesuaian saldo, aktivitas generasi, dan laporan bantuan.</p>
+    <section className="panel admin-section" style={{ marginBottom: 20 }}>
+      <h2>Pengaturan Model</h2>
+      <p className="notice">Atur model yang ditampilkan pada generator website dan Telegram.</p>
+      <a className="button" href="/admin/models" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>Buka Pengaturan Model →</a>
+    </section>
     <div id="ringkasan" className="grid admin-metrics" style={{ margin: "24px 0" }}>
       <article className="panel"><div className="eyebrow">PELANGGAN</div><h2>{totals.customers.toLocaleString("id-ID")}</h2></article>
       <article className="panel"><div className="eyebrow">TOTAL SALDO</div><h2>{money(totals.balance)}</h2></article>
