@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CREATOR_MODELS, getCreatorModel, qualityLabel } from "@/lib/creator-catalog";
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
@@ -20,9 +20,28 @@ export default function CreatorVideoPage() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
+  const [disabledIds, setDisabledIds] = useState<string[]>([]);
+  const [smlPrices, setSmlPrices] = useState<Record<string, number>>({});
 
-  const model = useMemo(() => getCreatorModel(modelId)!, [modelId]);
-  const price = Number(model.retailPrice[quality] || 0);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch("/api/model-visibility", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+      fetch("/api/model-pricing", { cache: "no-store" }).then(r => r.json()).catch(() => ({}))
+    ]).then(([visibility, pricing]) => {
+      if (!active) return;
+      const disabled = Array.isArray(visibility.disabled) ? visibility.disabled : [];
+      setDisabledIds(disabled);
+      setSmlPrices(pricing.prices || {});
+      const available = CREATOR_MODELS.filter(item => !disabled.includes("sml:" + item.id));
+      if (available.length && !available.some(item => item.id === modelId)) chooseModel(available[0].id);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const availableModels = useMemo(() => CREATOR_MODELS.filter(item => !disabledIds.includes("sml:" + item.id)), [disabledIds]);
+  const model = useMemo(() => getCreatorModel(modelId) || availableModels[0] || CREATOR_MODELS[0], [modelId, availableModels]);
+  const price = Number(smlPrices["sml:" + model.id] ?? (model.retailPrice[quality] || 0));
 
   function chooseModel(id: string) {
     const next = getCreatorModel(id);
@@ -174,10 +193,10 @@ export default function CreatorVideoPage() {
       <p className="notice">Pilih model, kualitas, durasi, dan media referensi. Harga ditampilkan sebelum video dibuat.</p>
     </section>
     {error && <p className="notice" role="alert">{error}</p>}
-    <form className="panel" onSubmit={generate}>
+    {availableModels.length === 0 ? <p className="notice">Saat ini belum ada model yang tersedia.</p> : <form className="panel" onSubmit={generate}>
       <label>Model video
         <select value={modelId} disabled={busy} onChange={(event) => chooseModel(event.target.value)}>
-          {CREATOR_MODELS.map((item) => <option key={item.id} value={item.id}>{item.label} — mulai {rupiah(Math.min(...Object.values(item.retailPrice)))}</option>)}
+          {availableModels.map((item) => <option key={item.id} value={item.id}>{item.label} — mulai {rupiah(smlPrices["sml:" + item.id] ?? Math.min(...Object.values(item.retailPrice)))}</option>)}
         </select>
       </label>
       <div className="form-grid">
@@ -226,6 +245,6 @@ export default function CreatorVideoPage() {
         <h2>Hasil Video</h2>
         <video controls playsInline preload="metadata" src={result} style={{ width: "100%", borderRadius: 12, background: "#000" }}/>
       </section>}
-    </form>
+    </form>}
   </main>;
 }
