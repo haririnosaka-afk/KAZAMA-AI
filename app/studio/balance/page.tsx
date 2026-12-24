@@ -3,12 +3,13 @@ import { useState } from "react";
 import { formatRupiah, formatDate, useCustomerOverview } from "../customer-data";
 
 const packages = [
-  { name: "STARTER", credit: 10000, amount: 10156 },
-  { name: "PRO", credit: 25000, amount: 25650 },
-  { name: "PLUS", credit: 50000, amount: 50768 },
-  { name: "CREATOR", credit: 100000, amount: 100350 },
-  { name: "STUDIO", credit: 200000, amount: 200111 },
-  { name: "BUSINESS", credit: 500000, amount: 500145 },
+  { name: "STARTER", credit: 10000, amount: 10570 },
+  { name: "PRO", credit: 25000, amount: 25760 },
+  { name: "PLUS", credit: 50000, amount: 50370 },
+  { name: "CREATOR", credit: 100000, amount: 100250 },
+  { name: "STUDIO", credit: 200000, amount: 200200 },
+  { name: "BUSINESS", credit: 500000, amount: 500150 },
+  { name: "ULTIMATE", credit: 1000000, amount: 1000100 },
 ];
 const whatsapp = "https://wa.me/6287790211303?text=" + encodeURIComponent("Halo Admin KAZAMA AI, saya ingin bertanya tentang pembayaran top up saldo.");
 const telegram = "https://t.me/Renovt";
