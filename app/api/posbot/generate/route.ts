@@ -61,7 +61,10 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  if(model.id==="wan3_ref_720p_30s"&&(images.length>9||videos.length>5||images.length+videos.length<1||![5,10,15,20,25,30].includes(requestedDuration)||requestedDuration+Number(body.total_video_duration||0)>30))return NextResponse.json({ok:false,error:"Jumlah referensi atau durasi gabungan video tidak sesuai batas 30 detik."},{status:400});
  if(["happywan_ref_480p_30s","happywan_ref_480p_45s","happywan_ref_720p_30s","happywan_ref_720p_45s"].includes(model.id)&&(images.length<1||images.length>50))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–50 foto referensi."},{status:400});
  if(model.id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||images.length>10||(mode==="t2v"&&images.length>0)||(mode!=="t2v"&&images.length<1)))return NextResponse.json({ok:false,error:"Pilih mode Teks ke Video, Foto ke Video, atau Referensi ke Video dengan jumlah foto yang sesuai."},{status:400});
- const db=dbAdmin(),admin=user.is_admin===true,idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||crypto.randomUUID()).slice(0,120),ref=admin?null:"posbot-"+user.id+"-"+idem,price=model.price_idr;
+ const db=dbAdmin(),admin=user.is_admin===true,idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||crypto.randomUUID()).slice(0,120),ref=admin?null:"posbot-"+user.id+"-"+idem;
+ const {data:priceSetting,error:priceSettingError}=await db.from("model_price_settings").select("price_idr").eq("model_id",model.id).maybeSingle();
+ if(priceSettingError)return NextResponse.json({ok:false,error:"Harga model belum dapat diverifikasi. Coba kembali."},{status:503});
+ const price=Number.isSafeInteger(Number(priceSetting?.price_idr))?Number(priceSetting.price_idr):model.price_idr;
  try{
   // Do not block every generation on a separate balance request.
   // The provider validates its own balance atomically when /generate is submitted.
