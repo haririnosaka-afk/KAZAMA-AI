@@ -539,7 +539,7 @@ async function showCredits(chatId: number, telegramId: number) {
   ];
   const rows: any[] = [];
   for (let i = 0; i < packages.length; i += 2) {
-    rows.push(packages.slice(i, i + 2).map(([name, credits], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · Rp" + Number(credits).toLocaleString("id-ID"), callback_data: "topup_qris:" + (i + offset) })));
+    rows.push(packages.slice(i, i + 2).map(([name, credits], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · Rp" + Number(credits).toLocaleString("id-ID"), callback_data: "topup_pkg:" + (i + offset) })));
   }
   const pendingGenerator = await readFlow(telegramId);
   if (pendingGenerator?.provider === "posbot" && pendingGenerator.step === "confirm") rows.push([{ text: "↩️ Lanjutkan Buat Video", callback_data: "pb_check_balance" }]);
