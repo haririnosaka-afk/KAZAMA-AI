@@ -468,60 +468,88 @@ async function telegramAccount(telegramId: number) {
   return { userId, profile, linked: !!linked?.user_id, ledger: ledger || [], credits: Math.round(Number(profile.balance || 0)), isAdmin: profile.is_admin === true || (!!profile.email && !!process.env.KAZAMA_ADMIN_EMAIL && String(profile.email).toLowerCase() === process.env.KAZAMA_ADMIN_EMAIL.toLowerCase()) };
 }
 
-async function showAffiliate(chatId: number, telegramId: number, origin: string) {
+async function fetchAffiliateTelegram(telegramId: number, origin: string) {
   const response = await fetch(origin + "/api/affiliate", {
     headers: { "x-kazama-internal-secret": String(process.env.TELEGRAM_WEBHOOK_SECRET || ""), "x-kazama-telegram-user-id": String(telegramId) },
     cache: "no-store", signal: AbortSignal.timeout(15000)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) throw new Error(data.error || "Affiliate Telegram belum dapat dimuat.");
+  return data;
+}
+async function showAffiliate(chatId: number, telegramId: number, origin: string) {
+  const data = await fetchAffiliateTelegram(telegramId, origin);
+  const money = (n: number) => "Rp" + Number(n || 0).toLocaleString("id-ID");
   const recent = (data.withdrawals || []).slice(0, 5).map((item: any) =>
-    "• Rp" + Number(item.amount_idr || 0).toLocaleString("id-ID") + " · " +
-    String(item.payout_method || "").toUpperCase() + " · " +
-    String(item.status || "pending").toUpperCase()
+    "• " + money(item.amount_idr) + " · " + String(item.payout_method || "").toUpperCase() + " · " + String(item.status || "pending").toUpperCase()
   ).join("\n");
   await say(chatId,
-    "🎁 AFFILIATE TELEGRAM · KAZAMA AI\n\n" +
-    "Link referral khusus Telegram:\n" + data.account.link + "\n\n" +
-    "Kode: " + data.account.referral_code + "\n" +
-    "Teman terdaftar: " + Number(data.stats.friends || 0).toLocaleString("id-ID") + "\n" +
-    "Saldo komisi Telegram: Rp" + Number(data.account.balance_idr || 0).toLocaleString("id-ID") + "\n" +
-    "Total komisi: Rp" + Number(data.stats.earned_idr || 0).toLocaleString("id-ID") + "\n\n" +
-    "Komisi 10% dari setiap top-up berhasil oleh teman yang kamu undang. Berlaku seumur hidup selama teman menggunakan akun yang sama. Tidak ada batas komisi bulanan. Minimal penarikan Rp50.000.\n\n" +
-    "Penarikan tidak langsung dikirim. Setiap pengajuan menunggu pemeriksaan dan persetujuan admin terlebih dahulu.\n\n" +
-    "RIWAYAT PENARIKAN\n" + (recent || "Belum ada pengajuan penarikan.") + "\n\nSaldo affiliate Telegram terpisah dari Website.",
+    "🎁 AFFILIATE PERMANEN KAZAMA AI\n\n" +
+    "🔥 AJAK SEKALI, KOMISI TERUS MENGALIR!\n" +
+    "Dapatkan komisi 10% dari setiap top-up referral kamu yang berhasil. Referral terikat permanen selama program aktif.\n\n" +
+    "━━━━━━━━━━━━━━━━━━━━\n" +
+    "👥 Total Referral: " + Number(data.stats.friends || 0).toLocaleString("id-ID") + "\n" +
+    "💰 Saldo Komisi: " + money(data.account.balance_idr) + "\n" +
+    "📈 Total Komisi Didapat: " + money(data.stats.earned_idr) + "\n" +
+    "💸 Total Dicairkan: " + money((data.withdrawals || []).filter((x:any)=>x.status==="paid").reduce((n:number,x:any)=>n+Number(x.amount_idr||0),0)) + "\n\n" +
+    "🔗 LINK REFERRAL KAMU\n" + data.account.link + "\n\n" +
+    "♾️ Setiap referral yang terdaftar melalui link ini tetap terhubung dengan akunmu. Komisi otomatis masuk setelah top-up berhasil diverifikasi.\n\n" +
+    "💵 Pencairan minimal Rp50.000 dan diproses setelah pemeriksaan Admin.\n\n" +
+    "RIWAYAT PENCAIRAN TERBARU\n" + (recent || "Belum ada pengajuan pencairan."),
     { inline_keyboard: [
-      [{ text: "💸 Tarik", callback_data: "affiliate_withdraw_start" }, { text: "🔄 Perbarui", callback_data: "menu_affiliate" }],
-      [{ text: "↩️ Menu Utama", callback_data: "open_menu" }]
+      [{ text: "📋 TAMPILKAN LINK REFERRAL", callback_data: "affiliate_show_link" }],
+      [{ text: "👥 DAFTAR REFERRAL", callback_data: "affiliate_show_referrals" }],
+      [{ text: "📊 RIWAYAT KOMISI", callback_data: "affiliate_show_commissions" }],
+      [{ text: "💸 INFORMASI PENCAIRAN", callback_data: "affiliate_show_withdraw_info" }],
+      [{ text: "📞 HUBUNGI ADMIN", url: "https://t.me/Renovt" }],
+      [{ text: "⬅️ MENU UTAMA", callback_data: "open_menu" }]
     ] }
   );
   if (data.admin_totals && Array.isArray(data.admin_accounts)) {
     const accounts = data.admin_accounts.slice(0, 12).map((x: any) =>
       "• " + String(x.member_name || "Member") + " · " + String(x.source || "").toUpperCase() +
-      "\n  Teman: " + Number(x.friends || 0) +
-      " · Saldo tersedia: Rp" + Number(x.available_balance_idr || 0).toLocaleString("id-ID") +
-      " · Komisi: Rp" + Number(x.earned_idr || 0).toLocaleString("id-ID")
+      "\n  Referral: " + Number(x.friends || 0) + " · Saldo: " + money(x.available_balance_idr) + " · Komisi: " + money(x.earned_idr)
     ).join("\n");
     const referrals = (data.admin_referrals || []).slice(0, 12).map((x: any) =>
       "• " + String(x.referrer_name || "Pengundang") + " → " + String(x.referred_name || "Member") +
-      " · " + String(x.source || "").toUpperCase() +
-      " · " + String(x.status || "") +
-      " · Komisi Rp" + Number(x.commission_idr || 0).toLocaleString("id-ID")
+      " · " + String(x.source || "").toUpperCase() + " · " + String(x.status || "") + " · Komisi " + money(x.commission_idr)
     ).join("\n");
     await say(chatId,
-      "🛡️ DASHBOARD AFFILIATE ADMIN\n\n" +
+      "🛡️ MONITORING AFFILIATE ADMIN\n\n" +
       "Total affiliate: " + Number(data.admin_totals.affiliates || 0) +
-      "\nTotal teman terdaftar: " + Number(data.admin_totals.friends || 0) +
-      "\nTotal saldo tersedia: Rp" + Number(data.admin_totals.available_idr || 0).toLocaleString("id-ID") +
-      "\nTotal komisi tercatat: Rp" + Number(data.admin_totals.earned_idr || 0).toLocaleString("id-ID") +
-      "\nPenarikan menunggu: Rp" + Number(data.admin_totals.pending_withdrawal_idr || 0).toLocaleString("id-ID") +
-      "\n\nDAFTAR PENGUNDANG\n" + (accounts || "Belum ada affiliate.") +
-      "\n\nSIAPA MENGUNDANG SIAPA\n" + (referrals || "Belum ada referral.") +
-      "\n\nMenampilkan maksimal 12 data terbaru per daftar. Detail lengkap tersedia di dashboard website."
+      "\nTotal referral: " + Number(data.admin_totals.friends || 0) +
+      "\nSaldo tersedia: " + money(data.admin_totals.available_idr) +
+      "\nTotal komisi: " + money(data.admin_totals.earned_idr) +
+      "\nPenarikan tertahan: " + money(data.admin_totals.pending_withdrawal_idr) +
+      "\n\nAKUN AFFILIATE TERBARU\n" + (accounts || "Belum ada affiliate.") +
+      "\n\nDAFTAR REFERRAL TERBARU\n" + (referrals || "Belum ada referral.") +
+      "\n\nDetail dan persetujuan pencairan tersedia di menu Admin > Affiliate Monitoring pada website."
     );
   }
 }
-
+async function showAffiliateSection(chatId: number, telegramId: number, origin: string, section: string) {
+  const data = await fetchAffiliateTelegram(telegramId, origin);
+  const money = (n: number) => "Rp" + Number(n || 0).toLocaleString("id-ID");
+  let title = "🎁 AFFILIATE KAZAMA AI";
+  let body = "";
+  if (section === "link") {
+    body = "🔗 LINK REFERRAL KAMU\n\n" + data.account.link + "\n\nKode referral: " + data.account.referral_code + "\n\nBagikan link ini. Teman yang mendaftar melalui link tersebut akan terhubung permanen dengan akunmu.";
+  } else if (section === "referrals") {
+    title = "👥 DAFTAR REFERRAL";
+    body = (data.referrals || []).length ? data.referrals.slice(0, 50).map((x:any,i:number)=>(i+1)+". Referral terdaftar\n   Status: "+String(x.status||"").toUpperCase()+" · Komisi: "+money(x.commission_idr)+"\n   Bergabung: "+new Date(x.created_at).toLocaleString("id-ID")).join("\n\n") : "Belum ada referral yang terdaftar.";
+  } else if (section === "commissions") {
+    title = "📊 RIWAYAT KOMISI";
+    body = (data.commissions || []).length ? data.commissions.slice(0, 50).map((x:any)=>"• +"+money(x.amount_idr)+" dari top-up "+money(x.topup_amount_idr)+"\n  "+Number(x.commission_rate_percent||10)+"% · "+new Date(x.created_at).toLocaleString("id-ID")).join("\n\n") : "Belum ada komisi yang tercatat.";
+  } else {
+    title = "💸 INFORMASI PENCAIRAN";
+    body = "Minimal pencairan: Rp50.000\nMetode: DANA atau transfer bank\n\nAjukan melalui tombol Tarik di bawah. Saldo akan ditahan saat pengajuan menunggu atau disetujui. Admin akan memeriksa pengajuan dan menandai pembayaran setelah transfer benar-benar dilakukan.\n\nRIWAYAT\n" + ((data.withdrawals||[]).slice(0,10).map((x:any)=>"• "+money(x.amount_idr)+" · "+String(x.status).toUpperCase()+" · "+new Date(x.requested_at).toLocaleString("id-ID")).join("\n") || "Belum ada pengajuan.");
+  }
+  await say(chatId, title+"\n\n"+body, {inline_keyboard:[
+    ...(section==="link"?[[{text:"📋 SALIN / TAMPILKAN LAGI",callback_data:"affiliate_show_link"}]]:[]),
+    [{text:"💸 AJUKAN PENCAIRAN",callback_data:"affiliate_withdraw_start"}],
+    [{text:"↩️ KEMBALI AFFILIATE",callback_data:"menu_affiliate"}]
+  ]});
+}
 async function showCredits(chatId: number, telegramId: number) {
   const account = await telegramAccount(telegramId);
   const packages = [
