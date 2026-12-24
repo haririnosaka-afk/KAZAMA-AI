@@ -668,7 +668,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
   const offline=String(item?.status||"").toLowerCase()==="offline";
   const label="🎬 "+def.name+" — Rp"+def.price.toLocaleString("id-ID");
-  if(!offline)rows.push([{text:label.slice(0,64),callback_data:"pb_select:"+def.id}]);
+  rows.push([{text:(offline?"🔴 "+def.name+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  for(const model of CREATOR_MODELS){const price=Math.min(...Object.values(model.retailPrice));rows.push([{text:("🎬 "+model.label+" — mulai Rp"+price.toLocaleString("id-ID")).slice(0,64),callback_data:"kupe_select:"+model.id}]);}
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
