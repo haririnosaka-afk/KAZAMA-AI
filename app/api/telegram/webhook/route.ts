@@ -1206,6 +1206,10 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if (action === "menu_credits") { await showCredits(chatId, telegramId); return; }
   if (action === "menu_account") { await showAccount(chatId, telegramId, from); return; }
   if (action === "menu_affiliate") { await showAffiliate(chatId, telegramId, origin); return; }
+  if (action === "affiliate_show_link") { await showAffiliateSection(chatId, telegramId, origin, "link"); return; }
+  if (action === "affiliate_show_referrals") { await showAffiliateSection(chatId, telegramId, origin, "referrals"); return; }
+  if (action === "affiliate_show_commissions") { await showAffiliateSection(chatId, telegramId, origin, "commissions"); return; }
+  if (action === "affiliate_show_withdraw_info") { await showAffiliateSection(chatId, telegramId, origin, "withdraw_info"); return; }
   if (action === "affiliate_withdraw_start") {
     const currentFlow = await readFlow(telegramId);
     if (currentFlow && currentFlow.provider !== "affiliate_withdraw") {
