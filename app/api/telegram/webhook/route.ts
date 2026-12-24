@@ -505,27 +505,7 @@ async function showAffiliate(chatId: number, telegramId: number, origin: string)
       [{ text: "⬅️ MENU UTAMA", callback_data: "open_menu" }]
     ] }
   );
-  if (data.admin_totals && Array.isArray(data.admin_accounts)) {
-    const accounts = data.admin_accounts.slice(0, 12).map((x: any) =>
-      "• " + String(x.member_name || "Member") + " · " + String(x.source || "").toUpperCase() +
-      "\n  Referral: " + Number(x.friends || 0) + " · Saldo: " + money(x.available_balance_idr) + " · Komisi: " + money(x.earned_idr)
-    ).join("\n");
-    const referrals = (data.admin_referrals || []).slice(0, 12).map((x: any) =>
-      "• " + String(x.referrer_name || "Pengundang") + " → " + String(x.referred_name || "Member") +
-      " · " + String(x.source || "").toUpperCase() + " · " + String(x.status || "") + " · Komisi " + money(x.commission_idr)
-    ).join("\n");
-    await say(chatId,
-      "🛡️ MONITORING AFFILIATE ADMIN\n\n" +
-      "Total affiliate: " + Number(data.admin_totals.affiliates || 0) +
-      "\nTotal referral: " + Number(data.admin_totals.friends || 0) +
-      "\nSaldo tersedia: " + money(data.admin_totals.available_idr) +
-      "\nTotal komisi: " + money(data.admin_totals.earned_idr) +
-      "\nPenarikan tertahan: " + money(data.admin_totals.pending_withdrawal_idr) +
-      "\n\nAKUN AFFILIATE TERBARU\n" + (accounts || "Belum ada affiliate.") +
-      "\n\nDAFTAR REFERRAL TERBARU\n" + (referrals || "Belum ada referral.") +
-      "\n\nDetail dan persetujuan pencairan tersedia di menu Admin > Affiliate Monitoring pada website."
-    );
-  }
+
 }
 async function showAffiliateSection(chatId: number, telegramId: number, origin: string, section: string) {
   const data = await fetchAffiliateTelegram(telegramId, origin);
