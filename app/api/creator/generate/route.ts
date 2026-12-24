@@ -137,9 +137,9 @@ export async function POST(req: NextRequest) {
   const images = Array.isArray(body.images) ? body.images.map(String) : [];
   const videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
   const audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
-  const price = getCreatorPrice(model, resolution);
+  const catalogPrice = getCreatorPrice(model, resolution);
   if (!prompt || prompt.length > model.promptMax) return NextResponse.json({ ok: false, error: "Prompt wajib diisi dan harus sesuai batas karakter." }, { status: 400 });
-  if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !price.cost || !price.retail) {
+  if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !catalogPrice.cost || !catalogPrice.retail) {
     return NextResponse.json({ ok: false, error: "Pilihan durasi atau kualitas tidak tersedia." }, { status: 400 });
   }
   if (!model.aspectRatios.includes(aspect)) return NextResponse.json({ ok: false, error: "Rasio video tidak tersedia." }, { status: 400 });
@@ -157,10 +157,26 @@ export async function POST(req: NextRequest) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: error.message || "Fitur video belum siap digunakan." }, { status: 503 });
   }
+  const settingsKey = "sml:" + model.id;
+  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }] = await Promise.all([
+    db.from("model_visibility_settings").select("is_enabled").eq("model_id", settingsKey).maybeSingle(),
+    db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle()
+  ]);
+  if (visibilityError || priceSettingError) {
+    await cleanupInputs(db, { images, videos, audios });
+    return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
+  }
+  if (visibilitySetting?.is_enabled === false) {
+    await cleanupInputs(db, { images, videos, audios });
+    return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
+  }
   if (!(await isModelEnabled(model.apiType))) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin." }, { status: 403 });
   }
+  const configuredPrice = Number(priceSetting?.price_idr);
+  const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
+  const price = { cost: catalogPrice.cost, retail: retailPrice };
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
