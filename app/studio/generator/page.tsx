@@ -96,7 +96,6 @@ export default function CustomerVideoGeneratorPage() {
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
     setMode("t2v");setRatio("9:16");setFps("60");setScale("2x");setOutputDuration("30");
-    if(selected?.creator)setCreatorQuality(creatorModel?.defaultQuality||"720p");
   }
   async function upload(file:File,creator=false){
     const form=new FormData();form.append("file",file);
