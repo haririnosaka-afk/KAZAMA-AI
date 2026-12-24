@@ -3,16 +3,23 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
+import { CREATOR_MODELS } from "@/lib/kupe/sml-catalog";
+import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
+function settingModels(): Array<{id:string;name:string;domain:string}> {
+  return [
+    ...Object.values(UNIVERSE_VIDEO_MODELS).map((m:any)=>({id:"universal:"+m.id,name:String(m.name).replace(/\\s+\\d{3,4}p\\b/ig,"").trim(),domain:"Universal AI"})),
+    ...POSBOT_MODEL_CATALOG.map(m=>({id:m.id,name:String(m.name).replace(/\\s+\\d{3,4}p\\b/ig,"").trim(),domain:"PosBot"})),
+    ...CREATOR_MODELS.map(m=>({id:"sml:"+m.id,name:m.label,domain:"SML"}))
+  ];
+}
 async function adminDb() {
   const auth = await supabaseServer();
   const { data: { user }, error } = await auth.auth.getUser();
   if (error || !user) throw Object.assign(new Error("Silakan masuk sebagai admin."), { status: 401 });
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw Object.assign(new Error("Layanan admin belum tersedia."), { status: 503 });
   const db = createClient(url, key, { auth: { persistSession: false } });
   const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
@@ -20,39 +27,33 @@ async function adminDb() {
   if (!isKazamaAdmin(user, profile)) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
   return db;
 }
-
 function fail(error: unknown) {
   const status = Number((error as any)?.status) || 500;
   return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Permintaan belum berhasil." }, { status, headers: { "Cache-Control": "no-store" } });
 }
-
 export async function GET() {
   try {
     const db = await adminDb();
     const { data, error } = await db.from("model_visibility_settings").select("model_id,is_enabled,updated_at");
     if (error) throw error;
-    const saved = new Map((data || []).map((row: any) => [String(row.model_id), row]));
-    const models = POSBOT_MODEL_CATALOG.map((model) => {
-      const row: any = saved.get(model.id);
-      return { id: model.id, name: model.name.replace(/\s+\d{3,4}p\b/ig, "").trim(), is_enabled: row ? row.is_enabled === true : true, updated_at: row?.updated_at || null };
+    const saved = new Map((data || []).map((row:any)=>[String(row.model_id),row]));
+    const models = settingModels().map(model=>{
+      const row:any=saved.get(model.id);
+      return {...model,is_enabled:row?row.is_enabled===true:true,updated_at:row?.updated_at||null};
     });
-    return NextResponse.json({ ok: true, models }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) { return fail(error); }
+    return NextResponse.json({ok:true,models},{headers:{"Cache-Control":"no-store"}});
+  } catch(error){return fail(error);}
 }
-
 export async function POST(req: NextRequest) {
   try {
     const db = await adminDb();
-    const body = await req.json().catch(() => null);
-    const modelId = String(body?.model_id || "");
-    const enabled = body?.is_enabled;
-    if (!POSBOT_MODEL_CATALOG.some((model) => model.id === modelId) || typeof enabled !== "boolean") {
-      return NextResponse.json({ ok: false, error: "Pilihan model atau status tidak valid." }, { status: 400 });
+    const body = await req.json().catch(()=>null);
+    const modelId=String(body?.model_id||""), enabled=body?.is_enabled;
+    if(!settingModels().some(model=>model.id===modelId)||typeof enabled!=="boolean"){
+      return NextResponse.json({ok:false,error:"Pilihan model atau status tidak valid."},{status:400});
     }
-    const { error } = await db.from("model_visibility_settings").upsert({
-      model_id: modelId, is_enabled: enabled, updated_at: new Date().toISOString()
-    }, { onConflict: "model_id" });
-    if (error) throw error;
-    return NextResponse.json({ ok: true, model_id: modelId, is_enabled: enabled }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) { return fail(error); }
+    const {error}=await db.from("model_visibility_settings").upsert({model_id:modelId,is_enabled:enabled,updated_at:new Date().toISOString()},{onConflict:"model_id"});
+    if(error)throw error;
+    return NextResponse.json({ok:true,model_id:modelId,is_enabled:enabled},{headers:{"Cache-Control":"no-store"}});
+  }catch(error){return fail(error);}
 }
