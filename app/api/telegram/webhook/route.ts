@@ -525,13 +525,13 @@ async function showAffiliate(chatId: number, telegramId: number, origin: string)
 async function showCredits(chatId: number, telegramId: number) {
   const account = await telegramAccount(telegramId);
   const packages = [
-    ["STARTER", 10000, 10156], ["PRO", 25000, 25650], ["PLUS", 50000, 50768],
-    ["CREATOR · PALING LARIS", 100000, 100350], ["STUDIO", 200000, 200111],
-    ["BUSINESS", 500000, 500145]
+    ["STARTER", 10000, 10570], ["PRO", 25000, 25760], ["PLUS", 50000, 50370],
+    ["CREATOR · PALING LARIS", 100000, 100250], ["STUDIO", 200000, 200200],
+    ["BUSINESS", 500000, 500150], ["ULTIMATE", 1000000, 1000100]
   ];
   const rows: any[] = [];
   for (let i = 0; i < packages.length; i += 2) {
-    rows.push(packages.slice(i, i + 2).map(([name, credits, price], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · " + (Number(price) / 1000) + "K", callback_data: "topup_pkg:" + (i + offset) })));
+    rows.push(packages.slice(i, i + 2).map(([name, credits, price], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · " + (Number(price) / 1000) + "K", callback_data: "topup_qris:" + (i + offset) })));
   }
   const pendingGenerator = await readFlow(telegramId);
   if (pendingGenerator?.provider === "posbot" && pendingGenerator.step === "confirm") rows.push([{ text: "↩️ Lanjutkan Buat Video", callback_data: "pb_check_balance" }]);
@@ -1239,9 +1239,9 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if (action.startsWith("topup_pkg:")) {
     const index = Number(action.slice("topup_pkg:".length));
     const packages = [
-      ["STARTER", 10000, 10156], ["PRO", 25000, 25650], ["PLUS", 50000, 50768],
-    ["CREATOR · PALING LARIS", 100000, 100350], ["STUDIO", 200000, 200111],
-    ["BUSINESS", 500000, 500145]
+      ["STARTER", 10000, 10570], ["PRO", 25000, 25760], ["PLUS", 50000, 50370],
+      ["CREATOR · PALING LARIS", 100000, 100250], ["STUDIO", 200000, 200200],
+      ["BUSINESS", 500000, 500150], ["ULTIMATE", 1000000, 1000100]
     ];
     if (!Number.isInteger(index) || !packages[index]) throw new Error("Paket isi saldo tidak ditemukan. Silakan pilih ulang.");
     const [name, credits, price] = packages[index];
@@ -1267,7 +1267,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   }
   if (action.startsWith("topup_qris:")) {
     const index = Number(action.slice("topup_qris:".length));
-    if (!Number.isInteger(index) || index < 0 || index > 5) throw new Error("Paket isi saldo tidak valid.");
+    if (!Number.isInteger(index) || index < 0 || index > 6) throw new Error("Paket isi saldo tidak valid.");
     const internalApiOrigin = origin;
     const response = await fetch(internalApiOrigin + "/api/casaku", {
       method: "POST",
