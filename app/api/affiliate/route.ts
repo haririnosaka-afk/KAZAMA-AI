@@ -60,12 +60,13 @@ export async function GET(req: NextRequest) {
   try {
     const ctx = await identity(req);
     const account = await ensureAccount(ctx.db, ctx.userId, ctx.source);
-    const [{ data: referrals, error: re }, { data: commissions, error: ce }, { data: withdrawals, error: we }] = await Promise.all([
+    const [{ data: referrals, error: re }, { data: commissions, error: ce }, { data: withdrawals, error: we }, { count: referralCount, error: countError }] = await Promise.all([
       ctx.db.from("kazama_affiliate_referrals").select("id,source,referrer_user_id,referred_user_id,referral_code,status,first_topup_idr,commission_idr,created_at,qualified_at").eq("source", ctx.source).eq("referrer_user_id", ctx.userId).order("created_at", { ascending: false }).limit(300),
       ctx.db.from("kazama_affiliate_commissions").select("id,source,referred_user_id,referral_id,amount_idr,topup_amount_idr,commission_rate_percent,topup_reference,created_at").eq("source", ctx.source).eq("affiliate_user_id", ctx.userId).order("created_at", { ascending: false }).limit(300),
-      ctx.db.from("kazama_affiliate_withdrawals").select("id,amount_idr,payout_method,account_name,account_number,bank_name,status,admin_note,requested_at,reviewed_at,paid_at").eq("source", ctx.source).eq("user_id", ctx.userId).order("requested_at", { ascending: false }).limit(100)
+      ctx.db.from("kazama_affiliate_withdrawals").select("id,amount_idr,payout_method,account_name,account_number,bank_name,status,admin_note,requested_at,reviewed_at,paid_at").eq("source", ctx.source).eq("user_id", ctx.userId).order("requested_at", { ascending: false }).limit(100),
+      ctx.db.from("kazama_affiliate_referrals").select("id", { count: "exact", head: true }).eq("source", ctx.source).eq("referrer_user_id", ctx.userId)
     ]);
-    if (re || ce || we) throw re || ce || we;
+    if (re || ce || we || countError) throw re || ce || we || countError;
     const earned = (commissions || []).reduce((n: number, x: any) => n + Number(x.amount_idr || 0), 0);
     const locked = (withdrawals || []).filter((x: any) => ["pending", "approved"].includes(x.status)).reduce((n: number, x: any) => n + Number(x.amount_idr || 0), 0);
     const origin = process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin;
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest) {
     const result: any = {
       ok: true,
       account: { ...account, balance_idr: Number(account.available_balance_idr || 0), link },
-      stats: { friends: (referrals || []).length, earned_idr: earned, locked_idr: locked },
+      stats: { friends: Number(referralCount || 0), earned_idr: earned, locked_idr: locked },
       referrals: referrals || [], commissions: commissions || [], withdrawals: withdrawals || []
     };
     if (ctx.isAdmin) {
