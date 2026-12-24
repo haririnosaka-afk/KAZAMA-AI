@@ -32,6 +32,16 @@ async function providerStatuses(): Promise<Record<string,string>> {
 
 export async function GET() {
   const statuses=await providerStatuses();
+  const dbUrl=process.env.NEXT_PUBLIC_SUPABASE_URL, dbKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  let priceOverrides=new Map<string,number>();
+  if(dbUrl&&dbKey){
+    try {
+      const {createClient}=await import("@supabase/supabase-js");
+      const db=createClient(dbUrl,dbKey,{auth:{persistSession:false}});
+      const {data}=await db.from("model_price_settings").select("model_id,price_idr");
+      priceOverrides=new Map((data||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
+    } catch {}
+  }
   const webModelIds=new Set(POSBOT_MODEL_CATALOG.map(model=>model.id));
   const models=POSBOT_MODEL_CATALOG.filter(model=>webModelIds.has(model.id)).map(model=>{
     const raw=statuses[model.id]||"unknown";
