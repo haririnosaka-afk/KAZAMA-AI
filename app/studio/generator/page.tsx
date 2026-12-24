@@ -67,8 +67,11 @@ export default function CustomerVideoGeneratorPage() {
     const response=await fetch("/api/posbot/models",{cache:"no-store"});
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw new Error("Daftar model belum berhasil dimuat. Silakan muat ulang.");
+    const visibilityResponse=await fetch("/api/model-visibility",{cache:"no-store"}).catch(()=>null);
+    const visibility=visibilityResponse?await visibilityResponse.json().catch(()=>({})):({});
+    const disabled=new Set<string>(Array.isArray(visibility.disabled)?visibility.disabled:[]);
     if(active){
-      const visible=(payload.models||[]).map((item:Model)=>({
+      const visible=(payload.models||[]).filter((item:Model)=>!disabled.has(item.id)).map((item:Model)=>({
         ...item,
         name:item.name.replace(/\s+\d{3,4}p\b/ig,"").trim()
       }));
