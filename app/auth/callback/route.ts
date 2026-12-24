@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { createClient } from "@supabase/supabase-js";
 import { isKazamaAdmin } from "@/lib/admin-access";
 
 function safeDestination(value: string | null) {
@@ -58,6 +59,19 @@ export async function GET(request: NextRequest) {
   if (userError || !user) {
     console.error("[KAZAMA AUTH CALLBACK] Session verification failed", safeAuthError(userError));
     return NextResponse.redirect(new URL("/login?auth_error=1", requestUrl.origin));
+  }
+
+  const referralCode = requestUrl.searchParams.get("ref")?.trim().toUpperCase() || "";
+  if (requestUrl.searchParams.get("mode") === "signup" && /^[A-F0-9]{10}$/.test(referralCode)) {
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (serviceKey) {
+      const adminDb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey, { auth: { persistSession: false } });
+      const { data: referrer } = await adminDb.from("kazama_affiliate_accounts").select("user_id").eq("source", "website").eq("referral_code", referralCode).maybeSingle();
+      if (referrer?.user_id && referrer.user_id !== user.id) {
+        const { error: referralError } = await adminDb.from("kazama_affiliate_referrals").insert({ source: "website", referrer_user_id: referrer.user_id, referred_user_id: user.id, referral_code: referralCode });
+        if (referralError && referralError.code !== "23505") console.error("[KAZAMA AFFILIATE] Referral attach failed", referralError.message);
+      }
+    }
   }
 
   let destination = requestedDestination;
