@@ -135,14 +135,16 @@ export async function POST(req: NextRequest) {
     try { if (!new URL(raw).pathname.includes(ownPrefix)) throw new Error(); }
     catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
   }
+  const db = adminDb();
   try { apiKey(); } catch (error: any) {
+    await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: error.message || "Fitur video belum siap digunakan." }, { status: 503 });
   }
   if (!(await isModelEnabled(model.apiType))) {
+    await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin." }, { status: 403 });
   }
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
-  const db = adminDb();
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
 
@@ -159,7 +161,7 @@ export async function POST(req: NextRequest) {
     generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 10, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
-  if (insertError || !job) return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan. Silakan coba kembali." }, { status: 500 });
+  if (insertError || !job) { await cleanupInputs(db, { images, videos, audios }); return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan. Silakan coba kembali." }, { status: 500 }); }
 
   let charged = false;
   try {
@@ -167,6 +169,7 @@ export async function POST(req: NextRequest) {
       const { error } = await db.rpc("charge_rupiah", { p_user_id: user.id, p_reference_id: reference, p_amount_idr: customerPrice, p_description: "Generate video KAZAMA AI" });
       if (error) {
         await db.from("generation_jobs").update({ status: "failed", error_message: "Saldo tidak cukup." }).eq("id", job.id);
+        await cleanupInputs(db, { images, videos, audios });
         return NextResponse.json({ ok: false, error: "Saldo Rupiah tidak cukup. Silakan isi saldo terlebih dahulu." }, { status: 402 });
       }
       charged = true;
