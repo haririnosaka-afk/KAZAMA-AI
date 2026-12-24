@@ -657,14 +657,18 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  let data:any={};
  try { const response=await fetch(origin+"/api/posbot/models",{cache:"no-store",signal:AbortSignal.timeout(8000)});data=await response.json().catch(()=>({}));if(!response.ok||!data.ok||!Array.isArray(data.models))data={}; } catch { data={}; }
  const rows:any[]=[];
- const allowed=POSBOT_MODELS.slice().sort((a:any,b:any)=>a.price-b.price||a.cost-b.cost);
- let online=0;
+ let disabledIds=new Set<string>();
+ try {
+  const db=dbAdmin();
+  const {data,error}=await db.from("model_visibility_settings").select("model_id,is_enabled");
+  if(!error)disabledIds=new Set((data||[]).filter((row:any)=>row.is_enabled===false).map((row:any)=>String(row.model_id)));
+ } catch {}
+ const allowed=POSBOT_MODELS.filter((model:any)=>!disabledIds.has(model.id)).slice().sort((a:any,b:any)=>a.price-b.price||a.cost-b.cost);
  for(const def of allowed){
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
   const offline=String(item?.status||"").toLowerCase()==="offline";
-  if(!offline)online++;
   const label="🎬 "+def.name+" — Rp"+def.price.toLocaleString("id-ID");
-  rows.push([{text:(offline?"🔴 "+def.name+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
+  if(!offline)rows.push([{text:label.slice(0,64),callback_data:"pb_select:"+def.id}]);
  }
  for(const model of CREATOR_MODELS){const price=Math.min(...Object.values(model.retailPrice));rows.push([{text:("🎬 "+model.label+" — mulai Rp"+price.toLocaleString("id-ID")).slice(0,64),callback_data:"kupe_select:"+model.id}]);}
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
