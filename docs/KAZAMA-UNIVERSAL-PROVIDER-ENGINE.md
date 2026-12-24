@@ -61,7 +61,7 @@ Jangan pernah menaruh API key provider di browser. Semua request provider harus 
 - `app/api/posbot/webhook/route.ts`: callback dan korelasi ID job.
 - `app/api/telegram/progress/route.ts`: pemantauan job untuk Telegram.
 - `app/api/video/result/route.ts`: proxy video provider melalui KAZAMA.
-- `lib/telegram-video-delivery.ts`: staging sementara hasil Telegram, retry dari file yang sama, penanda sukses, dan cleanup setelah konfirmasi Telegram.
+- `lib/telegram-video-delivery.ts`: staging sementara hasil Telegram, retry dari file yang sama, penanda sukses, validasi host unduhan, dan cleanup setelah konfirmasi Telegram.\n- `app/api/telegram/progress/route.ts`: menyelaraskan status gagal dengan job, melakukan refund melalui mekanisme yang sudah ada, dan tidak menyatakan video terkirim jika pengiriman masih gagal.
 - `app/api/posbot/upload/route.ts`: penyimpanan sementara input.
 
 ## Batasan PosBot yang perlu diketahui
