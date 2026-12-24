@@ -39,7 +39,7 @@ export const CREATOR_MODELS: CreatorModel[] = [
     id: "wan30_premium", label: "WAN 3.0 Premium", apiType: "wan-3.0",
     providerCost: { "720p": 7000, "1080p": 7000 },
     retailPrice: { "720p": 12000, "1080p": 12000 },
-    durations: [5, 15, 25, 30], defaultDuration: 5, defaultQuality: "720p", defaultAspect: "9:16", qualities: ["720p", "1080p"],
+    durations: [5, 15, 25, 30], defaultDuration: 5, defaultQuality: "720p", defaultAspect: "9:16", qualities: ["720p"],
     maxImages: 10, maxVideos: 5, maxAudios: 5, maxVideoReferenceSeconds: 15, minImages: 1, promptMax: 17000,
     aspectRatios: ["9:16", "16:9", "1:1", "3:4", "4:3", "21:9"]
   },
@@ -52,7 +52,7 @@ export const CREATOR_MODELS: CreatorModel[] = [
   },
   {
     id: "seedance25_vip", label: "Seedance 2.5 VIP", apiType: "seedance-2.5-vip",
-    providerCost: { "720p": 14500, "1080p": 14500 }, retailPrice: { "720p": 19500, "1080p": 19500 },
+    providerCost: { "720p": 14500 }, retailPrice: { "720p": 19500 },
     durations: Array.from({ length: 26 }, (_, i) => i + 5), defaultDuration: 30, defaultQuality: "720p", defaultAspect: "16:9", qualities: ["720p", "1080p"],
     maxImages: 30, maxVideos: 10, maxAudios: 10, maxVideoReferenceSeconds: 30, promptMax: 14000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5"]
