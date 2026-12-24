@@ -12,7 +12,7 @@ export default function AdminAffiliatePage(){
  const commissions=useMemo(()=>sourceFilter(data?.admin_commissions||[]),[data,filter]);
  const withdrawals=useMemo(()=>sourceFilter(data?.withdrawalsAdmin||[]),[data,filter]);
  async function review(item:any,status:string){setBusy(item.id);setError("");setNotice("");try{const r=await fetch("/api/admin/affiliate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:item.id,status,note:status==="paid"?"Pembayaran telah diselesaikan melalui Admin.":""})});const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||"Perubahan status gagal.");setNotice("Status penarikan berhasil diperbarui.");await refresh();}catch(e){setError(e instanceof Error?e.message:"Perubahan gagal.");}finally{setBusy("");}}
- const totals=data?.admin_totals||{};
+ const totals={affiliates:accounts.length,friends:referrals.length,available_idr:accounts.reduce((n:number,x:any)=>n+Number(x.available_balance_idr||0),0),earned_idr:commissions.reduce((n:number,x:any)=>n+Number(x.amount_idr||0),0),pending_withdrawal_idr:withdrawals.filter((x:any)=>["pending","approved"].includes(x.status)).reduce((n:number,x:any)=>n+Number(x.amount_idr||0),0)};
  return <div className="admin-dashboard-page">
   <div className="eyebrow">ADMIN · MONITORING AFFILIATE</div><h1 style={{fontSize:"clamp(32px,5vw,48px)",margin:"12px 0"}}>Affiliate Monitoring</h1>
   <p className="notice">Komisi 10% dari setiap top-up berhasil oleh referral. Data Website dan Telegram tetap dipisahkan.</p>
