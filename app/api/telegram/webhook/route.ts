@@ -649,6 +649,15 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}) {
 function telegramVideoPublicName(name:string) {
  return String(name||"Video AI").trim();
 }
+async function currentPosbotPrice(modelId:string,fallback:number):Promise<number>{
+ try {
+  const db=dbAdmin();
+  const {data,error}=await db.from("model_price_settings").select("price_idr").eq("model_id",modelId).maybeSingle();
+  if(error)return fallback;
+  const value=Number(data?.price_idr);
+  return Number.isSafeInteger(value)&&value>=0?value:fallback;
+ } catch { return fallback; }
+}
 const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
  id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
  maxVideos:model.max_videos,maxAudio:model.max_audio,aspectRatios:[...((model as any).aspect_ratios||[])],requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
@@ -667,7 +676,8 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  for(const def of allowed){
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
   const offline=String(item?.status||"").toLowerCase()==="offline";
-  const label="🎬 "+def.name+" — Rp"+def.price.toLocaleString("id-ID");
+  const currentPrice=Number(item?.price_idr??def.price);
+  const label="🎬 "+def.name+" — Rp"+currentPrice.toLocaleString("id-ID");
   rows.push([{text:(offline?"🔴 "+def.name+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  for(const model of CREATOR_MODELS){const price=Math.min(...Object.values(model.retailPrice));rows.push([{text:("🎬 "+model.label+" — mulai Rp"+price.toLocaleString("id-ID")).slice(0,64),callback_data:"kupe_select:"+model.id}]);}
@@ -718,16 +728,18 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  const minImages=model.id==="wan3_ref_720p_30s"?0:(model.max>0?1:0);
  const minVideos=["kling4_ref_720p_15s","wan3_ref_720p_30s"].includes(model.id)?0:(model.maxVideos>0?1:0);
  const inputs=[model.id==="sd26_720p_30s"?"Foto: 1–10 file untuk mode gambar/referensi":"",model.id!=="sd26_720p_30s"&&model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.prompt>0?"Prompt: wajib diisi":"Prompt: tidak diperlukan","Ukuran maksimal setiap file: 20 MB",model.id==="sd26_720p_30s"?"Audio: sudah termasuk dalam hasil video":""].filter(Boolean).join("\n");
- await sayVideoGenerator(chatId,"KAZAMA AI · DETAIL MODEL\n\n"+model.name+"\nHarga: Rp"+model.price.toLocaleString("id-ID")+(model.id==="kling_30_std"?"\nDurasi video gerakan maksimal 30 detik":model.id==="upscale_video"?"\nDurasi video sumber maksimal 30 detik":"\nDurasi: "+model.duration+" detik")+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika semua bahan sudah siap.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
+ const currentPrice=await currentPosbotPrice(model.id,model.price);
+ await sayVideoGenerator(chatId,"KAZAMA AI · DETAIL MODEL\n\n"+model.name+"\nHarga: Rp"+currentPrice.toLocaleString("id-ID")+(model.id==="kling_30_std"?"\nDurasi video gerakan maksimal 30 detik":model.id==="upscale_video"?"\nDurasi video sumber maksimal 30 detik":"\nDurasi: "+model.duration+" detik")+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika semua bahan sudah siap.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
  const account=await telegramAccount(telegramId);
- const price=account.isAdmin?0:model.price;
+ const currentPrice=await currentPosbotPrice(model.id,model.price);
+ const price=account.isAdmin?0:currentPrice;
  const id=model.id;
  const steps=getVideoInputSteps(id);
  const step=id==="sd26_720p_30s"?"mode":id==="kling_30_std"?"motion_image":id==="upscale_video"?"upscale_video":"refs";
- const flow:any={provider:"posbot",step,workflow_steps:steps,model_id:id,label:model.name,credits:model.price,prompt_max:model.prompt,max_images:model.max,max_videos:model.maxVideos,max_audio:model.maxAudio,refs:{images:[],videos:[],audios:[]},duration:model.duration,supports_aspect:Array.isArray((model as any).aspect_ratios)&&(model as any).aspect_ratios.length>0,ratio:"9:16",mode:"r2v",fps:60,scale:"2x",video_durations:[],request_idempotency_key:crypto.randomUUID(),last_activity_at:Date.now()};
+ const flow:any={provider:"posbot",step,workflow_steps:steps,model_id:id,label:model.name,credits:currentPrice,prompt_max:model.prompt,max_images:model.max,max_videos:model.maxVideos,max_audio:model.maxAudio,refs:{images:[],videos:[],audios:[]},duration:model.duration,supports_aspect:Array.isArray((model as any).aspect_ratios)&&(model as any).aspect_ratios.length>0,ratio:"9:16",mode:"r2v",fps:60,scale:"2x",video_durations:[],request_idempotency_key:crypto.randomUUID(),last_activity_at:Date.now()};
  await saveFlow(telegramId,chatId,flow);
  if(id==="sd26_720p_30s"){await sayVideoGenerator(chatId,"✦ PILIH CARA MEMBUAT VIDEO\n━━━━━━━━━━━━━━━━━━\n"+model.name+"\n\nPilih cara pembuatan video:",{inline_keyboard:[[{text:"✍️ TEKS → VIDEO",callback_data:"pb_mode:t2v"}],[{text:"🖼 FOTO → VIDEO",callback_data:"pb_mode:i2v"}],[{text:"🎞 REFERENSI VIDEO",callback_data:"pb_mode:r2v"}],[{text:"✕ BATAL",callback_data:"pb_cancel"}],[{text:"← KEMBALI",callback_data:"pb_back"}]]});return;}
  if(id==="kling_30_std"){await sayVideoGenerator(chatId,"✦ LANGKAH 1 · FOTO KARAKTER\n━━━━━━━━━━━━━━━━━━\n🖼 Kirim 1 foto karakter yang ingin dianimasikan.",{inline_keyboard:[[{text:"✕ BATAL",callback_data:"pb_cancel"}],[{text:"← KEMBALI",callback_data:"pb_back"}]]});return;}
@@ -754,7 +766,8 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  const account=await telegramAccount(telegramId);
  const admin=account.isAdmin===true;
  const balance=Math.max(0,Number(account.credits||0));
- const cost=admin?0:Math.max(0,Number(flow.credits||0));
+ const currentPrice=await currentPosbotPrice(model.id,Number(flow.credits||model.price));
+ const cost=admin?0:Math.max(0,currentPrice);
  const remaining=admin?balance:Math.max(0,balance-cost);
  const enough=admin||balance>=cost;
  const refs=flow.refs||{};
