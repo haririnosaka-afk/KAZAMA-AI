@@ -864,7 +864,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:String(data.job_id||"")});
  const msg=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\n"+m.label+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10));
  const messageId=Number(msg?.result?.message_id||0);let last=10;
- for(let i=0;i<120;i++){
+ for(let i=0;i<50;i++){
   await new Promise(r=>setTimeout(r,5000));
   const poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(data.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(30000)});
   const state=await poll.json().catch(()=>({}));
@@ -881,8 +881,8 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
   }
   if(job.status==="failed"){await saveFlow(telegramId,chatId,null);await sayVideoGenerator(chatId,String(job.error||"Video belum berhasil diproses. Biaya akan dikembalikan jika sudah terpotong."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;}
  }
- await saveFlow(telegramId,chatId,null);
- await sayVideoGenerator(chatId,"Video masih diproses. Silakan periksa Riwayat KAZAMA AI beberapa saat lagi.",{inline_keyboard:[[{text:"Pilih Model",callback_data:"open_video"}]]});
+ await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:String(data.job_id||"")});
+ await sayVideoGenerator(chatId,"Video masih diproses. Tekan Periksa Status beberapa saat lagi untuk mengambil hasilnya.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
 }
 
 async function showVideoModels(chatId: number, telegramId: number, origin: string) {
@@ -1371,6 +1371,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     const a=action.slice(12);const m=getCreatorModel(f.model_id);if(!m||!m.aspectRatios.includes(a))throw new Error("Rasio tidak tersedia.");const next={...f,aspect:a,step:"confirm"};await saveFlow(telegramId,chatId,next);const account=await telegramAccount(telegramId);const cost=account.isAdmin?0:Number(m.retailPrice[next.quality]||0);await sayVideoGenerator(chatId,"KONFIRMASI GENERATE VIDEO\n\nModel: "+m.label+"\nKualitas: "+next.quality+"\nDurasi: "+next.duration+" detik\nRasio: "+a+"\nHarga: "+(account.isAdmin?"Gratis untuk admin":"Rp"+cost.toLocaleString("id-ID"))+"\nReferensi: "+(next.refs.images.length+next.refs.videos.length+next.refs.audios.length)+" file\n\nSaldo hanya dipotong setelah menekan Buat Video.",{inline_keyboard:[[{text:"Buat Video",callback_data:"kupe_confirm"}],[{text:"Ubah Input",callback_data:"kupe_back_prompt"}],[{text:"Batalkan",callback_data:"kupe_cancel"}]]});return;
   }
   if(action==="kupe_back_prompt"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml")throw new Error("Sesi tidak aktif.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await sayVideoGenerator(chatId,"Kirim prompt video.",{inline_keyboard:[[{text:"Batalkan",callback_data:"kupe_cancel"}]]});return;}
+  if(action==="kupe_check"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml"||f.step!=="generating")throw new Error("Tidak ada proses video yang perlu diperiksa.");await sendKupeTelegramGenerate(chatId,telegramId,origin,f);return;}
   if(action==="kupe_confirm"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml"||f.step!=="confirm")throw new Error("Konfirmasi tidak berlaku.");await saveFlow(telegramId,chatId,{...f,step:"submitting"});try{await sendKupeTelegramGenerate(chatId,telegramId,origin,f);}catch(e){await saveFlow(telegramId,chatId,{...f,step:"confirm"});throw e;}return;}
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
