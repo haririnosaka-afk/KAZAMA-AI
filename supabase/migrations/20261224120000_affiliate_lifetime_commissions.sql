@@ -65,6 +65,7 @@ begin
   select * into r from public.kazama_affiliate_referrals
     where source=p_source and referred_user_id=p_user_id for update;
   if not found then return 0; end if;
+  if not exists(select 1 from public.kazama_affiliate_accounts where user_id=r.referrer_user_id and source=p_source) then return 0; end if;
   award := floor(p_amount_idr::numeric * 0.10)::bigint;
   if award <= 0 then return 0; end if;
   insert into public.kazama_affiliate_commissions(
@@ -75,7 +76,6 @@ begin
   if not found then return 0; end if;
   update public.kazama_affiliate_accounts set available_balance_idr=available_balance_idr+award
     where user_id=r.referrer_user_id and source=p_source;
-  if not found then raise exception 'affiliate_account_missing'; end if;
   update public.kazama_affiliate_referrals set
     first_topup_idr=coalesce(first_topup_idr,p_amount_idr),
     first_topup_at=coalesce(first_topup_at,now()),
