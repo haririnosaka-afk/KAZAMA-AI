@@ -195,7 +195,7 @@ export default function CustomerVideoGeneratorPage() {
     {error&&<p className="notice" role="alert">{error}</p>}
     <form className="panel" onSubmit={generate}>
       <label>Pilih model video
-        <select value={modelId} onChange={event=>{setModelId(event.target.value);resetForm();}} disabled={busy||models.length===0}>
+        <select value={modelId} onChange={event=>{const next=getCreatorModel(event.target.value);setModelId(event.target.value);if(next){setCreatorQuality(next.defaultQuality);setOutputDuration(String(next.defaultDuration));}resetForm();}} disabled={busy||models.length===0}>
           {models.map(item=><option key={item.id} value={item.id} disabled={item.status==="offline"}>{item.name} — {item.creator?"mulai "+rupiah(item.price_idr):rupiah(item.price_idr)}{item.status==="offline"?" · Tidak tersedia":""}</option>)}
         </select>
       </label>
