@@ -140,6 +140,6 @@ export async function POST(req: NextRequest) {
       if (message.includes("insufficient_affiliate_balance")) return NextResponse.json({ ok: false, error: "Saldo Affiliate tersedia tidak mencukupi." }, { status: 409 });
       throw error;
     }
-    return NextResponse.json({ ok: true, withdrawalId }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ok: true, withdrawalId, withdrawal_id: withdrawalId }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return safeError(error); }
 }
