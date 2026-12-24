@@ -72,7 +72,7 @@ export default function AffiliatePage() {
         {data.commissions.length ? data.commissions.map((x:any)=><article key={x.id} style={{borderTop:"1px solid var(--border)",padding:"12px 0"}}><strong>+{money(x.amount_idr)}</strong><p className="notice">Top-up referral {money(x.topup_amount_idr || 0)} · {Number(x.commission_rate_percent || 10)}% · {date(x.created_at)}</p></article>) : <p className="notice">Belum ada komisi.</p>}
       </section>
       <section className="panel" style={{marginBottom:18}}><h2>Daftar referral</h2>
-        {data.referrals.length ? data.referrals.map((x:any)=><article key={x.id} style={{borderTop:"1px solid var(--border)",padding:"12px 0"}}><strong>{x.referred_user_id}</strong><p className="notice">Status {x.status} · Komisi terkumpul {money(x.commission_idr || 0)} · {date(x.created_at)}</p></article>) : <p className="notice">Belum ada teman yang bergabung.</p>}
+        {data.referrals.length ? data.referrals.map((x:any)=><article key={x.id} style={{borderTop:"1px solid var(--border)",padding:"12px 0"}}><strong>Referral terdaftar</strong><p className="notice">Status {x.status} · Komisi terkumpul {money(x.commission_idr || 0)} · {date(x.created_at)}</p></article>) : <p className="notice">Belum ada teman yang bergabung.</p>}
       </section>
       <section className="panel"><h2>Riwayat penarikan</h2>
         {data.withdrawals.length ? data.withdrawals.map((x:any)=><article key={x.id} style={{borderTop:"1px solid var(--border)",padding:"12px 0"}}><strong>{money(x.amount_idr)} · {String(x.status).toUpperCase()}</strong><p className="notice">{String(x.payout_method).toUpperCase()} · {date(x.requested_at)} {x.admin_note ? "· "+x.admin_note : ""}</p></article>) : <p className="notice">Belum ada pengajuan penarikan.</p>}
