@@ -6,6 +6,8 @@ alter table public.kazama_affiliate_commissions
   add column if not exists topup_reference text,
   add column if not exists topup_amount_idr bigint,
   add column if not exists commission_rate_percent numeric(5,2) not null default 10.00;
+update public.kazama_affiliate_commissions set commission_rate_percent=5.00
+  where topup_reference is null and commission_rate_percent=10.00;
 create unique index if not exists kazama_affiliate_commissions_source_topup_reference_key
   on public.kazama_affiliate_commissions(source, topup_reference)
   where topup_reference is not null;
