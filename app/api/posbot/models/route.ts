@@ -34,16 +34,21 @@ export async function GET() {
   const statuses=await providerStatuses();
   const dbUrl=process.env.NEXT_PUBLIC_SUPABASE_URL, dbKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
   let priceOverrides=new Map<string,number>();
+  let disabledIds=new Set<string>();
   if(dbUrl&&dbKey){
     try {
       const {createClient}=await import("@supabase/supabase-js");
       const db=createClient(dbUrl,dbKey,{auth:{persistSession:false}});
-      const {data}=await db.from("model_price_settings").select("model_id,price_idr");
-      priceOverrides=new Map((data||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
+      const [{data:prices},{data:visibility}]=await Promise.all([
+        db.from("model_price_settings").select("model_id,price_idr"),
+        db.from("model_visibility_settings").select("model_id,is_enabled")
+      ]);
+      priceOverrides=new Map((prices||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
+      disabledIds=new Set((visibility||[]).filter((row:any)=>row.is_enabled===false).map((row:any)=>String(row.model_id)));
     } catch {}
   }
   const webModelIds=new Set(POSBOT_MODEL_CATALOG.map(model=>model.id));
-  const models=POSBOT_MODEL_CATALOG.filter(model=>webModelIds.has(model.id)).map(model=>{
+  const models=POSBOT_MODEL_CATALOG.filter(model=>webModelIds.has(model.id)&&!disabledIds.has(model.id)).map(model=>{
     const raw=statuses[model.id]||"unknown";
     const status=/online|active|enabled|available|ready/.test(raw)?"online":/offline|maintenance|disabled|inactive|unavailable|paused/.test(raw)?"offline":"unknown";
     return {
@@ -65,8 +70,8 @@ export async function GET() {
       optional_inputs:[...model.optional_inputs],
       modes:[...model.modes],
       duration:model.duration,
-      price_idr:model.price_idr,
-      customer_credits:model.price_idr,
+      price_idr:Number.isSafeInteger(priceOverrides.get(model.id))?Number(priceOverrides.get(model.id)):model.price_idr,
+      customer_credits:Number.isSafeInteger(priceOverrides.get(model.id))?Number(priceOverrides.get(model.id)):model.price_idr,
       status,
       prompt_max:model.prompt_max,
       available:status!=="offline",
