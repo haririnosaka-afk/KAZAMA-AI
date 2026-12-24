@@ -17,11 +17,28 @@ function adminDb() {
   if (!url || !key) throw new Error("Layanan belum siap.");
   return createClient(url, key, { auth: { persistSession: false } });
 }
-async function currentUser() {
+async function currentUser(req?: NextRequest) {
+  const secret = String(req?.headers.get("x-kazama-internal-secret") || "");
+  const expected = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
+  const telegramId = Number(req?.headers.get("x-kazama-telegram-user-id") || 0);
+  if (expected && secret === expected && Number.isSafeInteger(telegramId) && telegramId > 0) {
+    const db = adminDb();
+    const [{ data: linked }, { data: native }] = await Promise.all([
+      db.from("telegram_account_links").select("user_id").eq("telegram_user_id", telegramId).maybeSingle(),
+      db.from("telegram_native_accounts").select("user_id").eq("telegram_user_id", telegramId).maybeSingle()
+    ]);
+    const userId = String(linked?.user_id || native?.user_id || "");
+    if (!userId) throw new Error("Akun Telegram belum terhubung.");
+    const { data, error } = await db.auth.admin.getUserById(userId);
+    if (error || !data.user) throw new Error("Akun Telegram tidak ditemukan.");
+    const { data: profile } = await db.from("profiles").select("is_admin").eq("id", userId).maybeSingle();
+    return { ...data.user, is_admin: profile?.is_admin === true, _telegram: true };
+  }
   const auth = await supabaseServer();
   const { data, error } = await auth.auth.getUser();
   if (error || !data.user) throw new Error("Silakan masuk terlebih dahulu.");
-  return data.user;
+  const { data: profile } = await adminDb().from("profiles").select("is_admin").eq("id", data.user.id).maybeSingle();
+  return { ...data.user, is_admin: profile?.is_admin === true || String(data.user.email || "").toLowerCase() === String(process.env.KAZAMA_ADMIN_EMAIL || "").toLowerCase(), _telegram: false };
 }
 function apiKey() {
   const key = String(process.env.SML_API_KEY || "").trim();
@@ -107,7 +124,7 @@ async function isModelEnabled(type: string) {
 
 export async function POST(req: NextRequest) {
   let user: any;
-  try { user = await currentUser(); } catch (error: any) {
+  try { user = await currentUser(req); } catch (error: any) {
     return NextResponse.json({ ok: false, error: error.message || "Sesi akun tidak valid." }, { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
@@ -227,7 +244,7 @@ export async function GET(req: NextRequest) {
     .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,reference_files,created_at,duration_seconds,token_reference,request_idempotency_key,error_message")
     .eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
-  if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
+  if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id), ...(user._telegram ? { result_url: job.result_url } : {}) } });
   if (job.status === "failed") return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: job.error_message || "Video belum berhasil diproses." } });
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
