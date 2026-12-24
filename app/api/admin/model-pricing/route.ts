@@ -12,12 +12,12 @@ export const revalidate = 0;
 type SettingModel = { id: string; name: string; domain: "Universal AI" | "PosBot" | "SML"; default_price_idr: number };
 function settingModels(): SettingModel[] {
   const universal = Object.values(UNIVERSE_VIDEO_MODELS).map((model: any) => ({
-    id: "universal:" + model.id, name: String(model.name).replace(/\\s+\\d{3,4}p\\b/ig, "").trim(),
+    id: "universal:" + model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
     domain: "Universal AI" as const,
     default_price_idr: Math.min(...Object.values(model.retailPrices || {}).map(Number).filter(Number.isFinite))
   }));
   const posbot = POSBOT_MODEL_CATALOG.map(model => ({
-    id: model.id, name: String(model.name).replace(/\\s+\\d{3,4}p\\b/ig, "").trim(),
+    id: model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
     domain: "PosBot" as const, default_price_idr: model.price_idr
   }));
   const sml = CREATOR_MODELS.map(model => ({
