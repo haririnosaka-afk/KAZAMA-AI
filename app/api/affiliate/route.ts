@@ -88,8 +88,8 @@ export async function GET(req: NextRequest) {
       if (ae || are || ace || awe) throw ae || are || ace || awe;
       const ids = [...new Set([...(accounts || []).map((x: any) => x.user_id), ...(allRefs || []).flatMap((x: any) => [x.referrer_user_id, x.referred_user_id]), ...(allCommissions || []).flatMap((x: any) => [x.affiliate_user_id, x.referred_user_id]), ...(allWithdrawals || []).map((x: any) => x.user_id)])];
       const { data: profiles, error: pe } = ids.length ? await ctx.db.from("profiles").select("id,email,display_name").in("id", ids) : { data: [], error: null };
-      const { data: native } = ids.length ? await ctx.db.from("telegram_native_accounts").select("user_id,telegram_username").in("user_id", ids) : { data: [], error: null };
-      const { data: linked } = ids.length ? await ctx.db.from("telegram_account_links").select("user_id,telegram_username").in("user_id", ids) : { data: [], error: null };
+      const { data: native } = ids.length ? await ctx.db.from("telegram_native_accounts").select("user_id,telegram_username").in("user_id", ids) : { data: [] };
+      const { data: linked } = ids.length ? await ctx.db.from("telegram_account_links").select("user_id,telegram_username").in("user_id", ids) : { data: [] };
       if (pe) throw pe;
       const names = new Map((profiles || []).map((p: any) => [String(p.id), p.display_name || p.email || "Akun"]));
       const tg = new Map<string, string>();
