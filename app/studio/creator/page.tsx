@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { CREATOR_MODELS, getCreatorModel, getCreatorPrice, qualityLabel } from "@/lib/kupe/sml-catalog";
+import { CREATOR_MODELS, getCreatorModel, qualityLabel } from "@/lib/creator-catalog";
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -22,7 +22,7 @@ export default function CreatorVideoPage() {
   const [result, setResult] = useState("");
 
   const model = useMemo(() => getCreatorModel(modelId)!, [modelId]);
-  const price = getCreatorPrice(model, quality);
+  const price = Number(model.retailPrice[quality] || 0);
 
   function chooseModel(id: string) {
     const next = getCreatorModel(id);
@@ -192,7 +192,7 @@ export default function CreatorVideoPage() {
           </select>
         </label>
       </div>
-      <p className="notice">Harga pembuatan: <strong>{rupiah(price.retail)}</strong></p>
+      <p className="notice">Harga pembuatan: <strong>{rupiah(price)}</strong></p>
       <label>Rasio video
         <select value={aspect} disabled={busy} onChange={(event) => setAspect(event.target.value)}>
           {model.aspectRatios.map((item) => <option key={item} value={item}>{item}</option>)}
