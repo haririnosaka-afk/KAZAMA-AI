@@ -44,7 +44,7 @@ export default function CreatorVideoPage() {
   async function upload(file: File) {
     const form = new FormData();
     form.append("file", file);
-    const response = await fetch("/api/kupe/sml/upload", { method: "POST", body: form });
+    const response = await fetch("/api/creator/upload", { method: "POST", body: form });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok || !payload.url) throw new Error(payload.error || "File referensi belum berhasil diunggah.");
     return String(payload.url);
@@ -108,7 +108,7 @@ export default function CreatorVideoPage() {
       ]);
       setStatus("Memulai pembuatan video...");
       const idem = crypto.randomUUID();
-      const response = await fetch("/api/kupe/sml/generate", {
+      const response = await fetch("/api/creator/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": idem },
         body: JSON.stringify({
@@ -121,7 +121,7 @@ export default function CreatorVideoPage() {
       setStatus("Video sedang diproses. Pembaruan diperiksa berkala...");
       for (let attempt = 0; attempt < 120; attempt++) {
         await wait(30000);
-        const poll = await fetch("/api/kupe/sml/generate?id=" + encodeURIComponent(String(payload.job_id)), { cache: "no-store" });
+        const poll = await fetch("/api/creator/generate?id=" + encodeURIComponent(String(payload.job_id)), { cache: "no-store" });
         const state = await poll.json().catch(() => ({}));
         if (!poll.ok || !state.ok) continue;
         const job = state.job || {};
