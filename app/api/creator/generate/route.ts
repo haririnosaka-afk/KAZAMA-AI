@@ -172,7 +172,7 @@ export async function POST(req: NextRequest) {
   const providerPayload = { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
   const now = new Date().toISOString();
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
-    user_id: user.id, source: "website", provider: "kupe_sml", model: model.label, model_mode: "video",
+    user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: model.label, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
     reference_files: { images, videos, audios },
     generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 10, started_at: now, progress_source: "estimated" },
