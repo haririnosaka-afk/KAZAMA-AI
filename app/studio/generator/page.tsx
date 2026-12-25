@@ -68,21 +68,23 @@ export default function CustomerVideoGeneratorPage() {
     const response=await fetch("/api/posbot/models",{cache:"no-store"});
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw new Error("Daftar model belum berhasil dimuat. Silakan muat ulang.");
-    const [visibilityResponse,priceResponse]=await Promise.all([
+    const [visibilityResponse,priceResponse,nameResponse]=await Promise.all([
       fetch("/api/model-visibility",{cache:"no-store"}).catch(()=>null),
-      fetch("/api/model-pricing",{cache:"no-store"}).catch(()=>null)
+      fetch("/api/model-pricing",{cache:"no-store"}).catch(()=>null),
+      fetch("/api/model-display-names",{cache:"no-store"}).catch(()=>null)
     ]);
     const visibility=visibilityResponse?await visibilityResponse.json().catch(()=>({})):({});
     const pricing=priceResponse?await priceResponse.json().catch(()=>({})):({});
+    const displayNames=nameResponse?await nameResponse.json().catch(()=>({})):({});
     const disabled=new Set<string>(Array.isArray(visibility.disabled)?visibility.disabled:[]);
     if(active)setSmlPrices(pricing.prices||{});
     if(active){
       const visible=(payload.models||[]).filter((item:Model)=>!disabled.has(item.id)).map((item:Model)=>({
         ...item,
-        name:item.name.replace(/\s+\d{3,4}p\b/ig,"").trim()
+        name:String(displayNames.names?.[item.id]||item.name).replace(/\s+\d{3,4}p\b/ig,"").trim()
       }));
       const added:Model[]=CREATOR_MODELS.filter(item=>!disabled.has("sml:"+item.id)).map(item=>({
-        id:item.id,name:item.label,max_images:item.maxImages,max_videos:item.maxVideos,max_audio:item.maxAudios,
+        id:item.id,name:String(displayNames.names?.["sml:"+item.id]||item.label),max_images:item.maxImages,max_videos:item.maxVideos,max_audio:item.maxAudios,
         max_prompt_length:item.promptMax,modes:["t2v","i2v","r2v"],duration:item.defaultDuration,price_idr:Math.min(...Object.values(item.retailPrice)),
         status:"online",min_images:item.minImages||0,aspect_ratios:item.aspectRatios,duration_options:item.durations,
         creator:true,qualities:item.qualities,default_quality:item.defaultQuality,retail_price:item.retailPrice
