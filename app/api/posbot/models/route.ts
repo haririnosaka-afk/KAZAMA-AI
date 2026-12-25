@@ -35,6 +35,7 @@ export async function GET() {
   const dbUrl=process.env.NEXT_PUBLIC_SUPABASE_URL, dbKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
   let priceOverrides=new Map<string,number>();
   let disabledIds=new Set<string>();
+  let displayNames=new Map<string,string>();
   if(dbUrl&&dbKey){
     try {
       const {createClient}=await import("@supabase/supabase-js");
@@ -46,9 +47,9 @@ export async function GET() {
       ]);
       priceOverrides=new Map((prices||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
       disabledIds=new Set((visibility||[]).filter((row:any)=>row.is_enabled===false).map((row:any)=>String(row.model_id)));
+      displayNames=new Map((names||[]).map((row:any)=>[String(row.model_id),String(row.display_name)]));
     } catch {}
   }
-  const displayNames=new Map((names||[]).map((row:any)=>[String(row.model_id),String(row.display_name)]));
   const webModelIds=new Set(POSBOT_MODEL_CATALOG.map(model=>model.id));
   const models=POSBOT_MODEL_CATALOG.filter(model=>webModelIds.has(model.id)&&!disabledIds.has(model.id)).map(model=>{
     const raw=statuses[model.id]||"unknown";
