@@ -956,6 +956,8 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const idem=String(flow.request_idempotency_key||crypto.randomUUID());
  const headers={"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem};
  const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],idempotency_key:idem};
+ // Show immediate feedback before waiting for authentication, balance checks, and submission.
+ await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang menyiapkan proses video...");
  const response=await fetch(origin+"/api/creator/generate",{method:"POST",headers,body:JSON.stringify(payload),cache:"no-store",signal:AbortSignal.timeout(60000)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok||!data.ok)throw new Error(String(data.error||"Video belum dapat diproses."));
@@ -1607,9 +1609,11 @@ export async function POST(req: NextRequest) {
 
     if (update.callback_query) {
       const callback = update.callback_query;
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id });
       chatId = Number(callback.message?.chat?.id || 0);
-      const telegramId = Number(callback.from?.id || 0);
+      telegramId = Number(callback.from?.id || 0);
+      // A failed acknowledgement must not prevent the actual callback action.
+      try { await telegram("answerCallbackQuery", { callback_query_id: callback.id }); }
+      catch (error) { console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown"); }
       if (!chatId || !telegramId) return NextResponse.json({ ok: true });
       const callbackMessageId = Number(callback.message?.message_id || 0);
       const action = String(callback.data || "");

@@ -119,16 +119,22 @@ async function isModelEnabled(type: string) {
     if (Array.isArray(list)) return list.some((item: any) => String(typeof item === "string" ? item : item?.type || item?.id || item?.name) === type);
     if (list && typeof list === "object") return Object.prototype.hasOwnProperty.call(list, type);
     return true;
-  } catch { return true; }
+  } catch (error: any) {
+    console.warn("[KAZAMA SML] model availability check could not be completed; continuing to submission", { modelType: type, status: Number(error?.status || 0), message: String(error?.message || "unknown") });
+    return true;
+  }
 }
 
 export async function POST(req: NextRequest) {
+  console.info("[KAZAMA SML] generate request received");
   let user: any;
   try { user = await currentUser(req); } catch (error: any) {
+    console.warn("[KAZAMA SML] request authentication failed", { message: String(error?.message || "unknown") });
     return NextResponse.json({ ok: false, error: error.message || "Sesi akun tidak valid." }, { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
   const model = getCreatorModel(String(body.model || ""));
+  console.info("[KAZAMA SML] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
   if (!model) return NextResponse.json({ ok: false, error: "Model tidak ditemukan." }, { status: 400 });
   const prompt = String(body.prompt || "").trim();
   const duration = Number(body.duration);
@@ -164,6 +170,7 @@ export async function POST(req: NextRequest) {
     db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle()
   ]);
   if (visibilityError || priceSettingError) {
+    console.error("[KAZAMA SML] model settings lookup failed", { visibilityError: visibilityError?.message || null, priceSettingError: priceSettingError?.message || null });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
   }
@@ -172,6 +179,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
   }
   if (!(await isModelEnabled(model.apiType))) {
+    console.warn("[KAZAMA SML] model preflight says unavailable", { model: model.id });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin." }, { status: 403 });
   }
@@ -188,6 +196,7 @@ export async function POST(req: NextRequest) {
   const reference = isAdmin ? null : "kupe-sml-" + user.id + "-" + idem;
   const providerPayload = { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
   const now = new Date().toISOString();
+  console.info("[KAZAMA SML] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
     user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: model.label, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
@@ -195,7 +204,12 @@ export async function POST(req: NextRequest) {
     generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 10, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
-  if (insertError || !job) { await cleanupInputs(db, { images, videos, audios }); return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan. Silakan coba kembali." }, { status: 500 }); }
+  if (insertError || !job) {
+    console.error("[KAZAMA SML] generation job insert failed", insertError?.message || "No job returned");
+    await cleanupInputs(db, { images, videos, audios });
+    return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan. Silakan coba kembali." }, { status: 500 });
+  }
+  console.info("[KAZAMA SML] generation job saved", { jobId: job.id, model: model.id });
 
   let charged = false;
   try {
@@ -209,6 +223,7 @@ export async function POST(req: NextRequest) {
       charged = true;
     }
     let result: any;
+    console.info("[KAZAMA SML] submitting generation request", { model: model.id, jobId: job.id });
     try {
       result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
     } catch (firstError: any) {
@@ -226,6 +241,7 @@ export async function POST(req: NextRequest) {
       } else throw firstError;
     }
     const remoteId = providerJobId(result);
+    console.info("[KAZAMA SML] submission response received", { model: model.id, jobId: job.id, hasRemoteId: Boolean(remoteId) });
     if (!remoteId) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
@@ -234,6 +250,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
   } catch (error: any) {
     const status = Number(error?.status || 0);
+    console.error("[KAZAMA SML] generation submission failed", { model: model.id, status, reason: String(error?.reason || ""), message: String(error?.message || "unknown") });
     const uncertain = error?.name === "TimeoutError" || error?.name === "AbortError" || status >= 500;
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
