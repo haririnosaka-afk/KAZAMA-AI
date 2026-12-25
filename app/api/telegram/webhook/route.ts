@@ -1610,26 +1610,32 @@ export async function POST(req: NextRequest) {
     if (update.callback_query) {
       const callback = update.callback_query;
       chatId = Number(callback.message?.chat?.id || 0);
-      telegramId = Number(callback.from?.id || 0);
-      // A failed acknowledgement must not prevent the actual callback action.
-      try { await telegram("answerCallbackQuery", { callback_query_id: callback.id }); }
-      catch (error) { console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown"); }
-      if (!chatId || !telegramId) return NextResponse.json({ ok: true });
-      const callbackMessageId = Number(callback.message?.message_id || 0);
+      const callbackTelegramId = Number(callback.from?.id || 0);
       const action = String(callback.data || "");
-      if (/^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_fps:|pb_scale:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_refs_list)/.test(action)) { const current = await readFlow(telegramId); if (!current || current.provider !== "posbot") { await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return NextResponse.json({ ok: true }); } }
+      const isSmlCallback = action.startsWith("kupe_");
+      // Keep non-SML callback handling unchanged; isolate the relaxed acknowledgement to SML.
+      if (isSmlCallback) {
+        telegramId = callbackTelegramId;
+        try { await telegram("answerCallbackQuery", { callback_query_id: callback.id }); }
+        catch (error) { console.warn("[KAZAMA TELEGRAM] SML callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown"); }
+      } else {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+      }
+      if (!chatId || !callbackTelegramId) return NextResponse.json({ ok: true });
+      const callbackMessageId = Number(callback.message?.message_id || 0);
+      if (/^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_fps:|pb_scale:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_refs_list)/.test(action)) { const current = await readFlow(callbackTelegramId); if (!current || current.provider !== "posbot") { await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return NextResponse.json({ ok: true }); } }
       const isGroupChat = ["group", "supergroup"].includes(String(callback.message?.chat?.type || ""));
-      if (isGroupChat && !(await isTelegramAdmin(telegramId))) {
+      if (isGroupChat && !(await isTelegramAdmin(callbackTelegramId))) {
         // Ignore every group button tap from non-admins, including stale menus and topic buttons.
         // The callback was already acknowledged above; do not send a group message.
         return NextResponse.json({ ok: true });
-      } else if (action !== "check_group" && !(await isRequiredGroupMember(telegramId))) {
+      } else if (action !== "check_group" && !(await isRequiredGroupMember(callbackTelegramId))) {
         try { await telegram("deleteMessage", { chat_id: chatId, message_id: callbackMessageId }); } catch {}
         await showJoinRequired(chatId);
       } else {
         // Keep the tapped button alive until the callback has progressed far enough
         // to send its replacement message. say() removes it only when a reply is ready.
-        await callbackMessageContext.run({ messageId: callbackMessageId }, () => handleCallback(chatId, telegramId, origin, action, callback.from || {}));
+        await callbackMessageContext.run({ messageId: callbackMessageId }, () => handleCallback(chatId, callbackTelegramId, origin, action, callback.from || {}));
       }
       console.info("[KAZAMA TELEGRAM] callback processed", { action: String(callback.data || "") });
       return NextResponse.json({ ok: true });
