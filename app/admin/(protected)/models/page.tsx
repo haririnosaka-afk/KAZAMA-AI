@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type Model = { id:string; visibility_id?:string; display_name_id?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string };
+type Model = { id:string; visibility_id?:string; display_name_id?:string; base_name?:string; quality?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string };
 const domains=["Universal AI","PosBot","SML"];
 export default function AdminModelsPage() {
   const [models,setModels]=useState<Model[]>([]);
@@ -18,7 +18,7 @@ export default function AdminModelsPage() {
       if(!vr.ok||!v.ok||!pr.ok||!p.ok||!nr.ok||!n.ok)throw new Error(v.error||p.error||"Pengaturan model belum dapat dimuat.");
       const enabled=new Map((v.models||[]).map((m:any)=>[m.id,m.is_enabled]));
       const names=new Map((n.models||[]).map((m:any)=>[m.id,m.display_name]));
-      setModels((p.models||[]).map((m:any)=>{const savedName=String(names.get(m.display_name_id||m.id)||m.name);return {...m,display_name:savedName,draft_name:savedName,is_enabled:enabled.get(m.visibility_id||m.id)!==false,draft_price:String(m.price_idr)};}));
+      setModels((p.models||[]).map((m:any)=>{const savedName=String(names.get(m.display_name_id||m.id)||m.base_name||m.name);return {...m,display_name:savedName,draft_name:savedName,is_enabled:enabled.get(m.visibility_id||m.id)!==false,draft_price:String(m.price_idr)};}));
     }catch(e){setError(e instanceof Error?e.message:"Pengaturan model belum dapat dimuat.");}
     finally{setLoading(false);}
   }
@@ -28,7 +28,7 @@ export default function AdminModelsPage() {
     try{
       const r=await fetch("/api/admin/model-visibility",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model_id:m.visibility_id||m.id,is_enabled:next}),cache:"no-store"});
       const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||"Status model belum berhasil disimpan.");
-      setModels(current=>current.map(x=>x.id===m.id?{...x,is_enabled:next}:x));setNotice(m.name+(next?" diaktifkan.":" disembunyikan dari daftar pelanggan."));
+      setModels(current=>current.map(x=>(x.visibility_id||x.id)===(m.visibility_id||m.id)?{...x,is_enabled:next}:x));setNotice(m.name+(next?" diaktifkan.":" disembunyikan dari daftar pelanggan."));
     }catch(e){setError(e instanceof Error?e.message:"Status model belum berhasil disimpan.");}
     finally{setBusy("");}
   }
@@ -39,7 +39,7 @@ export default function AdminModelsPage() {
     try{
       const r=await fetch("/api/admin/model-display-names",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model_id:m.display_name_id||m.id,display_name:displayName}),cache:"no-store"});
       const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||"Nama model belum berhasil disimpan.");
-      setModels(current=>current.map(x=>x.id===m.id?{...x,name:displayName,display_name:displayName,draft_name:displayName}:x));setNotice("Nama tampilan model berhasil diperbarui.");
+      setModels(current=>current.map(x=>(x.display_name_id||x.id)===(m.display_name_id||m.id)?{...x,name:displayName,display_name:displayName,draft_name:displayName}:x));setNotice("Nama tampilan model berhasil diperbarui.");
     }catch(e){setError(e instanceof Error?e.message:"Nama model belum berhasil disimpan.");}
     finally{setBusy("");}
   }
@@ -70,7 +70,7 @@ export default function AdminModelsPage() {
           <h3>{domain} · {group.length} model</h3>
           {group.map(model=><div key={model.id} style={{borderTop:"1px solid var(--border)",paddingTop:14,display:"grid",gap:10}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-              <div><strong>{model.display_name}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div></div>
+              <div><strong>{model.display_name}{model.quality?" · "+model.quality:""}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div></div>
               <button type="button" className={"button "+(model.is_enabled?"secondary":"")} disabled={!!busy} onClick={()=>void toggle(model)}>{busy===model.id?"Menyimpan...":model.is_enabled?"ON · Sembunyikan":"OFF · Aktifkan"}</button>
             </div>
             <div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
