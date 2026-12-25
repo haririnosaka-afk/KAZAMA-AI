@@ -127,9 +127,11 @@ export default function CustomerVideoGeneratorPage() {
   }
   async function generate(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(!selected||busy)return;
-    setError("");setResultUrl("");setProgress(0);setBusy(true);setStatus("Memeriksa input...");
-    const fail=(message:string)=>{setError(message);setStatus("");setBusy(false);};
-    const id=selected.id,isCreator=selected.creator===true,imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
+    const isCreator=selected.creator===true;
+    setError("");setResultUrl("");setProgress(0);
+    if(isCreator){setBusy(true);setStatus("Memeriksa input...");}
+    const fail=(message:string)=>{setError(message);setStatus("");if(isCreator)setBusy(false);};
+    const id=selected.id,imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
     if(prompt.length>selected.max_prompt_length){return fail("Prompt melebihi batas karakter model yang dipilih.");}
     if((selected.max_prompt_length>0||isCreator)&&!prompt.trim()){return fail("Silakan isi prompt terlebih dahulu.");}
     if(isCreator&&(!creatorModel||!creatorModel.durations.includes(Number(outputDuration))||!creatorModel.qualities.includes(creatorQuality))){return fail("Pilihan kualitas atau durasi belum sesuai.");}
@@ -151,6 +153,7 @@ export default function CustomerVideoGeneratorPage() {
     if(id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){return fail("Durasi hasil dan total durasi video referensi maksimal 30 detik.");}
     if(id==="wan3_ref_720p_30s"&&![5,10,15,20,25,30].includes(Number(outputDuration))){return fail("Pilih durasi hasil yang tersedia.");}
     if(id==="upscale_video"&&(!(selected.fps_options||[30,60]).includes(Number(fps))||!(selected.scale_options||["2x","4x"]).includes(scale))){return fail("Pilih skala 2x atau 4x dan FPS yang tersedia.");}
+    if(!isCreator)setBusy(true);
     setStatus("Mengunggah file referensi...");
     try{
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(file=>upload(file,isCreator))),Promise.all(videos.map(file=>upload(file,isCreator))),Promise.all(audios.map(file=>upload(file,isCreator)))]);
