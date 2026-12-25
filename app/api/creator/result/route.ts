@@ -57,6 +57,49 @@ async function refreshedSmlUrl(job: any) {
     return "";
   }
 }
+
+// Bound the time spent waiting for response headers, but do not attach a
+// timeout signal to the returned body stream. Large videos may take longer
+// than a minute to download on a slow mobile connection.
+async function fetchMediaHeaders(target: URL, range: string | null) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(target, {
+        method: "GET",
+        headers: range ? { Range: range } : {},
+        redirect: "manual",
+        cache: "no-store",
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (![408, 425, 429].includes(response.status) && response.status < 500) return response;
+      lastError = new Error("Temporary media response");
+      await response.body?.cancel().catch(() => undefined);
+    } catch (error) {
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+  }
+  throw lastError instanceof Error ? lastError : new Error("Media source unavailable");
+}
+
+async function fetchMediaWithRedirects(initialUrl: URL, range: string | null) {
+  let target = initialUrl;
+  for (let redirect = 0; redirect <= 5; redirect++) {
+    const response = await fetchMediaHeaders(target, range);
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    await response.body?.cancel().catch(() => undefined);
+    if (!location || redirect === 5) throw new Error("Media redirect unavailable");
+    target = safeHttps(new URL(location, target).toString());
+  }
+  throw new Error("Media redirect unavailable");
+}
 function safeHttps(value: string) {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Invalid media URL");
@@ -86,44 +129,44 @@ export async function GET(req: NextRequest) {
     if (jobError || !job || job.status !== "succeeded" || !job.result_url) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
 
     let target = safeHttps(String(job.result_url));
-    let upstream: Response | null = null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      upstream = await fetch(target, {
-        method: "GET",
-        headers: req.headers.get("range") ? { Range: String(req.headers.get("range")) } : {},
-        redirect: "manual",
-        cache: "no-store",
-        signal: AbortSignal.timeout(60000)
-      });
-      if (upstream.status >= 300 && upstream.status < 400) {
-        const location = upstream.headers.get("location");
-        if (!location || attempt === 4) throw new Error("Media redirect unavailable");
-        target = safeHttps(new URL(location, target).toString());
-        continue;
+    const rangeRequest = req.headers.get("range");
+    let upstream = await fetchMediaWithRedirects(target, rangeRequest);
+
+    // Provider result links can expire. Refresh the URL once from the job
+    // status endpoint, then retry the same byte range against the fresh link.
+    if (upstream.status === 403 || upstream.status === 404) {
+      await upstream.body?.cancel().catch(() => undefined);
+      const fresh = await refreshedSmlUrl(job);
+      if (fresh && fresh !== target.toString()) {
+        target = safeHttps(fresh);
+        upstream = await fetchMediaWithRedirects(target, rangeRequest);
       }
-      if ((upstream.status === 403 || upstream.status === 404) && attempt === 0) {
-        await upstream.body?.cancel().catch(() => undefined);
-        const fresh = await refreshedSmlUrl(job);
-        if (fresh && fresh !== target.toString()) { target = safeHttps(fresh); continue; }
-      }
-      break;
     }
-    if (!upstream || !upstream.ok && upstream.status !== 206) return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
+
+    if (!upstream.ok && upstream.status !== 206 && upstream.status !== 416) {
+      await upstream.body?.cancel().catch(() => undefined);
+      return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
+    }
     const contentType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    if (!(contentType.startsWith("video/") || contentType === "application/octet-stream")) {
+    if (upstream.status !== 416 && !(contentType.startsWith("video/") || contentType === "application/octet-stream")) {
       await upstream.body?.cancel().catch(() => undefined);
       return NextResponse.json({ ok: false, error: "Hasil video belum dapat diputar." }, { status: 502 });
     }
     const headers = new Headers({
-      "Content-Type": contentType || "video/mp4",
-      "Cache-Control": "private, no-store, max-age=0",
+      "Cache-Control": "private, no-store, max-age=0, no-transform",
       "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"'
+      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
+      "X-Accel-Buffering": "no"
     });
+    if (contentType && upstream.status !== 416) headers.set("Content-Type", contentType);
     const length = upstream.headers.get("content-length");
-    const range = upstream.headers.get("content-range");
+    const contentRange = upstream.headers.get("content-range");
+    const etag = upstream.headers.get("etag");
+    const lastModified = upstream.headers.get("last-modified");
     if (length) headers.set("Content-Length", length);
-    if (range) headers.set("Content-Range", range);
+    if (contentRange) headers.set("Content-Range", contentRange);
+    if (etag) headers.set("ETag", etag);
+    if (lastModified) headers.set("Last-Modified", lastModified);
     return new NextResponse(upstream.body, { status: upstream.status, headers });
   } catch {
     return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
