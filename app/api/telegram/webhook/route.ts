@@ -497,7 +497,7 @@ async function readFlow(telegramId: number): Promise<Flow | null> {
       await dbAdmin().from("telegram_video_sessions").delete().eq("telegram_user_id", telegramId);
       return { provider: "posbot_expired" };
     }
-    if (parsed.provider === "universeai" || parsed.provider === "seedance") return { provider: "posbot_expired" };
+    if (!["posbot", "kupe_sml", "affiliate_withdraw", "support"].includes(String(parsed.provider || ""))) return { provider: "posbot_expired" };
     return parsed;
   } catch {
     return null;
