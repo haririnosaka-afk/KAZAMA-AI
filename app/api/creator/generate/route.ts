@@ -292,7 +292,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     const status = Number(error?.status || 0);
     console.error("[KAZAMA SML] generation submission failed", { model: model.id, status, reason: String(error?.reason || ""), message: String(error?.message || "unknown") });
-    const uncertain = error?.name === "TimeoutError" || error?.name === "AbortError" || status >= 500;
+    const uncertain = error?.name === "TimeoutError" || error?.name === "AbortError" || error?.name === "TypeError" || /fetch failed|network/i.test(String(error?.message || "")) || status >= 500;
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
