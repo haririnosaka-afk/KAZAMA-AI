@@ -4,13 +4,11 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS } from "@/lib/kupe/sml-catalog";
-import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 function settingModels(): Array<{id:string;name:string;domain:string}> {
   return [
-    ...Object.values(UNIVERSE_VIDEO_MODELS).map((m:any)=>({id:"universal:"+m.id,name:String(m.name).replace(/\s+\d{3,4}p\b/ig,"").trim(),domain:"Universal AI"})),
     ...POSBOT_MODEL_CATALOG.map(m=>({id:m.id,name:String(m.name).replace(/\s+\d{3,4}p\b/ig,"").trim(),domain:"PosBot"})),
     ...CREATOR_MODELS.map(m=>({id:"sml:"+m.id,name:m.label,domain:"SML"}))
   ];
