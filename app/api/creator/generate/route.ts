@@ -273,22 +273,14 @@ export async function POST(req: NextRequest) {
     }
     let result: any;
     console.info("[KAZAMA SML] submitting generation request", { model: model.id, jobId: job.id });
-    try {
-      result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
-    } catch (firstError: any) {
-      const uncertain = firstError?.name === "TimeoutError" || firstError?.name === "AbortError" || Number(firstError?.status || 0) >= 500;
-      if (uncertain) {
-        try { result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000); }
-        catch (secondError: any) {
-          const stillUncertain = secondError?.name === "TimeoutError" || secondError?.name === "AbortError" || Number(secondError?.status || 0) >= 500;
-          if (stillUncertain) {
-            await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
-            return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
-          }
-          throw secondError;
-        }
-      } else throw firstError;
-    }
+    // SML render is asynchronous: submit once and leave enough route time
+    // for persistence/response. If the response is uncertain, GET status will
+    // replay this exact payload with the same Idempotency-Key.
+    result = await providerRequest("/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idem },
+      body: JSON.stringify(providerPayload)
+    }, 20000);
     const remoteId = providerJobId(result);
     console.info("[KAZAMA SML] submission response received", { model: model.id, jobId: job.id, hasRemoteId: Boolean(remoteId) });
     if (!remoteId) {
@@ -300,7 +292,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     const status = Number(error?.status || 0);
     console.error("[KAZAMA SML] generation submission failed", { model: model.id, status, reason: String(error?.reason || ""), message: String(error?.message || "unknown") });
-    const uncertain = error?.name === "TimeoutError" || error?.name === "AbortError" || status >= 500;
+    const uncertain = error?.name === "TimeoutError" || error?.name === "AbortError" || error?.name === "TypeError" || /fetch failed|network/i.test(String(error?.message || "")) || status >= 500;
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
@@ -344,7 +336,7 @@ export async function GET(req: NextRequest) {
   if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
 
   try {
-    const remote = await providerRequest("/status/" + encodeURIComponent(remoteId), {}, 25000);
+    const remote = await providerRequest("/status/" + encodeURIComponent(remoteId), {}, 20000);
     const status = String(remote?.status || remote?.data?.status || "processing").toLowerCase();
     const url = outputUrl(remote);
     if (DONE.has(status) && url) {

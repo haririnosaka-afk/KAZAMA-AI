@@ -996,15 +996,16 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],idempotency_key:idem};
  // Show immediate feedback before waiting for authentication, balance checks, and submission.
  await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang menyiapkan proses video...");
- const response=await fetch(origin+"/api/creator/generate",{method:"POST",headers,body:JSON.stringify(payload),cache:"no-store",signal:AbortSignal.timeout(60000)});
+ const response=await fetch(origin+"/api/creator/generate",{method:"POST",headers,body:JSON.stringify(payload),cache:"no-store",signal:AbortSignal.timeout(35000)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok||!data.ok)throw new Error(String(data.error||"Video belum dapat diproses."));
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:String(data.job_id||"")});
  const msg=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\n"+m.label+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10));
  const messageId=Number(msg?.result?.message_id||0);let last=10;
- for(let i=0;i<50;i++){
-  await new Promise(r=>setTimeout(r,5000));
-  const poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(data.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(30000)});
+ for(let i=0;i<2;i++){
+  // SML recommends status polling every 30–60 seconds.
+  await new Promise(r=>setTimeout(r,30000));
+  const poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(data.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(40000)});
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok)continue;
   const job=state.job||{};
