@@ -4,13 +4,11 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS } from "@/lib/kupe/sml-catalog";
-import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 function validModelIds(): Set<string> {
   return new Set([
-    ...Object.keys(UNIVERSE_VIDEO_MODELS).map(id => "universal:" + id),
     ...POSBOT_MODEL_CATALOG.map(model => model.id),
     ...CREATOR_MODELS.map(model => "sml:" + model.id)
   ]);
