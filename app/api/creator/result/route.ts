@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
       "Content-Type": contentType || "video/mp4",
       "Cache-Control": "private, no-store, max-age=0",
       "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? "attachment; filename=\\\"kazama-video.mp4\\\"" : "inline; filename=\\\"kazama-video.mp4\\\""
+      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"'
     });
     const length = upstream.headers.get("content-length");
     const range = upstream.headers.get("content-range");
