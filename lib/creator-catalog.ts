@@ -42,7 +42,7 @@ export const CREATOR_MODELS: CreatorPublicModel[] = [
     id: "seedance25_flash_vip", label: "Seedance 2.5 Flash VIP",
     retailPrice: { "720p": 15000 },
     durations: Array.from({ length: 26 }, (_, i) => i + 5), defaultDuration: 30, defaultQuality: "720p", defaultAspect: "16:9",
-    qualities: ["720p"], maxImages: 10, maxVideos: 10, maxAudios: 10, promptMax: 14000,
+    qualities: ["720p"], maxImages: 10, maxVideos: 10, maxAudios: 10, maxVideoReferenceSeconds: 30, promptMax: 14000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5"]
   },
   {
