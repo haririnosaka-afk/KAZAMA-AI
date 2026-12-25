@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
-import { signedStoredVideoUrl } from "@/lib/video-result-storage";
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
 
 export const dynamic = "force-dynamic";
@@ -10,10 +9,6 @@ export const maxDuration = 180;
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await supabaseServer();
-    const { data: { user }, error } = await auth.auth.getUser();
-    if (error || !user) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
-
     const id = String(req.nextUrl.searchParams.get("id") || "");
     if (!id) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
 
@@ -21,18 +16,42 @@ export async function GET(req: NextRequest) {
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 503 });
     const db = createClient(url, key, { auth: { persistSession: false } });
+
+    let userId = "";
+    const expectedSecret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
+    const suppliedSecret = String(req.headers.get("x-kazama-internal-secret") || "");
+    const telegramUserId = Number(req.headers.get("x-kazama-telegram-user-id") || 0);
+    if (expectedSecret && suppliedSecret === expectedSecret && Number.isSafeInteger(telegramUserId) && telegramUserId > 0) {
+      const [{ data: linked }, { data: native }] = await Promise.all([
+        db.from("telegram_account_links").select("user_id").eq("telegram_user_id", telegramUserId).maybeSingle(),
+        db.from("telegram_native_accounts").select("user_id").eq("telegram_user_id", telegramUserId).maybeSingle()
+      ]);
+      userId = String(linked?.user_id || native?.user_id || "");
+      if (!userId) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
+    } else {
+      const auth = await supabaseServer();
+      const { data: { user }, error } = await auth.auth.getUser();
+      if (error || !user) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
+      userId = user.id;
+    }
     const { data: job, error: jobError } = await db.from("generation_jobs")
       .select("user_id,status,generation_options,result_url")
       .eq("id", id).maybeSingle();
-    if (jobError || !job || job.user_id !== user.id || job.status !== "succeeded") {
+    if (jobError || !job || job.user_id !== userId || job.status !== "succeeded") {
       return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
     }
 
     // Backward compatibility for older jobs whose result was stored before direct-provider delivery.
     const storedPath = String(job.generation_options?.result_storage_path || "");
     if (storedPath) {
-      const signed = await signedStoredVideoUrl(db, storedPath);
-      return NextResponse.redirect(signed, 302);
+      const { data: stored, error: storedError } = await db.storage.from("universeai-results").download(storedPath);
+      if (storedError || !stored) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+      return new NextResponse(stored, { headers: {
+        "Content-Type": stored.type || "video/mp4",
+        "Cache-Control": "private, no-store, max-age=0",
+        "Content-Disposition": 'inline; filename="kazama-video.mp4"',
+        "X-Content-Type-Options": "nosniff"
+      } });
     }
 
     const source = String(job.result_url || job.generation_options?.provider_result_url || "");
