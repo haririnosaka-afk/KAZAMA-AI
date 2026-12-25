@@ -33,6 +33,30 @@ async function resultUser(req: NextRequest) {
   if (error || !data.user) throw new Error("Silakan masuk terlebih dahulu.");
   return data.user;
 }
+function outputUrl(payload: any) {
+  const candidates = [payload?.output_url, payload?.data?.output_url, payload?.result?.output_url, payload?.data?.result?.output_url];
+  const value = candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item));
+  return value ? String(value) : "";
+}
+async function refreshedSmlUrl(job: any) {
+  const remoteId = String(job.provider_job_id || job.provider_task_id || "");
+  const key = String(process.env.SML_API_KEY || "").trim();
+  if (!remoteId || !key) return "";
+  try {
+    const response = await fetch("https://api.smlgen1.biz.id/sml-api/v1/status/" + encodeURIComponent(remoteId), {
+      headers: { Accept: "application/json", "X-SML-Key": key },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) return "";
+    const payload = await response.json().catch(() => ({}));
+    const url = outputUrl(payload);
+    if (!url) return "";
+    return safeHttps(url).toString();
+  } catch {
+    return "";
+  }
+}
 function safeHttps(value: string) {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Invalid media URL");
@@ -58,7 +82,7 @@ export async function GET(req: NextRequest) {
     }
     const db = adminDb();
     const { data: job, error: jobError } = await db.from("generation_jobs")
-      .select("id,result_url,status").eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").maybeSingle();
+      .select("id,result_url,status,provider_job_id,provider_task_id").eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").maybeSingle();
     if (jobError || !job || job.status !== "succeeded" || !job.result_url) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
 
     let target = safeHttps(String(job.result_url));
@@ -76,6 +100,11 @@ export async function GET(req: NextRequest) {
         if (!location || attempt === 4) throw new Error("Media redirect unavailable");
         target = safeHttps(new URL(location, target).toString());
         continue;
+      }
+      if ((upstream.status === 403 || upstream.status === 404) && attempt === 0) {
+        await upstream.body?.cancel().catch(() => undefined);
+        const fresh = await refreshedSmlUrl(job);
+        if (fresh && fresh !== target) { target = safeHttps(fresh); continue; }
       }
       break;
     }
