@@ -131,7 +131,7 @@ async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:stri
  const sendLargeLink=async()=>{
   await response.body?.cancel().catch(()=>{});
   const token=createSmlVideoShareToken(jobId,userId);
-  const base=origin.replace(/\\/$/,"")+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
+  const base=origin+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
   const download=base+"&download=1";
   await telegram("sendMessage",{chat_id:chatId,text:"Video berhasil dibuat. Ukuran file terlalu besar untuk dikirim langsung ke Telegram.\n\nPutar atau unduh video melalui KAZAMA AI.",reply_markup:{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:download}]]}});
  };
