@@ -8,6 +8,58 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
+const PROVIDER_BASE = "https://api.posbot.web.id/api/v1";
+const isAllowedResultUrl = (value: string) => {
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    return parsed.protocol === "https:" && (host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"));
+  } catch {
+    return false;
+  }
+};
+
+function extractResultUrl(value: any): string {
+  const candidates = [
+    value?.result_url, value?.video_url, value?.output_url, value?.download_url, value?.file_url, value?.url,
+    value?.result?.url, value?.result?.video_url, value?.result?.result_url,
+    value?.output?.url, value?.output?.video_url,
+    value?.data?.result_url, value?.data?.video_url, value?.data?.output_url, value?.data?.url,
+    value?.data?.result?.url, value?.data?.result?.video_url, value?.data?.output?.url,
+    value?.job?.result_url, value?.job?.video_url, value?.job?.result?.url,
+    value?.data?.job?.result_url, value?.data?.job?.video_url, value?.data?.job?.result?.url
+  ];
+  return String(candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item)) || "");
+}
+
+async function fetchProviderStatus(taskId: string) {
+  const apiKey = String(process.env.POSBOT_API_KEY || "").trim();
+  if (!apiKey || !taskId) return null;
+  for (const endpoint of ["/jobs/", "/status/"]) {
+    try {
+      const response = await fetchWithRetry(PROVIDER_BASE + endpoint + encodeURIComponent(taskId), {
+        headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+        cache: "no-store"
+      }, { attempts: 2, timeoutMs: 20000, baseDelayMs: 800 });
+      if (response.status === 404 || response.status === 405) continue;
+      if (!response.ok) continue;
+      return await response.json().catch(() => null);
+    } catch {
+      // Try the alternate status endpoint.
+    }
+  }
+  return null;
+}
+
+async function fetchVideo(source: string, headers: Headers) {
+  return fetchWithRetry(source, {
+    method: "GET",
+    headers,
+    cache: "no-store",
+    redirect: "follow"
+  }, { attempts: 2, timeoutMs: 60000, baseDelayMs: 1000 });
+}
+
 export async function GET(req: NextRequest) {
   try {
     const id = String(req.nextUrl.searchParams.get("id") || "");
@@ -43,8 +95,9 @@ export async function GET(req: NextRequest) {
       if (error || !user) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
       userId = user.id;
     }
+
     const { data: job, error: jobError } = await db.from("generation_jobs")
-      .select("user_id,status,generation_options,result_url")
+      .select("user_id,status,generation_options,result_url,provider_job_id,provider_task_id")
       .eq("id", id).maybeSingle();
     if (jobError || !job || job.user_id !== userId || job.status !== "succeeded") {
       return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
@@ -63,29 +116,58 @@ export async function GET(req: NextRequest) {
       } });
     }
 
-    const source = String(job.result_url || job.generation_options?.provider_result_url || "");
-    let parsed: URL;
-    try { parsed = new URL(source); } catch {
-      return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
-    }
-    if (parsed.protocol !== "https:" || !(parsed.hostname === "cdn.posbot.web.id" || parsed.hostname.endsWith(".posbot.web.id"))) {
+    let source = String(job.result_url || job.generation_options?.provider_result_url || "");
+    if (!isAllowedResultUrl(source)) {
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
     }
 
     const headers = new Headers();
     const range = req.headers.get("range");
     if (range) headers.set("Range", range);
-    const upstream = await fetchWithRetry(parsed.toString(), {
-      method: "GET",
-      headers,
-      cache: "no-store",
-      redirect: "follow",
-      
-    }, { attempts: 3, timeoutMs: 60000, baseDelayMs: 1000 });
+
+    let upstream = await fetchVideo(source, headers);
+    let finalUrl = upstream.url || source;
+    let finalHost = "";
+    try { finalHost = new URL(finalUrl).hostname.toLowerCase(); } catch {}
+    const upstreamIsSafe = isAllowedResultUrl(finalUrl);
+
+    // CDN links can expire or become unavailable after the generation completed.
+    // Refresh the task status and try its latest result URL before returning an error.
+    if ((!upstream.ok || !upstream.body || !upstreamIsSafe) && (upstream.status === 404 || !upstreamIsSafe)) {
+      await upstream.body?.cancel().catch(() => undefined);
+      const taskId = String(job.provider_job_id || job.provider_task_id || "");
+      const remote = await fetchProviderStatus(taskId);
+      const refreshedUrl = extractResultUrl(remote);
+      if (refreshedUrl && isAllowedResultUrl(refreshedUrl) && refreshedUrl !== source) {
+        const refreshed = await fetchVideo(refreshedUrl, headers);
+        const refreshedFinalUrl = refreshed.url || refreshedUrl;
+        if (refreshed.ok && refreshed.body && isAllowedResultUrl(refreshedFinalUrl)) {
+          const nextOptions = { ...(job.generation_options || {}), provider_result_url: refreshedUrl, _kazama_result_url_refreshed_at: new Date().toISOString() };
+          const { error: saveError } = await db.from("generation_jobs").update({
+            result_url: refreshedUrl,
+            generation_options: nextOptions,
+            updated_at: new Date().toISOString()
+          }).eq("id", id).eq("user_id", userId).eq("status", "succeeded");
+          if (saveError) {
+            await refreshed.body.cancel().catch(() => undefined);
+            throw saveError;
+          }
+          upstream = refreshed;
+          finalUrl = refreshedFinalUrl;
+          finalHost = new URL(finalUrl).hostname.toLowerCase();
+          source = refreshedUrl;
+        } else {
+          await refreshed.body?.cancel().catch(() => undefined);
+          upstream = refreshed;
+        }
+      }
+    }
+
+    finalUrl = upstream.url || source;
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503 });
     }
-    const finalHost = new URL(upstream.url || parsed.toString()).hostname.toLowerCase();
+    finalHost = new URL(finalUrl).hostname.toLowerCase();
     if (finalHost !== "cdn.posbot.web.id" && !finalHost.endsWith(".posbot.web.id")) {
       await upstream.body.cancel().catch(() => undefined);
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 502 });
@@ -95,7 +177,7 @@ export async function GET(req: NextRequest) {
       "Content-Type": upstream.headers.get("content-type") || "video/mp4",
       "Cache-Control": "private, no-store, max-age=0",
       "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": "inline; filename=\"kazama-video.mp4\"",
+      "Content-Disposition": 'inline; filename="kazama-video.mp4"',
       "X-Content-Type-Options": "nosniff"
     });
     for (const name of ["content-length", "content-range", "last-modified", "etag"]) {
