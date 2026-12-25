@@ -63,8 +63,8 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
         attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
       });
 
-      // Provider result URLs can briefly return 404 while the output is being published.
-      // Refresh the task status instead of repeatedly downloading the same stale URL.
+      // A completed task may publish its downloadable file a little later.
+      // Recheck the task status several times and refresh the URL before giving up.
       if (media.status === 404 && job.provider_job_id) {
         await media.body?.cancel().catch(() => undefined);
         const apiKey = String(process.env.POSBOT_API_KEY || "").trim();
@@ -73,35 +73,38 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
             const candidates = [
               value?.result_url, value?.video_url, value?.output_url, value?.download_url, value?.file_url, value?.url,
               value?.result?.url, value?.result?.video_url, value?.result?.result_url,
-              value?.output?.url, value?.data?.result_url, value?.data?.video_url,
-              value?.data?.output_url, value?.data?.url, value?.data?.result?.url,
-              value?.data?.result?.video_url, value?.data?.output?.url,
+              value?.output?.url, value?.output?.video_url,
+              value?.data?.result_url, value?.data?.video_url, value?.data?.output_url, value?.data?.url,
+              value?.data?.result?.url, value?.data?.result?.video_url, value?.data?.output?.url,
               value?.job?.result_url, value?.job?.video_url, value?.job?.result?.url,
               value?.data?.job?.result_url, value?.data?.job?.video_url, value?.data?.job?.result?.url
             ];
             return String(candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item)) || "");
           };
-          for (const endpoint of ["/jobs/", "/status/"]) {
-            try {
-              const refreshed = await fetchWithRetry(
-                "https://api.posbot.web.id/api/v1" + endpoint + encodeURIComponent(String(job.provider_job_id)),
-                { headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" }, cache: "no-store" },
-                { attempts: 2, timeoutMs: 20000, baseDelayMs: 1000 }
-              );
-              if (!refreshed.ok) continue;
-              const payload = await refreshed.json().catch(() => ({}));
-              const freshUrl = extractUrl(payload);
-              if (!freshUrl) continue;
-              const freshParsed = new URL(freshUrl);
-              if (freshParsed.protocol !== "https:" || !allowedHost(freshParsed.hostname.toLowerCase())) continue;
-              effectiveVideoUrl = freshParsed.toString();
-              media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
-                attempts: 3, timeoutMs: 60000, baseDelayMs: 1500
-              });
-              if (media.status !== 404) break;
-              await media.body?.cancel().catch(() => undefined);
-            } catch {
-              // Try the provider's alternate status endpoint.
+          for (let refreshAttempt = 0; refreshAttempt < 3 && media.status === 404; refreshAttempt++) {
+            if (refreshAttempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500 * refreshAttempt));
+            for (const endpoint of ["/jobs/", "/status/"]) {
+              try {
+                const refreshed = await fetchWithRetry(
+                  "https://api.posbot.web.id/api/v1" + endpoint + encodeURIComponent(String(job.provider_job_id)),
+                  { headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" }, cache: "no-store" },
+                  { attempts: 2, timeoutMs: 20000, baseDelayMs: 1000 }
+                );
+                if (!refreshed.ok) continue;
+                const payload = await refreshed.json().catch(() => ({}));
+                const freshUrl = extractUrl(payload);
+                if (!freshUrl) continue;
+                const freshParsed = new URL(freshUrl);
+                if (freshParsed.protocol !== "https:" || !allowedHost(freshParsed.hostname.toLowerCase())) continue;
+                effectiveVideoUrl = freshParsed.toString();
+                media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
+                  attempts: 3, timeoutMs: 60000, baseDelayMs: 1500
+                });
+                if (media.status !== 404) break;
+                await media.body?.cancel().catch(() => undefined);
+              } catch {
+                // Try the alternate status endpoint, then retry after a short delay.
+              }
             }
           }
         }
