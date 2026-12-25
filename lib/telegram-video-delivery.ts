@@ -1,4 +1,5 @@
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
+import { createVideoShareToken } from "@/lib/video-share-token";
 
 const TELEGRAM_TEMP_BUCKET = "universeai-results";
 const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -19,13 +20,57 @@ async function removeTelegramTempFile(db: any, job: any, options: any) {
   return next;
 }
 
+async function sendLargeVideoLink(db: any, job: any, options: any, chatId: number) {
+  if (options._kazama_telegram_large_link_sent_at) return true;
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
+  if (!token) throw new Error("Telegram bot unavailable");
+  const access = createVideoShareToken(String(job.id), String(job.user_id));
+  const link = "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
+  const sent = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: "✅ Video kamu sudah selesai dibuat. Ukurannya terlalu besar untuk dikirim sebagai file Telegram, jadi kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\\n" + link,
+      disable_web_page_preview: false
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(30000)
+  });
+  const data = await sent.json().catch(() => ({}));
+  if (!sent.ok || !data.ok) throw new Error("KAZAMA result link delivery failed");
+  const sentOptions = {
+    ...options,
+    _kazama_telegram_large_link_sent_at: new Date().toISOString(),
+    _kazama_telegram_delivery_method: "kazama_secure_link"
+  };
+  delete sentOptions._kazama_telegram_delivery_claimed_at;
+  const { error } = await db.from("generation_jobs").update({ generation_options: sentOptions })
+    .eq("id", job.id).eq("user_id", job.user_id);
+  if (error) throw error;
+  const progressMessageId = Number(options._kazama_telegram_progress_message_id || 0);
+  if (progressMessageId) {
+    await fetch("https://api.telegram.org/bot" + token + "/editMessageText", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        message_id: progressMessageId,
+        text: "✅ " + String(job.model || "KAZAMA AI") + " · 100%\\nVideo selesai. Link hasil KAZAMA sudah dikirim."
+      }),
+      cache: "no-store"
+    }).catch(() => null);
+  }
+  return true;
+}
+
 export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) {
   let options = job?.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options)
     ? { ...job.generation_options } : {};
 
   // A previously confirmed Telegram delivery must never be sent twice.
   // If cleanup failed after delivery, a later monitor pass retries only the file deletion.
-  if (options._kazama_telegram_video_sent_at) {
+  if (options._kazama_telegram_video_sent_at || options._kazama_telegram_large_link_sent_at) {
     await removeTelegramTempFile(db, job, options);
     return true;
   }
@@ -125,9 +170,13 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
       const declaredLength = Number(media.headers.get("content-length") || 0);
-      if (declaredLength > TELEGRAM_MAX_VIDEO_BYTES) throw new Error("Video too large");
+      if (declaredLength > TELEGRAM_MAX_VIDEO_BYTES) {
+        await media.body?.cancel().catch(() => undefined);
+        return await sendLargeVideoLink(db, job, options, chatId);
+      }
       const bytes = await media.arrayBuffer();
-      if (!bytes.byteLength || bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) throw new Error("Video too large");
+      if (!bytes.byteLength) throw new Error("Empty video file");
+      if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
 
       const extension = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
       tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + "." + extension;
@@ -157,7 +206,12 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     if (stagedError || !staged) throw stagedError || new Error("Temporary video unavailable");
     const bytes = await staged.arrayBuffer();
     type = String(staged.type || type || "video/mp4").split(";")[0].toLowerCase();
-    if (!bytes.byteLength || bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) throw new Error("Video too large");
+    if (!bytes.byteLength) throw new Error("Empty staged video file");
+    if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) {
+      const linked = await sendLargeVideoLink(db, job, options, chatId);
+      if (linked) await removeTelegramTempFile(db, job, options);
+      return linked;
+    }
 
     const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
     if (!token) throw new Error("Telegram bot unavailable");
