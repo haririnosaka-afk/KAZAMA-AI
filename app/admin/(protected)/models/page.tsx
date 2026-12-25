@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type Model = { id:string; name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string };
+type Model = { id:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string };
 const domains=["Universal AI","PosBot","SML"];
 export default function AdminModelsPage() {
   const [models,setModels]=useState<Model[]>([]);
@@ -13,11 +13,12 @@ export default function AdminModelsPage() {
   async function refresh(){
     setLoading(true);setError("");
     try{
-      const [vr,pr]=await Promise.all([fetch("/api/admin/model-visibility",{cache:"no-store"}),fetch("/api/admin/model-pricing",{cache:"no-store"})]);
-      const [v,p]=await Promise.all([vr.json().catch(()=>({})),pr.json().catch(()=>({}))]);
-      if(!vr.ok||!v.ok||!pr.ok||!p.ok)throw new Error(v.error||p.error||"Pengaturan model belum dapat dimuat.");
+      const [vr,pr,nr]=await Promise.all([fetch("/api/admin/model-visibility",{cache:"no-store"}),fetch("/api/admin/model-pricing",{cache:"no-store"}),fetch("/api/admin/model-display-names",{cache:"no-store"})]);
+      const [v,p,n]=await Promise.all([vr.json().catch(()=>({})),pr.json().catch(()=>({})),nr.json().catch(()=>({}))]);
+      if(!vr.ok||!v.ok||!pr.ok||!p.ok||!nr.ok||!n.ok)throw new Error(v.error||p.error||"Pengaturan model belum dapat dimuat.");
       const enabled=new Map((v.models||[]).map((m:any)=>[m.id,m.is_enabled]));
-      setModels((p.models||[]).map((m:any)=>({...m,is_enabled:enabled.get(m.id)!==false,draft_price:String(m.price_idr)})));
+      const names=new Map((n.models||[]).map((m:any)=>[m.id,m.display_name]));
+      setModels((p.models||[]).map((m:any)=>({...m,display_name:String(names.get(m.id)||m.name),draft_name:String(names.get(m.id)||m.name),is_enabled:enabled.get(m.id)!==false,draft_price:String(m.price_idr)})));
     }catch(e){setError(e instanceof Error?e.message:"Pengaturan model belum dapat dimuat.");}
     finally{setLoading(false);}
   }
@@ -29,6 +30,17 @@ export default function AdminModelsPage() {
       const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||"Status model belum berhasil disimpan.");
       setModels(current=>current.map(x=>x.id===m.id?{...x,is_enabled:next}:x));setNotice(m.name+(next?" diaktifkan.":" disembunyikan dari daftar pelanggan."));
     }catch(e){setError(e instanceof Error?e.message:"Status model belum berhasil disimpan.");}
+    finally{setBusy("");}
+  }
+  async function saveName(m:Model){
+    const displayName=m.draft_name.trim();
+    if(!displayName||displayName.length>80){setError("Nama model harus 1–80 karakter.");return;}
+    setBusy(m.id+":name");setError("");setNotice("");
+    try{
+      const r=await fetch("/api/admin/model-display-names",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model_id:m.id,display_name:displayName}),cache:"no-store"});
+      const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||"Nama model belum berhasil disimpan.");
+      setModels(current=>current.map(x=>x.id===m.id?{...x,name:displayName,display_name:displayName,draft_name:displayName}:x));setNotice("Nama tampilan model berhasil diperbarui.");
+    }catch(e){setError(e instanceof Error?e.message:"Nama model belum berhasil disimpan.");}
     finally{setBusy("");}
   }
   async function savePrice(m:Model){
@@ -58,8 +70,14 @@ export default function AdminModelsPage() {
           <h3>{domain} · {group.length} model</h3>
           {group.map(model=><div key={model.id} style={{borderTop:"1px solid var(--border)",paddingTop:14,display:"grid",gap:10}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-              <div><strong>{model.name}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div></div>
+              <div><strong>{model.display_name}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div></div>
               <button type="button" className={"button "+(model.is_enabled?"secondary":"")} disabled={!!busy} onClick={()=>void toggle(model)}>{busy===model.id?"Menyimpan...":model.is_enabled?"ON · Sembunyikan":"OFF · Aktifkan"}</button>
+            </div>
+            <div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
+              <label className="form" style={{flex:"1 1 220px",margin:0}}>Nama tampilan model
+                <input type="text" maxLength={80} value={model.draft_name} onChange={e=>setModels(current=>current.map(x=>x.id===model.id?{...x,draft_name:e.target.value}:x))}/>
+              </label>
+              <button type="button" className="button" disabled={!!busy||model.display_name===model.draft_name.trim()||!model.draft_name.trim()} onClick={()=>void saveName(model)}>{busy===model.id+":name"?"Menyimpan...":"Simpan Nama"}</button>
             </div>
             <div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
               <label className="form" style={{flex:"1 1 180px",margin:0}}>Harga jual (Rupiah)
