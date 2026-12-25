@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     try { parsed = new URL(source); } catch {
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
     }
-    if (parsed.protocol !== "https:" || parsed.hostname !== "cdn.posbot.web.id") {
+    if (parsed.protocol !== "https:" || !(parsed.hostname === "cdn.posbot.web.id" || parsed.hostname.endsWith(".posbot.web.id"))) {
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
     }
 
