@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
+import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -46,12 +47,18 @@ function safeHttps(value: string) {
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await resultUser(req);
     const id = String(req.nextUrl.searchParams.get("id") || "");
     if (!id) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 400 });
+    const access = String(req.nextUrl.searchParams.get("access") || "");
+    const claims = access ? verifySmlVideoShareToken(access) : null;
+    let userId = claims && claims.jobId === id ? claims.userId : "";
+    if (!userId) {
+      const user = await resultUser(req);
+      userId = String(user.id || "");
+    }
     const db = adminDb();
     const { data: job, error: jobError } = await db.from("generation_jobs")
-      .select("id,result_url,status").eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
+      .select("id,result_url,status").eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").maybeSingle();
     if (jobError || !job || job.status !== "succeeded" || !job.result_url) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
 
     let target = safeHttps(String(job.result_url));
@@ -82,7 +89,7 @@ export async function GET(req: NextRequest) {
       "Content-Type": contentType || "video/mp4",
       "Cache-Control": "private, no-store, max-age=0",
       "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": "inline; filename=\"kazama-video.mp4\""
+      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? "attachment; filename=\\\"kazama-video.mp4\\\"" : "inline; filename=\\\"kazama-video.mp4\\\""
     });
     const length = upstream.headers.get("content-length");
     const range = upstream.headers.get("content-range");
