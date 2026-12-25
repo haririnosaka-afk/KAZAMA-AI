@@ -157,9 +157,10 @@ export async function POST(req: NextRequest) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: error.message || "Fitur video belum siap digunakan." }, { status: 503 });
   }
-  const settingsKey = "sml:" + model.id;
+  const visibilityKey = "sml:" + model.id;
+  const settingsKey = visibilityKey + ":" + resolution;
   const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }] = await Promise.all([
-    db.from("model_visibility_settings").select("is_enabled").eq("model_id", settingsKey).maybeSingle(),
+    db.from("model_visibility_settings").select("is_enabled").eq("model_id", visibilityKey).maybeSingle(),
     db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle()
   ]);
   if (visibilityError || priceSettingError) {
