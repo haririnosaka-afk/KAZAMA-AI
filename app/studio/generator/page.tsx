@@ -103,7 +103,8 @@ export default function CustomerVideoGeneratorPage() {
   const selected=useMemo(()=>models.find(item=>item.id===modelId)||null,[models,modelId]);
   const guide=selected?(selected.creator?"Isi prompt dan pilih kualitas serta durasi. Tambahkan media referensi bila diperlukan.":MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih."):"";
   const creatorModel=selected?.creator?getCreatorModel(selected.id):null;
-  const displayedPrice=creatorModel?Number(smlPrices["sml:"+creatorModel.id+":"+creatorQuality]??creatorModel.retailPrice[creatorQuality]??0):Number(selected?.price_idr||0);
+  const fixedPromoModel=creatorModel?.id==="seedance26_vip"||creatorModel?.id==="seedance25_flash_vip";
+  const displayedPrice=creatorModel?(fixedPromoModel?Number(creatorModel.retailPrice[creatorQuality]||0):Number(smlPrices["sml:"+creatorModel.id+":"+creatorQuality]??creatorModel.retailPrice[creatorQuality]??0)):Number(selected?.price_idr||0);
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
     setMode("t2v");setRatio("9:16");setFps("60");setScale("2x");setOutputDuration("30");
@@ -150,6 +151,7 @@ export default function CustomerVideoGeneratorPage() {
     try{if(videos.length){const durations=await Promise.all(videos.map(getVideoDuration));totalVideoDuration=durations.reduce((sum,value)=>sum+value,0);}}
     catch(reason){return fail(reason instanceof Error?reason.message:"Durasi video referensi tidak dapat dibaca.");}
     if(["kling_30_std","upscale_video"].includes(id)&&totalVideoDuration>30){return fail("Durasi video sumber maksimal 30 detik.");}
+    if(isCreator&&creatorModel?.maxVideoReferenceSeconds&&totalVideoDuration>creatorModel.maxVideoReferenceSeconds){return fail("Total durasi video referensi maksimal "+creatorModel.maxVideoReferenceSeconds+" detik untuk model ini.");}
     if(id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){return fail("Durasi hasil dan total durasi video referensi maksimal 30 detik.");}
     if(id==="wan3_ref_720p_30s"&&![5,10,15,20,25,30].includes(Number(outputDuration))){return fail("Pilih durasi hasil yang tersedia.");}
     if(id==="upscale_video"&&(!(selected.fps_options||[30,60]).includes(Number(fps))||!(selected.scale_options||["2x","4x"]).includes(scale))){return fail("Pilih skala 2x atau 4x dan FPS yang tersedia.");}

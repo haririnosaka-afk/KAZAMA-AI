@@ -232,7 +232,8 @@ export async function POST(req: NextRequest) {
     console.warn("[KAZAMA SML] model not matched in /types; deferring to render permission check", { model: model.id });
   }
   const configuredPrice = Number(priceSetting?.price_idr);
-  const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
+  const fixedPromoModel = model.id === "seedance26_vip" || model.id === "seedance25_flash_vip";
+  const retailPrice = fixedPromoModel ? catalogPrice.retail : (priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail);
   const price = { cost: catalogPrice.cost, retail: retailPrice };
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
