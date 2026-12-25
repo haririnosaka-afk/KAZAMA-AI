@@ -33,6 +33,19 @@ export default function AdminDashboardPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [smlBusy, setSmlBusy] = useState(false);
+  const [smlResult, setSmlResult] = useState<any>(null);
+  const [smlError, setSmlError] = useState("");
+
+  async function checkSmlAccess() {
+    setSmlBusy(true); setSmlError(""); setSmlResult(null);
+    try {
+      const result = await api("/api/admin/sml-diagnostics");
+      setSmlResult(result);
+    } catch (e) {
+      setSmlError(e instanceof Error ? e.message : "Pemeriksaan belum berhasil.");
+    } finally { setSmlBusy(false); }
+  }
 
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
@@ -95,6 +108,20 @@ export default function AdminDashboardPage() {
     <div className="eyebrow">AREA ADMIN · KAZAMA AI</div>
     <h1 style={{ fontSize: "clamp(34px,6vw,52px)", margin: "12px 0" }}>Dashboard Admin</h1>
     <p className="notice">Kelola pelanggan, penyesuaian saldo, aktivitas generasi, dan laporan bantuan.</p>
+    <section className="panel admin-section" style={{ marginBottom: 20 }}>
+      <h2>Pemeriksaan Akses SML</h2>
+      <p className="notice">Periksa koneksi dan izin model tanpa membuat video atau menggunakan saldo.</p>
+      <button className="button" type="button" onClick={() => void checkSmlAccess()} disabled={smlBusy}>
+        {smlBusy ? "Memeriksa..." : "Periksa Akses SML"}
+      </button>
+      {smlError && <p className="notice" role="alert">{smlError}</p>}
+      {smlResult && <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
+        <p className="notice" role="status">Kunci akses: {smlResult.api_key_configured ? "Tersedia" : "Belum tersedia"} · Pemeriksaan: {smlResult.ok ? "Berhasil" : "Perlu diperiksa"}</p>
+        <p className="notice">Daftar model: {smlResult.endpoints?.types?.ok ? "Terhubung" : "Gagal"} (HTTP {smlResult.endpoints?.types?.http_status || "—"}) · Harga: {smlResult.endpoints?.prices?.ok ? "Terhubung" : "Gagal"} (HTTP {smlResult.endpoints?.prices?.http_status || "—"})</p>
+        {smlResult.models?.map((model: { id: string; label: string; allowed: boolean | null }) => <p className="notice" key={model.id}>{model.label}: {model.allowed === true ? "Diizinkan menurut daftar model" : model.allowed === false ? "Tidak tercantum pada daftar model" : "Belum dapat dipastikan"}</p>)}
+        <p className="notice">Pemeriksaan hanya membaca daftar model dan harga. Tidak membuat video, mengubah saldo, atau mengubah database.</p>
+      </div>}
+    </section>
     <section className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Pengaturan Model</h2>
       <p className="notice">Atur model yang ditampilkan pada generator website dan Telegram.</p>
