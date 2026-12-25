@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS, getCreatorModel } from "@/lib/creator-catalog";
 import { getVideoInputSteps, getVideoStepIndex, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
+import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -121,6 +122,40 @@ async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:strin
   if (!response.ok || !data.ok) throw new Error("Telegram belum dapat menerima file video. Hasil tetap tersimpan di riwayat KAZAMA.");
   return data;
 }
+async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, origin:string, jobId:string, userId:string, internalHeaders?:Record<string,string>) {
+ const maxBytes=50*1024*1024;
+ const response=await fetch(videoUrl,{headers:internalHeaders,cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(180000)});
+ if(!response.ok||!response.body||response.status>=300)throw new Error("Video belum dapat diambil dari KAZAMA.");
+ const contentType=String(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+ if(!(contentType.startsWith("video/")||contentType==="application/octet-stream")){await response.body.cancel().catch(()=>{});throw new Error("Hasil video belum tersedia.");}
+ const sendLargeLink=async()=>{
+  await response.body?.cancel().catch(()=>{});
+  const token=createSmlVideoShareToken(jobId,userId);
+  const base=origin+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
+  const download=base+"&download=1";
+  await telegram("sendMessage",{chat_id:chatId,text:"Video berhasil dibuat. Ukuran file terlalu besar untuk dikirim langsung ke Telegram.\n\nPutar atau unduh video melalui KAZAMA AI.",reply_markup:{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:download}]]}});
+ };
+ const declared=Number(response.headers.get("content-length")||0);
+ if(declared>maxBytes){await sendLargeLink();return {largeLink:true};}
+ const reader=response.body.getReader();
+ const chunks:Uint8Array[]=[];
+ let total=0;
+ while(true){
+  const part=await reader.read();
+  if(part.done)break;
+  if(part.value){total+=part.value.byteLength;if(total>maxBytes){await reader.cancel().catch(()=>{});await sendLargeLink();return {largeLink:true};}chunks.push(part.value);}
+ }
+ if(!total)throw new Error("File video kosong.");
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ const form=new FormData();form.append("chat_id",String(chatId));form.append("caption",caption);form.append("supports_streaming","true");
+ form.append("video",new Blob([bytes],{type:contentType.startsWith("video/")?contentType:"video/mp4"}),"kazama-video.mp4");
+ const sent=await fetch(telegramApi()+"/sendVideo",{method:"POST",body:form,cache:"no-store",signal:AbortSignal.timeout(180000)});
+ const data=await sent.json().catch(()=>({}));
+ if(!sent.ok||!data.ok)throw new Error("Telegram belum dapat menerima video. Silakan buka hasilnya melalui Riwayat KAZAMA AI.");
+ return {largeLink:false};
+}
+
 type CallbackMessageContext = { messageId: number };
 const callbackMessageContext = new AsyncLocalStorage<CallbackMessageContext>();
 
@@ -937,7 +972,8 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
   if(messageId&&pct!==last){await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"🎬 "+m.label+"\n"+pct+"%\n"+telegramProgressBar(pct)+"\n\nVideo sedang diproses."}).catch(()=>{});last=pct;}
   if(job.status==="succeeded"&&job.url){
    const resultUrl = origin + "/api/creator/result?id=" + encodeURIComponent(String(data.job_id));
-   await sendUniverseAiVideo(chatId,resultUrl,"VIDEO SELESAI · "+m.label+"\nKAZAMA AI",headers);
+   const userId=await telegramUserId(telegramId);
+   await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+m.label+"\nKAZAMA AI",origin,String(data.job_id),userId,headers);
    if(messageId)await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"✅ "+m.label+" · 100%\nVideo berhasil dikirim."}).catch(()=>{});
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,"Video berhasil dibuat!\nModel: "+m.label+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+m.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]]});
@@ -947,6 +983,23 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  }
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:String(data.job_id||"")});
  await sayVideoGenerator(chatId,"Video masih diproses. Tekan Periksa Status beberapa saat lagi untuk mengambil hasilnya.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
+}
+
+async function showSmlVideoHistory(chatId:number,telegramId:number,origin:string){
+ const userId=await telegramUserId(telegramId);
+ const {data,error}=await dbAdmin().from("generation_jobs")
+  .select("id,model,status,created_at,result_url,duration_seconds")
+  .eq("user_id",userId).eq("provider","kupe_sml").order("created_at",{ascending:false}).limit(5);
+ if(error)throw new Error("Riwayat video belum dapat dimuat.");
+ const completed=(data||[]).filter((job:any)=>job.status==="succeeded"&&job.result_url);
+ if(!completed.length){await say(chatId,"Belum ada hasil video SML yang selesai di akun ini. Hasil generate dari web akan muncul di sini setelah proses selesai.");return;}
+ const rows:any[]=[];
+ for(const job of completed){
+  const token=createSmlVideoShareToken(String(job.id),userId);
+  const url=origin+"/api/creator/result?id="+encodeURIComponent(String(job.id))+"&access="+encodeURIComponent(token);
+  rows.push([{text:"▶ "+String(job.model||"Video SML").slice(0,45),url},{text:"⬇ Unduh",url:url+"&download=1"}]);
+ }
+ await say(chatId,"RIWAYAT VIDEO SML · 5 HASIL TERBARU\n\nPilih video untuk diputar atau diunduh melalui KAZAMA AI.",{inline_keyboard:rows});
 }
 
 async function showVideoModels(chatId: number, telegramId: number, origin: string) {
@@ -1742,13 +1795,15 @@ export async function POST(req: NextRequest) {
       await say(chatId, "✅ Pengajuan penarikan Affiliate Telegram berhasil dikirim. Status: MENUNGGU KONFIRMASI ADMIN. Belum ada uang yang dikirim; admin akan memeriksa dan menyetujui atau menolak pengajuan.");
     } else if (/^\/affiliate(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await showAffiliate(chatId, telegramId, origin);
+    } else if (/^\/(?:riwayat|history)(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
+      await showSmlVideoHistory(chatId, telegramId, origin);
     } else if (/^\/support(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await showHelp(chatId);
     } else if (/^\/admin(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await showAdminPanel(chatId, telegramId, origin);
     } else if (/^\/help(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await say(chatId,
-        "KAZAMA AI · VIDEO GENERATOR\n\n/video — buka daftar model Video Generator KAZAMA dan generate langsung dari Telegram\n/saldo — saldo dan isi saldo Rupiah\n/account — informasi akun\n/support — Pusat Bantuan\n/cancel — batalkan proses\n\nUpload foto/video referensi, masukkan prompt, periksa harga, lalu konfirmasi generate. Saldo dan riwayat menggunakan akun Telegram KAZAMA kamu."
+        "KAZAMA AI · VIDEO GENERATOR\n\n/video — buka daftar model Video Generator KAZAMA dan generate langsung dari Telegram\n/saldo — saldo dan isi saldo Rupiah\n/account — informasi akun\n/riwayat — hasil video SML\n/support — Pusat Bantuan\n/cancel — batalkan proses\n\nUpload foto/video referensi, masukkan prompt, periksa harga, lalu konfirmasi generate. Saldo dan riwayat menggunakan akun Telegram KAZAMA kamu."
       );
     } else if (text && !text.startsWith("/") && !(message.photo?.length || message.video || message.video_note || message.animation || message.audio || message.voice || message.document)) {
       const flow = await readFlow(telegramId);
