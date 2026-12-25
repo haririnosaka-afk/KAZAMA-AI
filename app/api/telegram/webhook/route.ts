@@ -925,7 +925,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
   const job=state.job||{};
   const pct=Math.max(last,Math.min(99,Number(job.progress)||10));
   if(messageId&&pct!==last){await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"🎬 "+m.label+"\n"+pct+"%\n"+telegramProgressBar(pct)+"\n\nVideo sedang diproses."}).catch(()=>{});last=pct;}
-  if(job.status==="succeeded"&&job.result_url){
+  if(job.status==="succeeded"&&job.url){
    const resultUrl = origin + "/api/creator/result?id=" + encodeURIComponent(String(data.job_id));
    await sendUniverseAiVideo(chatId,resultUrl,"VIDEO SELESAI · "+m.label+"\nKAZAMA AI",headers);
    if(messageId)await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"✅ "+m.label+" · 100%\nVideo berhasil dikirim."}).catch(()=>{});
