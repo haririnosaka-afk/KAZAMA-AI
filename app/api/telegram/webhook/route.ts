@@ -703,6 +703,8 @@ async function currentPosbotPrice(modelId:string,fallback:number):Promise<number
  try {const db=dbAdmin();const {data,error}=await db.from("model_price_settings").select("price_idr").eq("model_id",modelId).maybeSingle();if(error)return fallback;const value=Number(data?.price_idr);return data&&Number.isSafeInteger(value)&&value>=0?value:fallback;}catch{return fallback;}
 }
 async function currentDisplayName(modelId:string,fallback:string):Promise<string>{
+ if(modelId==="sml:seedance26_vip")return "Seedance 2.6";
+ if(modelId==="sml:seedance25_flash_vip")return "Seedance 2.5 Flash";
  try{const db=dbAdmin();const {data,error}=await db.from("model_display_name_settings").select("display_name").eq("model_id",modelId).maybeSingle();const value=String(data?.display_name||"").trim();return !error&&value?value:fallback;}catch{return fallback;}
 }
 async function currentSmlPrice(modelId:string,quality:string,fallback:number):Promise<number>{
@@ -737,7 +739,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const label="🎬 "+displayName+" — Rp"+currentPrice.toLocaleString("id-ID");
   rows.push([{text:(offline?"🔴 "+displayName+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
- for(const model of CREATOR_MODELS){if(!disabledIds.has("sml:"+model.id)){const defaultQuality=model.qualities.includes(model.defaultQuality)?model.defaultQuality:model.qualities[0];const price=await currentSmlPrice(model.id,defaultQuality,Number(model.retailPrice[defaultQuality]||0));const displayName=String(displayNames.get("sml:"+model.id)||model.label);rows.push([{text:("🎬 "+displayName+" — mulai Rp"+price.toLocaleString("id-ID")).slice(0,64),callback_data:"kupe_select:"+model.id}]);}}
+ for(const model of CREATOR_MODELS){if(!disabledIds.has("sml:"+model.id)){const defaultQuality=model.qualities.includes(model.defaultQuality)?model.defaultQuality:model.qualities[0];const price=await currentSmlPrice(model.id,defaultQuality,Number(model.retailPrice[defaultQuality]||0));const fixedPromo=model.id==="seedance26_vip"||model.id==="seedance25_flash_vip";const displayName=model.id==="seedance26_vip"?"Seedance 2.6":model.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":String(displayNames.get("sml:"+model.id)||model.label);rows.push([{text:("🎬 "+displayName+(fixedPromo?" · PROMO":"")+" — mulai Rp"+price.toLocaleString("id-ID")).slice(0,64),callback_data:"kupe_select:"+model.id}]);}}
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
  const intro="KAZAMA AI · STUDIO VIDEO\n\nPilih model untuk memulai. Semua model tersedia dalam satu daftar generator.";
  await sayVideoGenerator(chatId,intro,{inline_keyboard:rows});
