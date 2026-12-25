@@ -25,9 +25,10 @@ export function useCustomerOverview() {
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Data akun belum dapat dimuat.");
         const value = payload as CustomerOverview;
-        if (active) setData(value);
+        const normalized = { ...value, jobs: value.jobs.map(job => job.provider === "kupe_sml" && job.result_url ? { ...job, result_url: "/api/creator/result?id=" + encodeURIComponent(job.id) } : job) };
+        if (active) setData(normalized);
         const activeJobs = value.jobs.filter(job => job.provider === "posbot" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
-        const activeCreatorJobs = value.jobs.filter(job => job.provider === "creator" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
+        const activeCreatorJobs = value.jobs.filter(job => (job.provider === "creator" || job.provider === "kupe_sml") && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
         const now = Date.now();
         const recoverableJobs = value.jobs.filter(job => job.provider === "posbot" && String(job.status||"").toLowerCase() === "failed" && Boolean(job.provider_job_id || job.provider_task_id) && now - (recoveryChecks.get(job.id) || 0) >= 60000).slice(0, 10);
         for (const job of recoverableJobs) recoveryChecks.set(job.id, now);
@@ -41,7 +42,7 @@ export function useCustomerOverview() {
         if (pending.length || creatorPending.length) {
           const latest = await fetch("/api/customer/overview", { cache: "no-store" });
           const updated = await latest.json().catch(() => ({}));
-          if (active && latest.ok && updated.ok) setData(updated as CustomerOverview);
+          if (active && latest.ok && updated.ok) { const latestValue = updated as CustomerOverview; setData({ ...latestValue, jobs: latestValue.jobs.map(job => job.provider === "kupe_sml" && job.result_url ? { ...job, result_url: "/api/creator/result?id=" + encodeURIComponent(job.id) } : job) }); }
         }
         if (active) setError("");
       } catch (reason) {
