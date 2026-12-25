@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
+import { verifyVideoShareToken } from "@/lib/video-share-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,10 +19,18 @@ export async function GET(req: NextRequest) {
     const db = createClient(url, key, { auth: { persistSession: false } });
 
     let userId = "";
+    const shareToken = String(req.nextUrl.searchParams.get("access") || "");
+    if (shareToken) {
+      const shared = verifyVideoShareToken(shareToken);
+      if (!shared || shared.id !== id) return NextResponse.json({ ok: false, error: "Video tidak ditemukan atau tautan sudah kedaluwarsa." }, { status: 404 });
+      userId = shared.userId;
+    }
     const expectedSecret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
     const suppliedSecret = String(req.headers.get("x-kazama-internal-secret") || "");
     const telegramUserId = Number(req.headers.get("x-kazama-telegram-user-id") || 0);
-    if (expectedSecret && suppliedSecret === expectedSecret && Number.isSafeInteger(telegramUserId) && telegramUserId > 0) {
+    if (userId) {
+      // The signed, expiring link is bound to this exact job and owner.
+    } else if (expectedSecret && suppliedSecret === expectedSecret && Number.isSafeInteger(telegramUserId) && telegramUserId > 0) {
       const [{ data: linked }, { data: native }] = await Promise.all([
         db.from("telegram_account_links").select("user_id").eq("telegram_user_id", telegramUserId).maybeSingle(),
         db.from("telegram_native_accounts").select("user_id").eq("telegram_user_id", telegramUserId).maybeSingle()
