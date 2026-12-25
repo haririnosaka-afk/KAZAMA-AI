@@ -4,18 +4,12 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS } from "@/lib/kupe/sml-catalog";
-import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type SettingModel = { id: string; name: string; domain: "Universal AI" | "PosBot" | "SML"; default_price_idr: number };
+type SettingModel = { id: string; name: string; domain: "PosBot" | "SML"; default_price_idr: number };
 function settingModels(): SettingModel[] {
-  const universal = Object.values(UNIVERSE_VIDEO_MODELS).map((model: any) => ({
-    id: "universal:" + model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
-    domain: "Universal AI" as const,
-    default_price_idr: Math.min(...Object.values(model.retailPrices || {}).map(Number).filter(Number.isFinite))
-  }));
   const posbot = POSBOT_MODEL_CATALOG.map(model => ({
     id: model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
     domain: "PosBot" as const, default_price_idr: model.price_idr
@@ -32,7 +26,7 @@ function settingModels(): SettingModel[] {
       default_price_idr: Number(model.retailPrice[quality] || 0)
     }))
   );
-  return [...universal, ...posbot, ...sml].filter(model => Number.isFinite(model.default_price_idr));
+  return [...posbot, ...sml].filter(model => Number.isFinite(model.default_price_idr));
 }
 async function adminDb() {
   const auth = await supabaseServer();

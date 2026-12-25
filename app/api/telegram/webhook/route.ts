@@ -86,7 +86,7 @@ async function telegramPhoto(chatId: number, photoBytes: ArrayBuffer, caption: s
   return data;
 }
 
-async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:string, internalHeaders?:Record<string,string>) {
+async function sendPosbotVideo(chatId:number, videoUrl:string, caption:string, internalHeaders?:Record<string,string>) {
   const parsed = new URL(videoUrl);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("Hasil video tidak dapat diambil.");
   if (parsed.protocol === "http:" && !["localhost","127.0.0.1"].includes(parsed.hostname)) throw new Error("Hasil video tidak dapat diambil.");
@@ -497,7 +497,7 @@ async function readFlow(telegramId: number): Promise<Flow | null> {
       await dbAdmin().from("telegram_video_sessions").delete().eq("telegram_user_id", telegramId);
       return { provider: "posbot_expired" };
     }
-    if (parsed.provider === "universeai" || parsed.provider === "seedance") return { provider: "posbot_expired" };
+    if (!["posbot", "kupe_sml", "affiliate_withdraw", "support"].includes(String(parsed.provider || ""))) return { provider: "posbot_expired" };
     return parsed;
   } catch {
     return null;
@@ -913,7 +913,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  if(deliveredByCallback){await saveFlow(telegramId,chatId,null);await sayVideoGenerator(chatId,"Video berhasil dibuat dan sudah dikirim ke chat ini.\nModel: "+model.name+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Buat Lagi dengan Model Ini",callback_data:"pb_again:"+model.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});return;}
  if(!finished) { await saveFlow(telegramId,chatId,null); await sayVideoGenerator(chatId,"99% · Video masih diproses. Menunggu hasil selesai dan dikirim ke KAZAMA AI. Silakan cek Riwayat di KAZAMA AI beberapa saat lagi."); return; }
  try {
-  await sendUniverseAiVideo(chatId,String(finished.url),"VIDEO SELESAI · "+model.name+"\nKAZAMA AI",{"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)});
+  await sendPosbotVideo(chatId,String(finished.url),"VIDEO SELESAI · "+model.name+"\nKAZAMA AI",{"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)});
  } catch (deliveryError) {
   const deliveryMessage=String((deliveryError as any)?.message||deliveryError||"");
   if(/ukuran video melebihi batas pengiriman telegram|ukuran video tidak dapat dikirim melalui telegram/i.test(deliveryMessage)) {
@@ -1101,7 +1101,7 @@ async function handlePromptTextFile(chatId: number, telegramId: number, origin: 
   if (!/\.txt$/i.test(fileName) || !document.file_id) return false;
   const flow = await readFlow(telegramId);
   const kupeConfirmTxt=flow?.provider==="kupe_sml"&&flow.step==="confirm";
-  if (!flow || (flow.step !== "prompt" && !kupeConfirmTxt) || !["seedance", "universeai", "posbot", "kupe_sml"].includes(String(flow.provider || ""))) {
+  if (!flow || (flow.step !== "prompt" && !kupeConfirmTxt) || !["posbot", "kupe_sml"].includes(String(flow.provider || ""))) {
     await say(chatId, "📄 FILE PROMPT BELUM BISA DIPROSES\n\nUrutannya: buka /video → pilih model → selesaikan pilihan dan referensi → tekan Lanjut ke Prompt.\n\nSetelah bot menampilkan instruksi KIRIM PROMPT, baru lampirkan file .txt sebagai Dokumen. Jangan kirim /start untuk melanjutkan sesi yang sedang berjalan.");
     return true;
   }
@@ -1114,7 +1114,7 @@ async function handlePromptTextFile(chatId: number, telegramId: number, origin: 
     throw new Error("File .txt harus menggunakan format teks UTF-8. Simpan ulang sebagai UTF-8 lalu kirim kembali.");
   }
   if (!prompt) throw new Error("File .txt kosong. Isi prompt terlebih dahulu lalu kirim ulang.");
-  const maxChars = Number(flow.prompt_max || (flow.provider === "universeai" ? 5000 : 7000));
+  const maxChars = Number(flow.prompt_max || 7000);
   if (prompt.length > maxChars) throw new Error("Prompt dalam file melebihi batas model, yaitu " + maxChars.toLocaleString("id-ID") + " karakter.");
   if(kupeConfirmTxt){
     const next={...flow,prompt,prompt_from_file:true,prompt_file_name:fileName,last_activity_at:Date.now()};
@@ -1547,7 +1547,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if(action==="kupe_back_prompt"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml")throw new Error("Sesi tidak aktif.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await sayVideoGenerator(chatId,"✍️ KIRIM PROMPT VIDEO\n\nPilih salah satu cara:\n1. Ketik atau tempel prompt langsung sebagai PESAN TEKS.\n2. Lampirkan file .txt melalui ikon klip → File/Dokumen. Isi file akan dibaca otomatis sebagai prompt.\n\nKirim hanya satu cara. Jangan kirim /start.\nBatas: "+Number(f.prompt_max||0).toLocaleString("id-ID")+" karakter.",{inline_keyboard:[[{text:"Batalkan",callback_data:"kupe_cancel"}]]});return;}
   if(action==="kupe_check"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml"||f.step!=="generating")throw new Error("Tidak ada proses video yang perlu diperiksa.");await sendKupeTelegramGenerate(chatId,telegramId,origin,f);return;}
   if(action==="kupe_confirm"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml"||f.step!=="confirm")throw new Error("Konfirmasi tidak berlaku.");await saveFlow(telegramId,chatId,{...f,step:"submitting"});try{await sendKupeTelegramGenerate(chatId,telegramId,origin,f);}catch(e){await saveFlow(telegramId,chatId,{...f,step:"confirm"});throw e;}return;}
-  if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
+  if (action === "open_video" || action === "tool_video") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await sayVideoGenerator(chatId,"Model ini sedang tidak tersedia. Silakan pilih model lain.",{inline_keyboard:[[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}],[{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]]});return;}
   if(action.startsWith("pb_select:")){await showPosbotModelCard(chatId,action.slice("pb_select:".length));return;}
@@ -1837,7 +1837,7 @@ export async function POST(req: NextRequest) {
     }
     if (/^\/link(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) { await say(chatId, "Fitur tautan website tidak tersedia. Gunakan akun Telegram KAZAMA secara langsung."); return NextResponse.json({ ok: true }); }
 
-    if (/^\/(?:videoai|universe|video)(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
+    if (/^\/(?:videoai|video)(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await showVideoModels(chatId, telegramId, origin);
     } else if (/^\/cancel(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await saveFlow(telegramId, chatId, null);
@@ -1920,7 +1920,7 @@ export async function POST(req: NextRequest) {
         const mappedMessage = customerSafeTelegramError(detail);
         const safeMessage = activeFlow?.provider === "kupe_sml"
           ? "Permintaan video belum berhasil diproses. Periksa prompt dan referensi, lalu coba lagi. Jika masih gagal, hubungi admin KAZAMA AI."
-          : activeFlow?.provider === "posbot" || (activeFlow?.provider !== "universeai" && /posbot/i.test(mappedMessage))
+          : activeFlow?.provider === "posbot" || /posbot/i.test(mappedMessage)
           ? "Permintaan video belum berhasil diproses. Periksa prompt dan referensi, lalu coba lagi. Jika masih gagal, hubungi admin KAZAMA AI."
           : mappedMessage;
         await say(chatId, "⚠️ " + safeMessage);
