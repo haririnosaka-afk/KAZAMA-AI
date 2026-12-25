@@ -119,13 +119,17 @@ async function isModelEnabled(type: string) {
     if (Array.isArray(list)) return list.some((item: any) => String(typeof item === "string" ? item : item?.type || item?.id || item?.name) === type);
     if (list && typeof list === "object") return Object.prototype.hasOwnProperty.call(list, type);
     return true;
-  } catch { return true; }
+  } catch (error: any) {
+    console.warn("[KAZAMA SML] model availability check could not be completed; continuing to submission", { modelType: type, status: Number(error?.status || 0), message: String(error?.message || "unknown") });
+    return true;
+  }
 }
 
 export async function POST(req: NextRequest) {
   console.info("[KAZAMA SML] generate request received");
   let user: any;
   try { user = await currentUser(req); } catch (error: any) {
+    console.warn("[KAZAMA SML] request authentication failed", { message: String(error?.message || "unknown") });
     return NextResponse.json({ ok: false, error: error.message || "Sesi akun tidak valid." }, { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
