@@ -20,6 +20,34 @@ async function removeTelegramTempFile(db: any, job: any, options: any) {
   return next;
 }
 
+async function readBoundedVideo(body: ReadableStream<Uint8Array>, maxBytes: number) {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { tooLarge: true, bytes: new Uint8Array(0) };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { tooLarge: false, bytes };
+}
+
 async function sendLargeVideoLink(db: any, job: any, options: any, chatId: number) {
   if (options._kazama_telegram_large_link_sent_at) return true;
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
@@ -31,7 +59,7 @@ async function sendLargeVideoLink(db: any, job: any, options: any, chatId: numbe
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       chat_id: chatId,
-      text: "✅ Video kamu sudah selesai dibuat. Ukurannya terlalu besar untuk dikirim sebagai file Telegram, jadi kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\\n" + link,
+      text: "✅ Video kamu sudah selesai dibuat. Ukurannya terlalu besar untuk dikirim sebagai file Telegram, jadi kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\n" + link,
       disable_web_page_preview: false
     }),
     cache: "no-store",
@@ -56,7 +84,7 @@ async function sendLargeVideoLink(db: any, job: any, options: any, chatId: numbe
       body: JSON.stringify({
         chat_id: chatId,
         message_id: progressMessageId,
-        text: "✅ " + String(job.model || "KAZAMA AI") + " · 100%\\nVideo selesai. Link hasil KAZAMA sudah dikirim."
+        text: "✅ " + String(job.model || "KAZAMA AI") + " · 100%\nVideo selesai. Link hasil KAZAMA sudah dikirim."
       }),
       cache: "no-store"
     }).catch(() => null);
@@ -174,9 +202,10 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
         await media.body?.cancel().catch(() => undefined);
         return await sendLargeVideoLink(db, job, options, chatId);
       }
-      const bytes = await media.arrayBuffer();
+      const bounded = await readBoundedVideo(media.body, TELEGRAM_MAX_VIDEO_BYTES);
+      if (bounded.tooLarge) return await sendLargeVideoLink(db, job, options, chatId);
+      const bytes = bounded.bytes;
       if (!bytes.byteLength) throw new Error("Empty video file");
-      if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
 
       const extension = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
       tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + "." + extension;
