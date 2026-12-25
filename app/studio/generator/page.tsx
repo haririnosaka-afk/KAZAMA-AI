@@ -127,30 +127,31 @@ export default function CustomerVideoGeneratorPage() {
   }
   async function generate(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(!selected||busy)return;
-    setError("");setResultUrl("");setProgress(0);
+    setError("");setResultUrl("");setProgress(0);setBusy(true);setStatus("Memeriksa input...");
+    const fail=(message:string)=>{setError(message);setStatus("");setBusy(false);};
     const id=selected.id,isCreator=selected.creator===true,imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
-    if(prompt.length>selected.max_prompt_length){setError("Prompt melebihi batas karakter model yang dipilih.");return;}
-    if((selected.max_prompt_length>0||isCreator)&&!prompt.trim()){setError("Silakan isi prompt terlebih dahulu.");return;}
-    if(isCreator&&(!creatorModel||!creatorModel.durations.includes(Number(outputDuration))||!creatorModel.qualities.includes(creatorQuality))){setError("Pilihan kualitas atau durasi belum sesuai.");return;}
-    if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(id)&&prompt.trim().length<3){setError("Prompt harus berisi minimal 3 karakter.");return;}
-    if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){setError("Jumlah file referensi melebihi batas model yang dipilih.");return;}
-    if(id==="wan3_ref_720p_30s"&&images.length+videos.length<1){setError("Tambahkan minimal satu foto atau video referensi.");return;}
+    if(prompt.length>selected.max_prompt_length){return fail("Prompt melebihi batas karakter model yang dipilih.");}
+    if((selected.max_prompt_length>0||isCreator)&&!prompt.trim()){return fail("Silakan isi prompt terlebih dahulu.");}
+    if(isCreator&&(!creatorModel||!creatorModel.durations.includes(Number(outputDuration))||!creatorModel.qualities.includes(creatorQuality))){return fail("Pilihan kualitas atau durasi belum sesuai.");}
+    if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(id)&&prompt.trim().length<3){return fail("Prompt harus berisi minimal 3 karakter.");}
+    if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){return fail("Jumlah file referensi melebihi batas model yang dipilih.");}
+    if(id==="wan3_ref_720p_30s"&&images.length+videos.length<1){return fail("Tambahkan minimal satu foto atau video referensi.");}
     const minimumImages=id==="sd26_720p_30s"&&mode==="t2v"?0:Number(selected.min_images||0);
     const minimumVideos=Number(selected.min_videos||0);
-    if(images.length<minimumImages){setError("Model yang dipilih memerlukan minimal "+minimumImages+" foto referensi.");return;}
-    if(videos.length<minimumVideos){setError("Model yang dipilih memerlukan minimal "+minimumVideos+" video.");return;}
-    if(id==="kling_30_std"&&(images.length!==1||videos.length!==1)){setError("Motion Control memerlukan tepat 1 foto karakter dan 1 video gerakan.");return;}
-    if(id==="upscale_video"&&videos.length!==1){setError("Tambahkan satu video yang ingin ditingkatkan.");return;}
-    if(id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||(mode==="t2v"&&images.length>0)||(mode!=="t2v"&&(images.length<1||images.length>10)))){setError("Jumlah foto tidak sesuai dengan mode yang dipilih.");return;}
-    if(id==="happywan_480p_25s"&&!["9:16","16:9"].includes(ratio)){setError("Pilih format video yang tersedia.");return;}
+    if(images.length<minimumImages){return fail("Model yang dipilih memerlukan minimal "+minimumImages+" foto referensi.");}
+    if(videos.length<minimumVideos){return fail("Model yang dipilih memerlukan minimal "+minimumVideos+" video.");}
+    if(id==="kling_30_std"&&(images.length!==1||videos.length!==1)){return fail("Motion Control memerlukan tepat 1 foto karakter dan 1 video gerakan.");}
+    if(id==="upscale_video"&&videos.length!==1){return fail("Tambahkan satu video yang ingin ditingkatkan.");}
+    if(id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||(mode==="t2v"&&images.length>0)||(mode!=="t2v"&&(images.length<1||images.length>10)))){return fail("Jumlah foto tidak sesuai dengan mode yang dipilih.");}
+    if(id==="happywan_480p_25s"&&!["9:16","16:9"].includes(ratio)){return fail("Pilih format video yang tersedia.");}
     let totalVideoDuration=0;
     try{if(videos.length){const durations=await Promise.all(videos.map(getVideoDuration));totalVideoDuration=durations.reduce((sum,value)=>sum+value,0);}}
-    catch(reason){setError(reason instanceof Error?reason.message:"Durasi video referensi tidak dapat dibaca.");return;}
-    if(["kling_30_std","upscale_video"].includes(id)&&totalVideoDuration>30){setError("Durasi video sumber maksimal 30 detik.");return;}
-    if(id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){setError("Durasi hasil dan total durasi video referensi maksimal 30 detik.");return;}
-    if(id==="wan3_ref_720p_30s"&&![5,10,15,20,25,30].includes(Number(outputDuration))){setError("Pilih durasi hasil yang tersedia.");return;}
-    if(id==="upscale_video"&&(!(selected.fps_options||[30,60]).includes(Number(fps))||!(selected.scale_options||["2x","4x"]).includes(scale))){setError("Pilih skala 2x atau 4x dan FPS yang tersedia.");return;}
-    setBusy(true);setStatus("Mengunggah file referensi...");
+    catch(reason){return fail(reason instanceof Error?reason.message:"Durasi video referensi tidak dapat dibaca.");}
+    if(["kling_30_std","upscale_video"].includes(id)&&totalVideoDuration>30){return fail("Durasi video sumber maksimal 30 detik.");}
+    if(id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){return fail("Durasi hasil dan total durasi video referensi maksimal 30 detik.");}
+    if(id==="wan3_ref_720p_30s"&&![5,10,15,20,25,30].includes(Number(outputDuration))){return fail("Pilih durasi hasil yang tersedia.");}
+    if(id==="upscale_video"&&(!(selected.fps_options||[30,60]).includes(Number(fps))||!(selected.scale_options||["2x","4x"]).includes(scale))){return fail("Pilih skala 2x atau 4x dan FPS yang tersedia.");}
+    setStatus("Mengunggah file referensi...");
     try{
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(file=>upload(file,isCreator))),Promise.all(videos.map(file=>upload(file,isCreator))),Promise.all(audios.map(file=>upload(file,isCreator)))]);
       if(isCreator){
