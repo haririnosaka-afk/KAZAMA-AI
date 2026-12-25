@@ -23,7 +23,7 @@ function customerSafeTelegramError(value:any){
  if(/failed to get http url content/i.test(raw))return "File hasil belum dapat diambil untuk pengiriman. Sistem akan mencoba lagi otomatis.";
  if(/moderation|content.?policy|safety.?filter|public.?figure|celebrity|artist|sensitive.?scene|face|facial|motion.?reference|reference.?motion|tokoh publik|artis|adegan sensitif|wajah|gerakan acuan|nsfw|minor|under.?age|child|children|teen|sexual|nudity|explicit|inappropriate|policy.?violation|blocked.?content|unsafe.?content|anak.?anak|di bawah umur|bawah umur|wajah ditolak|subjek terdeteksi|pemeriksaan keamanan/i.test(raw))return "Permintaan ditolak oleh pemeriksaan keamanan. Hindari nama artis atau tokoh publik, adegan sensitif, serta foto wajah atau gerakan acuan yang tidak diizinkan. Ubah prompt atau referensi, lalu coba lagi.";
  if(/maintenance|maintainance|server sedang|sedang perawatan|service unavailable|temporarily unavailable|layanan sedang tidak tersedia|http\s*503|\b503\b|overload/i.test(raw))return "Layanan video KAZAMA sedang mengalami gangguan sementara.";
- return "Permintaan PosBot belum berhasil diproses. Coba periksa prompt dan foto referensi, lalu ulangi. Jika tetap gagal, hubungi admin KAZAMA AI.";
+ return "Permintaan video belum berhasil diproses. Coba periksa prompt dan foto referensi, lalu ulangi. Jika tetap gagal, hubungi admin KAZAMA AI.";
 }
 function dbAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -857,7 +857,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
    const elapsed=Math.floor((Date.now()-progressStartedAt)/1000);
    const clock=String(Math.floor(elapsed/60)).padStart(2,"0")+":"+String(elapsed%60).padStart(2,"0");
    const bars=Math.round(percent/10);
-   const progressText="⏳ "+model.name+" | "+ "▓".repeat(bars)+"░".repeat(10-bars)+" "+percent+"% | "+clock+"\n"+(percent===99?"Menunggu hasil dari provider...":percent===100?"Video berhasil dikirim.":"Video sedang diproses...");
+   const progressText="⏳ "+model.name+" | "+ "▓".repeat(bars)+"░".repeat(10-bars)+" "+percent+"% | "+clock+"\n"+(percent===99?"Menyiapkan file video...":percent===100?"Video berhasil dikirim.":"Video sedang diproses...");
    await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:progressText}).catch(()=>{});
    lastPercent=percent;
   }
