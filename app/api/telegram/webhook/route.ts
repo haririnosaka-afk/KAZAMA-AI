@@ -892,7 +892,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  let lastPercent=10;
  for(let attempt=0;attempt<60;attempt++){
   await new Promise(resolve=>setTimeout(resolve,5000));
-  const poll=await fetch(origin+"/api/posbot/generate?id="+encodeURIComponent(String(data.job_id)),{headers:{"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)},cache:"no-store",signal:AbortSignal.timeout(40000)});
+  const poll=await fetch(origin+"/api/posbot/generate?id="+encodeURIComponent(String(data.job_id)),{headers:{"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)},cache:"no-store",signal:AbortSignal.timeout(30000)});
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok) continue;
   if(state.job?.telegram_video_sent){deliveredByCallback=true;break;}
@@ -1005,7 +1005,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  for(let i=0;i<8;i++){
   // SML recommends status polling every 30–60 seconds.
   await new Promise(r=>setTimeout(r,30000));
-  const poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(data.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(30000)});
+  const poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(data.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(40000)});
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok)continue;
   const job=state.job||{};
