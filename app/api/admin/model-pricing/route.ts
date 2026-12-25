@@ -20,10 +20,14 @@ function settingModels(): SettingModel[] {
     id: model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
     domain: "PosBot" as const, default_price_idr: model.price_idr
   }));
-  const sml = CREATOR_MODELS.map(model => ({
-    id: "sml:" + model.id, name: model.label, domain: "SML" as const,
-    default_price_idr: Math.min(...Object.values(model.retailPrice).map(Number).filter(Number.isFinite))
-  }));
+  const sml = CREATOR_MODELS.flatMap(model =>
+    model.qualities.map(quality => ({
+      id: "sml:" + model.id + ":" + quality,
+      name: model.label + " · " + quality,
+      domain: "SML" as const,
+      default_price_idr: Number(model.retailPrice[quality] || 0)
+    }))
+  );
   return [...universal, ...posbot, ...sml].filter(model => Number.isFinite(model.default_price_idr));
 }
 async function adminDb() {
