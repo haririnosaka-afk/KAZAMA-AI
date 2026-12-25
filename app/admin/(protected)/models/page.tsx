@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 type Model = { id:string; visibility_id?:string; display_name_id?:string; base_name?:string; quality?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string };
-const domains=["Universal AI","PosBot","SML"];
+const domains=["PosBot","SML"];
 export default function AdminModelsPage() {
   const [models,setModels]=useState<Model[]>([]);
   const [loading,setLoading]=useState(true);
