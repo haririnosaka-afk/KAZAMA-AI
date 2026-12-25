@@ -201,7 +201,7 @@ export default function CustomerVideoGeneratorPage() {
         if(job.status==="failed")throw new Error(job.error||"Video gagal dibuat. Pengembalian saldo diproses otomatis jika biaya telah terpotong.");
       }
       setProgress(99);setStatus("Masih diproses, mohon tunggu. Buka Riwayat untuk melihat pembaruan terbaru.");
-    }catch(reason){setError(reason instanceof Error?reason.message:"Video belum berhasil diproses.");setStatus("");}
+    }catch(reason){const message=reason instanceof Error?reason.message:"Video belum berhasil diproses.";const disconnected=(reason instanceof TypeError)||/failed to fetch|networkerror|load failed/i.test(message);setError(disconnected?"Koneksi terputus saat menghubungi layanan video. Periksa menu Riwayat terlebih dahulu sebelum mencoba generate lagi agar tidak membuat pekerjaan ganda.":message);setStatus("");}
     finally{setBusy(false);}
   }
 
