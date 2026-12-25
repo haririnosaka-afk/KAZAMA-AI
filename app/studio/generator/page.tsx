@@ -103,7 +103,7 @@ export default function CustomerVideoGeneratorPage() {
   const selected=useMemo(()=>models.find(item=>item.id===modelId)||null,[models,modelId]);
   const guide=selected?(selected.creator?"Isi prompt dan pilih kualitas serta durasi. Tambahkan media referensi bila diperlukan.":MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih."):"";
   const creatorModel=selected?.creator?getCreatorModel(selected.id):null;
-  const displayedPrice=creatorModel?Number(smlPrices["sml:"+creatorModel.id]??creatorModel.retailPrice[creatorQuality]??0):Number(selected?.price_idr||0);
+  const displayedPrice=creatorModel?Number(smlPrices["sml:"+creatorModel.id+":"+creatorQuality]??creatorModel.retailPrice[creatorQuality]??0):Number(selected?.price_idr||0);
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
     setMode("t2v");setRatio("9:16");setFps("60");setScale("2x");setOutputDuration("30");
