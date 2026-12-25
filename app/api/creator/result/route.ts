@@ -104,7 +104,7 @@ export async function GET(req: NextRequest) {
       if ((upstream.status === 403 || upstream.status === 404) && attempt === 0) {
         await upstream.body?.cancel().catch(() => undefined);
         const fresh = await refreshedSmlUrl(job);
-        if (fresh && fresh !== target) { target = safeHttps(fresh); continue; }
+        if (fresh && fresh !== target.toString()) { target = safeHttps(fresh); continue; }
       }
       break;
     }
