@@ -112,12 +112,59 @@ function safeCustomerError(error: any) {
   if (status === 400) return "Input belum sesuai ketentuan model. Periksa prompt dan file referensi.";
   return "Video belum dapat diproses. Silakan coba kembali.";
 }
+function normalizeSmlType(value: unknown) {
+  return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function collectSmlTypeValues(value: any, output: string[] = [], depth = 0): string[] {
+  if (depth > 6 || value == null) return output;
+  if (typeof value === "string") {
+    if (value.trim()) output.push(value.trim());
+    return output;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectSmlTypeValues(item, output, depth + 1);
+    return output;
+  }
+  if (typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      if (["type", "id", "name", "model", "model_type", "slug", "key"].includes(key.toLowerCase()) && typeof item === "string") {
+        output.push(item.trim());
+      } else if (typeof item === "object" && item !== null) {
+        collectSmlTypeValues(item, output, depth + 1);
+      }
+    }
+  }
+  return output;
+}
+
 async function isModelEnabled(type: string) {
   try {
     const data = await providerRequest("/types", {}, 12000);
-    const list = data?.types || data?.data?.types || data?.available_types || data?.data?.available_types;
-    if (Array.isArray(list)) return list.some((item: any) => String(typeof item === "string" ? item : item?.type || item?.id || item?.name) === type);
-    if (list && typeof list === "object") return Object.prototype.hasOwnProperty.call(list, type);
+    const list = data?.types ?? data?.data?.types ?? data?.available_types ?? data?.data?.available_types
+      ?? data?.models ?? data?.data?.models;
+    if (Array.isArray(list)) {
+      const values = collectSmlTypeValues(list);
+      // If the endpoint returned an unfamiliar item shape, do not block a valid
+      // model locally; /render remains the authoritative permission check.
+      if (!values.length) {
+        console.warn("[KAZAMA SML] model list shape is unfamiliar; deferring permission check to render", { modelType: type });
+        return true;
+      }
+      const wanted = normalizeSmlType(type);
+      const enabled = values.some((value) => normalizeSmlType(value) === wanted);
+      console.info("[KAZAMA SML] model availability checked", { modelType: type, available: enabled, listedTypes: values.length });
+      return enabled;
+    }
+    if (list && typeof list === "object") {
+      const keys = Object.keys(list);
+      if (!keys.length) return true;
+      const wanted = normalizeSmlType(type);
+      const enabled = keys.some((key) => normalizeSmlType(key) === wanted && list[key] !== false);
+      console.info("[KAZAMA SML] model availability checked", { modelType: type, available: enabled, listedTypes: keys.length });
+      return enabled;
+    }
+    console.warn("[KAZAMA SML] model list missing from /types response; deferring permission check to render", { modelType: type });
     return true;
   } catch (error: any) {
     console.warn("[KAZAMA SML] model availability check could not be completed; continuing to submission", { modelType: type, status: Number(error?.status || 0), message: String(error?.message || "unknown") });
