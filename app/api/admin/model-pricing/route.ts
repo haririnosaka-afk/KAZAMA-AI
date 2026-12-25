@@ -23,6 +23,8 @@ function settingModels(): SettingModel[] {
   const sml = CREATOR_MODELS.flatMap(model =>
     model.qualities.map(quality => ({
       id: "sml:" + model.id + ":" + quality,
+      visibility_id: "sml:" + model.id,
+      display_name_id: "sml:" + model.id,
       name: model.label + " · " + quality,
       domain: "SML" as const,
       default_price_idr: Number(model.retailPrice[quality] || 0)
