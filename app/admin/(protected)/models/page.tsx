@@ -68,17 +68,17 @@ export default function AdminModelsPage() {
         const group=models.filter(m=>m.domain===domain);
         return <div key={domain} style={{display:"grid",gap:14,marginTop:20}}>
           <h3>{domain} · {group.length} model</h3>
-          {group.map(model=><div key={model.id} style={{borderTop:"1px solid var(--border)",paddingTop:14,display:"grid",gap:10}}>
+          {group.map((model,index)=><div key={model.id} style={{borderTop:"1px solid var(--border)",paddingTop:14,display:"grid",gap:10}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
               <div><strong>{model.display_name}{model.quality?" · "+model.quality:""}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div></div>
               <button type="button" className={"button "+(model.is_enabled?"secondary":"")} disabled={!!busy} onClick={()=>void toggle(model)}>{busy===model.id?"Menyimpan...":model.is_enabled?"ON · Sembunyikan":"OFF · Aktifkan"}</button>
             </div>
-            <div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
+            {(domain!=="SML"||group.findIndex(x=>x.display_name_id===model.display_name_id)===index)&&<div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
               <label className="form" style={{flex:"1 1 220px",margin:0}}>Nama tampilan model
-                <input type="text" maxLength={80} value={model.draft_name} onChange={e=>setModels(current=>current.map(x=>x.id===model.id?{...x,draft_name:e.target.value}:x))}/>
+                <input type="text" maxLength={80} value={model.draft_name} onChange={e=>setModels(current=>current.map(x=>(x.display_name_id||x.id)===(model.display_name_id||model.id)?{...x,draft_name:e.target.value}:x))}/>
               </label>
               <button type="button" className="button" disabled={!!busy||model.display_name===model.draft_name.trim()||!model.draft_name.trim()} onClick={()=>void saveName(model)}>{busy===model.id+":name"?"Menyimpan...":"Simpan Nama"}</button>
-            </div>
+            </div>}
             <div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
               <label className="form" style={{flex:"1 1 180px",margin:0}}>Harga jual (Rupiah)
                 <input type="number" min="0" max="1000000000" step="1000" inputMode="numeric" value={model.draft_price} onChange={e=>setModels(current=>current.map(x=>x.id===model.id?{...x,draft_price:e.target.value}:x))}/>
