@@ -225,10 +225,11 @@ export async function POST(req: NextRequest) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
   }
-  if (!(await isModelEnabled(model.apiType))) {
-    console.warn("[KAZAMA SML] model preflight says unavailable", { model: model.id });
-    await cleanupInputs(db, { images, videos, audios });
-    return NextResponse.json({ ok: false, error: "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin." }, { status: 403 });
+  const modelListed = await isModelEnabled(model.apiType);
+  if (!modelListed) {
+    // /types is informational and may use aliases or a different response shape.
+    // Do not silently reject here; /render is the authoritative permission check.
+    console.warn("[KAZAMA SML] model not matched in /types; deferring to render permission check", { model: model.id });
   }
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
