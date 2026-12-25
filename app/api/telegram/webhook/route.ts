@@ -85,11 +85,26 @@ async function telegramPhoto(chatId: number, photoBytes: ArrayBuffer, caption: s
   return data;
 }
 
-async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:string) {
+async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:string, internalHeaders?:Record<string,string>) {
   const parsed = new URL(videoUrl);
-  if (parsed.protocol !== "https:") throw new Error("Tautan hasil video tidak aman.");
-  const media = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
-  if (!media.ok || !media.body) throw new Error("Video selesai dibuat, tetapi file belum dapat diambil untuk dikirim.");
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("Hasil video tidak dapat diambil.");
+  if (parsed.protocol === "http:" && !["localhost","127.0.0.1"].includes(parsed.hostname)) throw new Error("Hasil video tidak dapat diambil.");
+  let media: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      media = await fetch(parsed.toString(), { headers: internalHeaders, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(180000) });
+      if (media.status >= 500 || media.status === 429 || media.status === 404) {
+        await media.body?.cancel().catch(() => undefined);
+        if (attempt < 2) { await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1))); continue; }
+      }
+      break;
+    } catch (error) {
+      if (attempt === 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+    }
+  }
+  if (!media) throw new Error("Video belum dapat diambil dari KAZAMA.");
+  if (!media.ok || !media.body || media.status >= 300) throw new Error("Video selesai dibuat, tetapi file belum dapat diambil untuk dikirim.");
   const receivedType = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
   if (!(receivedType.startsWith("video/") || receivedType === "application/octet-stream")) throw new Error("Hasil yang diterima bukan file video.");
   const declaredLength = Number(media.headers.get("content-length") || 0);
@@ -911,7 +926,8 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
   const pct=Math.max(last,Math.min(99,Number(job.progress)||10));
   if(messageId&&pct!==last){await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"🎬 "+m.label+"\n"+pct+"%\n"+telegramProgressBar(pct)+"\n\nVideo sedang diproses."}).catch(()=>{});last=pct;}
   if(job.status==="succeeded"&&job.result_url){
-   await sendUniverseAiVideo(chatId,String(job.result_url),"VIDEO SELESAI · "+m.label+"\nKAZAMA AI");
+   const resultUrl = origin + "/api/creator/result?id=" + encodeURIComponent(String(data.job_id));
+   await sendUniverseAiVideo(chatId,resultUrl,"VIDEO SELESAI · "+m.label+"\nKAZAMA AI",headers);
    if(messageId)await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"✅ "+m.label+" · 100%\nVideo berhasil dikirim."}).catch(()=>{});
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,"Video berhasil dibuat!\nModel: "+m.label+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+m.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]]});
