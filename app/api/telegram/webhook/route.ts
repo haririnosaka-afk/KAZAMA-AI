@@ -866,7 +866,17 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  }
  if(deliveredByCallback){await saveFlow(telegramId,chatId,null);await sayVideoGenerator(chatId,"Video berhasil dibuat dan sudah dikirim ke chat ini.\nModel: "+model.name+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Buat Lagi dengan Model Ini",callback_data:"pb_again:"+model.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});return;}
  if(!finished) { await saveFlow(telegramId,chatId,null); await sayVideoGenerator(chatId,"99% · Video masih diproses. Menunggu hasil selesai dan dikirim ke KAZAMA AI. Silakan cek Riwayat di KAZAMA AI beberapa saat lagi."); return; }
- await sendUniverseAiVideo(chatId,String(finished.url),"VIDEO SELESAI · "+model.name+"\nKAZAMA AI",{"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)});
+ try {
+  await sendUniverseAiVideo(chatId,String(finished.url),"VIDEO SELESAI · "+model.name+"\nKAZAMA AI",{"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)});
+ } catch (deliveryError) {
+  const deliveryMessage=String((deliveryError as any)?.message||deliveryError||"");
+  if(/ukuran video melebihi batas pengiriman telegram|ukuran video tidak dapat dikirim melalui telegram/i.test(deliveryMessage)) {
+   await saveFlow(telegramId,chatId,null);
+   await sayVideoGenerator(chatId,"Video berhasil dibuat, tetapi ukuran file melewati batas pengiriman langsung Telegram. Hasil tetap tersedia di Riwayat KAZAMA AI.");
+   return;
+  }
+  throw deliveryError;
+ }
  if(progressMessageId){const elapsed=Math.floor((Date.now()-progressStartedAt)/1000);const clock=String(Math.floor(elapsed/60)).padStart(2,"0")+":"+String(elapsed%60).padStart(2,"0");await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"✅ "+model.name+" | "+"▓".repeat(10)+" 100% | "+clock+"\nVideo berhasil dikirim."}).catch(()=>{});}
  await saveFlow(telegramId,chatId,null);
  await sayVideoGenerator(chatId,"Video berhasil dibuat!\nModel: "+model.name+"\n\nMau membuat video lagi?",{inline_keyboard:[[{text:"🔁 Buat Lagi dengan Model Ini",callback_data:"pb_again:"+model.id}],[{text:"Pilih Model Lain",callback_data:"open_video"}],[{text:"🏠 Menu Utama",callback_data:"open_menu"}]]});
