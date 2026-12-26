@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
-import { formatMonitorDuration, maskMonitorName, sendKazamaMonitorMessage } from "@/lib/telegram-monitoring";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -285,22 +284,7 @@ export async function POST(req: NextRequest) {
     if (!isAdmin) {
       const { error } = await db.rpc("charge_rupiah", { p_user_id: user.id, p_reference_id: reference, p_amount_idr: customerPrice, p_description: "Generate video KAZAMA AI" });
       if (error) {
-        const { data: failedJob } = await db.from("generation_jobs").update({ status: "failed", error_message: "Saldo tidak cukup." }).eq("id", job.id).not("status", "in", "(failed,succeeded,completed)").select("id").maybeSingle();
-        if (failedJob) {
-          try {
-            const displayName = user.user_metadata?.full_name || user.user_metadata?.name || [user.user_metadata?.first_name, user.user_metadata?.last_name].filter(Boolean).join(" ");
-            await sendKazamaMonitorMessage("activity", [
-              "KAZAMA AI MONITORING",
-              "GAGAL",
-              "",
-              "- Pengguna: " + maskMonitorName(displayName),
-              "- Model: " + model.label,
-              "- Sumber: " + (user._telegram ? "Telegram" : "Website"),
-              "- Status: Gagal",
-              "- Durasi: " + formatMonitorDuration(duration)
-            ].join("\n"));
-          } catch (notifyError) { console.warn("[KAZAMA MONITOR] generation failure notification could not be sent"); }
-        }
+        await db.from("generation_jobs").update({ status: "failed", error_message: "Saldo tidak cukup." }).eq("id", job.id);
         await cleanupInputs(db, { images, videos, audios });
         return NextResponse.json({ ok: false, error: "Saldo Rupiah tidak cukup. Silakan isi saldo terlebih dahulu." }, { status: 402 });
       }
@@ -344,22 +328,7 @@ export async function POST(req: NextRequest) {
       const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: reference, p_reason: "Pengembalian biaya generate video" });
       if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
     }
-    const { data: failedJob } = await db.from("generation_jobs").update({ status: "failed", error_message: safeCustomerError(error), updated_at: new Date().toISOString() }).eq("id", job.id).not("status", "in", "(failed,succeeded,completed)").select("id").maybeSingle();
-    if (failedJob) {
-      try {
-        const displayName = user.user_metadata?.full_name || user.user_metadata?.name || [user.user_metadata?.first_name, user.user_metadata?.last_name].filter(Boolean).join(" ");
-        await sendKazamaMonitorMessage("activity", [
-          "KAZAMA AI MONITORING",
-          "GAGAL",
-          "",
-          "- Pengguna: " + maskMonitorName(displayName),
-          "- Model: " + model.label,
-          "- Sumber: " + (user._telegram ? "Telegram" : "Website"),
-          "- Status: Gagal",
-          "- Durasi: " + formatMonitorDuration(duration)
-        ].join("\n"));
-      } catch (notifyError) { console.warn("[KAZAMA MONITOR] generation failure notification could not be sent"); }
-    }
+    await db.from("generation_jobs").update({ status: "failed", error_message: safeCustomerError(error), updated_at: new Date().toISOString() }).eq("id", job.id);
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: safeCustomerError(error) }, { status: status === 402 ? 402 : 502 });
   }
@@ -374,7 +343,7 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas tidak valid." }, { status: 400 });
   const db = adminDb();
   const { data: job, error } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,source,generation_options,reference_files,created_at,duration_seconds,token_reference,request_idempotency_key,error_message")
+    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,reference_files,created_at,duration_seconds,token_reference,request_idempotency_key,error_message")
     .eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
   if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
@@ -400,23 +369,8 @@ export async function GET(req: NextRequest) {
     if (DONE.has(status) && url) {
       const now = new Date().toISOString();
       const nextOptions = { ...options, provider_result_url: url, result_storage_path: null, progress: 100, progress_source: "provider", provider_completed_at: now };
-      const { data: completedJob, error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)").select("id").maybeSingle();
+      const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
       if (updateError) throw updateError;
-      if (completedJob) {
-        try {
-          const displayName = user.user_metadata?.full_name || user.user_metadata?.name || [user.user_metadata?.first_name, user.user_metadata?.last_name].filter(Boolean).join(" ");
-          await sendKazamaMonitorMessage("activity", [
-            "KAZAMA AI MONITORING",
-            "SUKSES",
-            "",
-            "- Pengguna: " + maskMonitorName(displayName),
-            "- Model: " + String(job.model || "Video Generator"),
-            "- Sumber: " + (job.source === "telegram" ? "Telegram" : "Website"),
-            "- Status: Berhasil",
-            "- Durasi: " + formatMonitorDuration(job.duration_seconds)
-          ].join("\n"));
-        } catch (notifyError) { console.warn("[KAZAMA MONITOR] generation success notification could not be sent"); }
-      }
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
     }
@@ -427,24 +381,9 @@ export async function GET(req: NextRequest) {
         .eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)")
         .select("token_reference").maybeSingle();
       if (transitionError) throw transitionError;
-      if (transition) {
-        if (transition.token_reference) {
-          const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
-          if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
-        }
-        try {
-          const displayName = user.user_metadata?.full_name || user.user_metadata?.name || [user.user_metadata?.first_name, user.user_metadata?.last_name].filter(Boolean).join(" ");
-          await sendKazamaMonitorMessage("activity", [
-            "KAZAMA AI MONITORING",
-            "GAGAL",
-            "",
-            "- Pengguna: " + maskMonitorName(displayName),
-            "- Model: " + String(job.model || "Video Generator"),
-            "- Sumber: " + (job.source === "telegram" ? "Telegram" : "Website"),
-            "- Status: Gagal",
-            "- Durasi: " + formatMonitorDuration(job.duration_seconds)
-          ].join("\n"));
-        } catch (notifyError) { console.warn("[KAZAMA MONITOR] generation failure notification could not be sent"); }
+      if (transition?.token_reference) {
+        const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
+        if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
       }
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: reason } });
