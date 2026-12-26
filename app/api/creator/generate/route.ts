@@ -100,17 +100,36 @@ function estimateProgress(job: any) {
   const start = Date.parse(String(job.generation_options?.started_at || job.created_at || ""));
   const elapsed = Math.max(0, (Date.now() - (Number.isFinite(start) ? start : Date.now())) / 1000);
   const duration = Number(job.duration_seconds || 30);
-  const expected = duration >= 45 ? 900 : duration >= 30 ? 700 : 420;
-  return Math.min(90, Math.max(10, 10 + Math.floor(elapsed / expected * 80)));
+  const expected = 120;
+  return Math.min(99, Math.max(1, 1 + Math.floor(elapsed / expected * 98)));
 }
 function safeCustomerError(error: any) {
   const status = Number(error?.status || 0);
   const reason = String(error?.reason || "").toLowerCase();
-  if (status === 402 || reason.includes("insufficient_balance")) return "Layanan video sedang belum dapat memproses permintaan. Silakan coba kembali nanti.";
+  if (status === 402 || reason.includes("insufficient_balance")) return "Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.";
   if (status === 403 || reason.includes("model_not_allowed")) return "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin.";
+  const original = safeProviderFailureMessage({ message: error?.message, reason: error?.reason });
+  const generic = "Video belum berhasil diproses. Terjadi kendala saat pemrosesan. Silakan coba kembali nanti.";
+  if (original !== generic) return original;
   if (status === 429) return "Permintaan sedang ramai. Tunggu sebentar lalu coba kembali.";
   if (status === 400) return "Input belum sesuai ketentuan model. Periksa prompt dan file referensi.";
-  return "Video belum dapat diproses. Silakan coba kembali.";
+  return generic;
+}
+function fallbackProviderFailureMessage(raw:string) {
+  const value=String(raw||"").toLowerCase();
+  if(/copyright|intellectual property|hak cipta|trademark/.test(value))return "Video belum berhasil diproses. Foto atau prompt terindikasi terkait hak cipta atau kepemilikan konten.";
+  if(/maintenance|temporarily unavailable|service unavailable|under maintenance|503|overload/.test(value))return "Layanan video sedang mengalami gangguan atau pemeliharaan. Silakan coba kembali nanti.";
+  if(/moderation|content.?policy|safety.?filter|blocked.?content|unsafe.?content|policy.?violation|nsfw|prohibited|inappropriate/.test(value))return "Video belum berhasil diproses. Materi yang dikirim tidak lolos pemeriksaan konten.";
+  return "Video belum berhasil diproses. Terjadi kendala saat pemrosesan. Silakan coba kembali nanti.";
+}
+function safeProviderFailureMessage(payload:any) {
+  const candidates=[payload?.error_message,payload?.message,payload?.error,payload?.reason,payload?.data?.error_message,payload?.data?.message,payload?.data?.error,payload?.data?.reason,payload?.result?.message,payload?.result?.error];
+  const raw=String(candidates.find(value=>typeof value==="string"&&value.trim())||"").trim().slice(0,1000);
+  if(!raw)return fallbackProviderFailureMessage("");
+  const unsafe=/https?:\/\/|api[_ -]?key|authorization|bearer\s|x-sml-key|api\.smlgen|localhost|127\.0\.0\.1|stack.?trace|traceback|\b(job_id|task_id|request_id|provider)\s*[:=]/i.test(raw);
+  const cleaned=raw.replace(/https?:\/\/\S+/gi,"").replace(/\bSML(?:GEN1)?\b/gi,"layanan video").replace(/\b(?:provider|endpoint)\b/gi,"layanan").replace(/\s+/g," ").trim();
+  if(unsafe||cleaned.length<5||cleaned.length>500)return fallbackProviderFailureMessage(raw);
+  return cleaned;
 }
 function normalizeSmlType(value: unknown) {
   return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -250,7 +269,7 @@ export async function POST(req: NextRequest) {
     user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: model.label, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
     reference_files: { images, videos, audios },
-    generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 10, started_at: now, progress_source: "estimated" },
+    generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) {
@@ -356,7 +375,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
     }
     if (FAILED.has(status)) {
-      const reason = "Video tidak berhasil diproses. Biaya akan dikembalikan jika sudah terpotong.";
+      const reason = safeProviderFailureMessage(remote);
       const { data: transition, error: transitionError } = await db.from("generation_jobs")
         .update({ status: "failed", error_message: reason, updated_at: new Date().toISOString() })
         .eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)")
@@ -369,7 +388,7 @@ export async function GET(req: NextRequest) {
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: reason } });
     }
-    const progress = Math.max(Number(options.progress || 10), estimateProgress(job));
+    const progress = Math.min(99, Math.max(Number(options.progress || 1), estimateProgress(job)));
     await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, progress, progress_updated_at: new Date().toISOString(), progress_source: "estimated", last_provider_status: status }, updated_at: new Date().toISOString() }).eq("id", job.id);
     return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress } });
   } catch {
