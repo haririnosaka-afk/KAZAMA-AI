@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     if (!id) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 400 });
     const db = adminDb();
     const { data: job, error } = await db.from("generation_jobs")
-      .select("id,result_url,status").eq("id", id).eq("user_id", authData.user.id)
+      .select("id,result_url,status").eq("id", id).eq("user_id", userId)
       .eq("provider", "kupe_seedance26_flash").maybeSingle();
     if (error || !job || job.status !== "succeeded" || !job.result_url) {
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
