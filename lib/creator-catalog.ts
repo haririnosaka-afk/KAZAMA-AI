@@ -58,7 +58,7 @@ export const CREATOR_MODELS: CreatorPublicModel[] = [
     durations: Array.from({ length: 26 }, (_, i) => i + 5), defaultDuration: 30, defaultQuality: "720p", defaultAspect: "16:9",
     qualities: ["720p"], maxImages: 30, maxVideos: 10, maxAudios: 10, promptMax: 14000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5"]
-  }
+  },
   {
     id: "seedance26_flash_vip", label: "Seedance 2.6 Flash",
     retailPrice: { "720p": 17000, "1080p": 18800 },
