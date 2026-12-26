@@ -135,7 +135,7 @@ export default function CustomerVideoGeneratorPage() {
     const id=selected.id,imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
     if(prompt.length>selected.max_prompt_length){return fail("Prompt melebihi batas karakter model yang dipilih.");}
     if((selected.max_prompt_length>0||isCreator)&&!prompt.trim()){return fail("Silakan isi prompt terlebih dahulu.");}
-    if(isCreator&&(!creatorModel||!creatorModel.durations.includes(Number(outputDuration))||!creatorModel.qualities.includes(creatorQuality))){return fail("Pilihan kualitas atau durasi belum sesuai.");}
+    if(isCreator&&(!creatorModel||!creatorModel.durations.includes(Number(outputDuration))||!creatorModel.qualities.includes(creatorQuality))){return fail("Pilihan kualitas atau durasi belum sesuai.");}\n    if(id==="seedance26_flash"&&((mode==="t2v"&&images.length>0)||(mode==="i2v"&&images.length<1))){return fail(mode==="t2v"?"Mode Teks ke Video tidak menggunakan foto referensi.":"Mode Foto ke Video memerlukan minimal satu foto referensi.");}
     if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(id)&&prompt.trim().length<3){return fail("Prompt harus berisi minimal 3 karakter.");}
     if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){return fail("Jumlah file referensi melebihi batas model yang dipilih.");}
     if(id==="wan3_ref_720p_30s"&&images.length+videos.length<1){return fail("Tambahkan minimal satu foto atau video referensi.");}
@@ -213,7 +213,7 @@ export default function CustomerVideoGeneratorPage() {
     {error&&<p className="notice" role="alert">{error}</p>}
     <form className="panel" onSubmit={generate}>
       <label>Pilih model video
-        <select value={modelId} onChange={event=>{const next=getCreatorModel(event.target.value);setModelId(event.target.value);if(next){setCreatorQuality(next.defaultQuality);setOutputDuration(String(next.defaultDuration));}resetForm();}} disabled={busy||models.length===0}>
+        <select value={modelId} onChange={event=>{const next=getCreatorModel(event.target.value);setModelId(event.target.value);resetForm();if(next){setCreatorQuality(next.defaultQuality);setOutputDuration(String(next.defaultDuration));if(event.target.value==="seedance26_flash")setRatio("16:9");}}} disabled={busy||models.length===0}>
           {models.map(item=><option key={item.id} value={item.id} disabled={item.status==="offline"}>{item.name} — {item.creator?"mulai "+rupiah(item.price_idr):rupiah(item.price_idr)}{item.status==="offline"?" · Tidak tersedia":""}</option>)}
         </select>
       </label>
