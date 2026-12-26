@@ -10,7 +10,7 @@ function adminDb() {
 }
 
 export function maskMonitorName(value: unknown) {
-  const words = String(value || "").trim().split(/\\s+/).filter(Boolean);
+  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return "Pengguna";
   return words.map((word) => {
     const visible = word.length <= 3 ? word.slice(0, 1) : word.slice(0, 3);
@@ -74,10 +74,11 @@ export async function notifySuccessfulCasakuTopup(transactionId: string) {
   const target = await monitorTarget("topup");
   if (!target) return { sent: false, reason: "not_bound" };
   const db = adminDb();
+  const claimedAt = new Date().toISOString();
 
   // Atomic compare-and-set: only one webhook/status poll can claim this paid order.
   const { data: order, error: claimError } = await db.from("casaku_payment_orders")
-    .update({ monitoring_notified_at: new Date().toISOString() })
+    .update({ monitoring_notified_at: claimedAt })
     .eq("transaction_id", transactionId)
     .eq("status", "paid")
     .not("credited_at", "is", null)
@@ -87,11 +88,18 @@ export async function notifySuccessfulCasakuTopup(transactionId: string) {
   if (claimError) throw claimError;
   if (!order) return { sent: false, reason: "already_notified_or_not_paid" };
 
+  // If profile lookup fails before any Telegram request, release the claim for a later retry.
   const { data: profile, error: profileError } = await db.from("profiles")
     .select("display_name")
     .eq("id", order.user_id)
     .maybeSingle();
-  if (profileError) throw profileError;
+  if (profileError) {
+    await db.from("casaku_payment_orders")
+      .update({ monitoring_notified_at: null })
+      .eq("transaction_id", transactionId)
+      .eq("monitoring_notified_at", claimedAt);
+    throw profileError;
+  }
 
   const message = [
     "KAZAMA AI MONITORING",
@@ -103,6 +111,8 @@ export async function notifySuccessfulCasakuTopup(transactionId: string) {
     "- Status: Pembayaran berhasil"
   ].join("\n");
 
+  // Keep the claim if Telegram returns an uncertain send result: this favors no duplicate
+  // reports over retrying a message that Telegram may already have accepted.
   await sendToTelegram(target, message);
   return { sent: true };
 }
