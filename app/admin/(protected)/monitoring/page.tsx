@@ -7,7 +7,7 @@ const date = (value?: string | null) => value ? new Date(value).toLocaleString("
 
 type MonitoringData = {
   generated_at: string;
-  summary: { generation_jobs: number; payments: number; ledger_entries: number; pending_payments: number; failed_jobs: number; reports_pending: number; reports_failed: number };
+  summary: { generation_jobs: number; payments: number; manual_topups: number; ledger_entries: number; affiliate_withdrawals: number; affiliate_commissions: number; pending_payments: number; failed_jobs: number; reports_pending: number; reports_failed: number };
   groups: {
     activity: { title: string; configured: boolean; topic_configured: boolean };
     topup: { title: string; configured: boolean; topic_configured: boolean };
@@ -55,7 +55,7 @@ export default function AdminMonitoringPage() {
     {loading && !data && <p className="notice">Memuat data monitoring...</p>}
     {data && <>
       <div className="grid admin-metrics" style={{ margin: "20px 0" }}>
-        {[["AKTIVITAS GENERATOR", data.summary.generation_jobs], ["TRANSAKSI QRIS", data.summary.payments], ["MUTASI SALDO", data.summary.ledger_entries], ["TOPUP MENUNGGU", data.summary.pending_payments], ["GENERASI GAGAL", data.summary.failed_jobs], ["LAPORAN TERTUNDA", data.summary.reports_pending], ["LAPORAN GAGAL", data.summary.reports_failed]].map(([label, value]) => <article className="panel" key={String(label)}><div className="eyebrow">{label}</div><h2>{Number(value).toLocaleString("id-ID")}</h2></article>)}
+        {[["AKTIVITAS GENERATOR", data.summary.generation_jobs], ["TRANSAKSI QRIS", data.summary.payments], ["TOPUP MANUAL", data.summary.manual_topups], ["MUTASI SALDO", data.summary.ledger_entries], ["PENARIKAN AFFILIATE", data.summary.affiliate_withdrawals], ["KOMISI AFFILIATE", data.summary.affiliate_commissions], ["TOPUP MENUNGGU", data.summary.pending_payments], ["GENERASI GAGAL", data.summary.failed_jobs], ["LAPORAN TERTUNDA", data.summary.reports_pending], ["LAPORAN GAGAL", data.summary.reports_failed]].map(([label, value]) => <article className="panel" key={String(label)}><div className="eyebrow">{label}</div><h2>{Number(value).toLocaleString("id-ID")}</h2></article>)}
       </div>
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Status tujuan Telegram</h2>
@@ -82,7 +82,7 @@ export default function AdminMonitoringPage() {
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Status pengiriman laporan Telegram</h2>
         {data.reports.map((item: any) => {
-          const eventLabels: Record<string, string> = {
+          const eventLabels: Record<string, string> = {\n            monitoring_test: "Tes koneksi monitoring",
             generation_queued: "Generate dimulai",
             generation_submitted: "Generate diterima",
             generation_processing: "Generate diproses",
@@ -98,7 +98,7 @@ export default function AdminMonitoringPage() {
             manual_topup_rejected: "Topup manual ditolak",
             ledger_refund: "Refund saldo",
             ledger_adjustment: "Penyesuaian saldo",
-            affiliate_commission: "Komisi affiliate",
+            affiliate_commission: "Komisi affiliate",\n            affiliate_withdrawal_pending: "Penarikan affiliate menunggu",\n            affiliate_withdrawal_approved: "Penarikan affiliate disetujui",\n            affiliate_withdrawal_paid: "Penarikan affiliate dibayar",\n            affiliate_withdrawal_rejected: "Penarikan affiliate ditolak",
           };
           const target = item.target_topic === "activity" ? "Activity Center" : "Log topup";
           const state = item.delivery_status === "sent" ? "TERKIRIM" : item.delivery_status === "sending" ? "SEDANG DIKIRIM" : item.delivery_status === "failed" ? "GAGAL" : "MENUNGGU";
