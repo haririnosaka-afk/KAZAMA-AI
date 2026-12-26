@@ -76,7 +76,6 @@ function validOwnedMedia(raw: string, userId: string) {
       url.pathname.includes("/storage/v1/object/sign/universeai-inputs/" + userId + "/kupe-sml/");
   } catch { return false; }
 }
-}
 
 function safeOutputUrl(value: string) {
   try {
