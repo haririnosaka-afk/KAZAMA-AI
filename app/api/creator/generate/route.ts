@@ -100,17 +100,20 @@ function estimateProgress(job: any) {
   const start = Date.parse(String(job.generation_options?.started_at || job.created_at || ""));
   const elapsed = Math.max(0, (Date.now() - (Number.isFinite(start) ? start : Date.now())) / 1000);
   const duration = Number(job.duration_seconds || 30);
-  const expected = 180;
+  const expected = 120;
   return Math.min(99, Math.max(1, 1 + Math.floor(elapsed / expected * 98)));
 }
 function safeCustomerError(error: any) {
   const status = Number(error?.status || 0);
   const reason = String(error?.reason || "").toLowerCase();
-  if (status === 402 || reason.includes("insufficient_balance")) return "Layanan video sedang belum dapat memproses permintaan. Silakan coba kembali nanti.";
+  if (status === 402 || reason.includes("insufficient_balance")) return "Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.";
   if (status === 403 || reason.includes("model_not_allowed")) return "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin.";
+  const original = safeProviderFailureMessage({ message: error?.message, reason: error?.reason });
+  const generic = "Video belum berhasil diproses. Terjadi kendala saat pemrosesan. Silakan coba kembali nanti.";
+  if (original !== generic) return original;
   if (status === 429) return "Permintaan sedang ramai. Tunggu sebentar lalu coba kembali.";
   if (status === 400) return "Input belum sesuai ketentuan model. Periksa prompt dan file referensi.";
-  return "Video belum dapat diproses. Silakan coba kembali.";
+  return generic;
 }
 function fallbackProviderFailureMessage(raw:string) {
   const value=String(raw||"").toLowerCase();
