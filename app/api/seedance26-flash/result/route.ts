@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { supabaseServer } from "@/lib/supabase-server";\nimport { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
+import { supabaseServer } from "@/lib/supabase-server";
+import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,13 +22,52 @@ function safeUrl(value: string) {
   return url;
 }
 
+async function resolveUserId(req: NextRequest, jobId: string) {
+  const access = String(req.nextUrl.searchParams.get("access") || "");
+  const claims = access ? verifySmlVideoShareToken(access) : null;
+  if (claims && claims.jobId === jobId) return claims.userId;
+
+  const secret = String(req.headers.get("x-kazama-internal-secret") || "");
+  const expected = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
+  const telegramId = Number(req.headers.get("x-kazama-telegram-user-id") || 0);
+  if (expected && secret === expected && Number.isSafeInteger(telegramId) && telegramId > 0) {
+    const db = adminDb();
+    const [{ data: linked }, { data: native }] = await Promise.all([
+      db.from("telegram_account_links").select("user_id").eq("telegram_user_id", telegramId).maybeSingle(),
+      db.from("telegram_native_accounts").select("user_id").eq("telegram_user_id", telegramId).maybeSingle()
+    ]);
+    return String(linked?.user_id || native?.user_id || "");
+  }
+
+  const auth = await supabaseServer();
+  const { data, error } = await auth.auth.getUser();
+  if (error || !data.user) return "";
+  return String(data.user.id);
+}
+
+async function fetchMedia(initial: URL, range: string | null) {
+  let target = initial;
+  for (let attempt = 0; attempt <= 5; attempt++) {
+    const headers = new Headers();
+    if (range) headers.set("Range", range);
+    const response = await fetch(target, {
+      headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(30000)
+    });
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    await response.body?.cancel().catch(() => undefined);
+    if (!location || attempt === 5) throw new Error("Media redirect unavailable");
+    target = safeUrl(new URL(location, target).toString());
+  }
+  throw new Error("Media unavailable");
+}
+
 export async function GET(req: NextRequest) {
   try {
-    const auth = await supabaseServer();
-    const { data: authData, error: authError } = await auth.auth.getUser();
-    if (authError || !authData.user) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
     const id = String(req.nextUrl.searchParams.get("id") || "");
     if (!id) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 400 });
+    const userId = await resolveUserId(req, id);
+    if (!userId) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
     const db = adminDb();
     const { data: job, error } = await db.from("generation_jobs")
       .select("id,result_url,status").eq("id", id).eq("user_id", userId)
@@ -36,21 +76,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
     }
     const target = safeUrl(String(job.result_url));
-    const headers = new Headers();
-    const range = req.headers.get("range");
-    if (range) headers.set("Range", range);
-    const upstream = await fetch(target, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(30000) });
-    if (!upstream.ok && upstream.status !== 206) {
+    const upstream = await fetchMedia(target, req.headers.get("range"));
+    if (!upstream.ok && upstream.status !== 206 && upstream.status !== 416) {
       await upstream.body?.cancel().catch(() => undefined);
       return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
     }
     const type = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    if (!(type.startsWith("video/") || type === "application/octet-stream")) {
+    if (upstream.status !== 416 && !(type.startsWith("video/") || type === "application/octet-stream")) {
       await upstream.body?.cancel().catch(() => undefined);
       return NextResponse.json({ ok: false, error: "Hasil video belum dapat diputar." }, { status: 502 });
     }
-    const responseHeaders = new Headers({
-      "Content-Type": type,
+    const headers = new Headers({
       "Cache-Control": "private, no-store, max-age=0, no-transform",
       "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
       "Content-Disposition": req.nextUrl.searchParams.get("download") === "1"
@@ -58,11 +94,12 @@ export async function GET(req: NextRequest) {
         : 'inline; filename="kazama-video.mp4"',
       "X-Accel-Buffering": "no"
     });
+    if (type && upstream.status !== 416) headers.set("Content-Type", type);
     for (const key of ["content-length", "content-range", "etag", "last-modified"]) {
       const value = upstream.headers.get(key);
-      if (value) responseHeaders.set(key === "content-length" ? "Content-Length" : key === "content-range" ? "Content-Range" : key === "etag" ? "ETag" : "Last-Modified", value);
+      if (value) headers.set(key === "content-length" ? "Content-Length" : key === "content-range" ? "Content-Range" : key === "etag" ? "ETag" : "Last-Modified", value);
     }
-    return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
+    return new NextResponse(upstream.body, { status: upstream.status, headers });
   } catch {
     return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
   }
