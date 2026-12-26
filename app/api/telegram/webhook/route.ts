@@ -122,7 +122,7 @@ async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:strin
   if (!response.ok || !data.ok) throw new Error("Telegram belum dapat menerima file video. Hasil tetap tersimpan di riwayat KAZAMA.");
   return data;
 }
-async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, origin:string, jobId:string, userId:string, internalHeaders?:Record<string,string>) {
+async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, origin:string, jobId:string, userId:string, internalHeaders?:Record<string,string>, resultPath="/api/creator/result") {
  const maxBytes=50*1024*1024;
  const response=await fetch(videoUrl,{headers:internalHeaders,cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(180000)});
  if(!response.ok||!response.body||response.status>=300)throw new Error("Video belum dapat diambil dari KAZAMA.");
@@ -131,7 +131,7 @@ async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:stri
  const sendLargeLink=async()=>{
   await response.body?.cancel().catch(()=>{});
   const token=createSmlVideoShareToken(jobId,userId);
-  const base=origin+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
+  const base=origin+resultPath+"?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
   const download=base+"&download=1";
   await telegram("sendMessage",{chat_id:chatId,text:"Video berhasil dibuat. Ukuran file terlalu besar untuk dikirim langsung ke Telegram.\n\nPutar atau unduh video melalui KAZAMA AI.",reply_markup:{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:download}]]}});
  };
@@ -747,7 +747,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const label="🎬 "+displayName+" — Rp"+currentPrice.toLocaleString("id-ID");
   rows.push([{text:(offline?"🔴 "+displayName+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
- for(const model of CREATOR_MODELS){if(!disabledIds.has("sml:"+model.id)){const defaultQuality=model.qualities.includes(model.defaultQuality)?model.defaultQuality:model.qualities[0];const price=await currentSmlPrice(model.id,defaultQuality,Number(model.retailPrice[defaultQuality]||0));const fixedPromo=model.id==="seedance26_vip"||model.id==="seedance25_flash_vip";const displayName=model.id==="seedance26_vip"?"Seedance 2.6":model.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":String(displayNames.get("sml:"+model.id)||model.label);rows.push([{text:("🎬 "+displayName+(fixedPromo?" · PROMO":"")+" — mulai Rp"+price.toLocaleString("id-ID")).slice(0,64),callback_data:"kupe_select:"+model.id}]);}}
+ for(const model of CREATOR_MODELS){if(!disabledIds.has("sml:"+model.id)){const defaultQuality=model.qualities.includes(model.defaultQuality)?model.defaultQuality:model.qualities[0];const fixedPromo=model.id==="seedance26_vip"||model.id==="seedance25_flash_vip";const price=fixedPromo?Number(model.retailPrice[defaultQuality]||0):await currentSmlPrice(model.id,defaultQuality,Number(model.retailPrice[defaultQuality]||0));const displayName=model.id==="seedance26_vip"?"Seedance 2.6":model.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":String(displayNames.get("sml:"+model.id)||model.label);rows.push([{text:("🎬 "+displayName+(fixedPromo?" · PROMO":"")+" — mulai Rp"+price.toLocaleString("id-ID")).slice(0,64),callback_data:"kupe_select:"+model.id}]);}}
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
  const intro="KAZAMA AI · STUDIO VIDEO\n\nPilih model untuk memulai. Semua model tersedia dalam satu daftar generator.";
  await sayVideoGenerator(chatId,intro,{inline_keyboard:rows});
@@ -947,8 +947,9 @@ async function showKupeModelCard(chatId:number,id:string){
  const m=getCreatorModel(id);if(!m)throw new Error("Model tidak ditemukan.");
  if(!(await isModelVisible("sml:"+id)))throw new Error("Model ini sedang tidak tersedia.");
  const fixedPromo=id==="seedance26_vip"||id==="seedance25_flash_vip";
+ const resolutionChoice=id==="seedance26_flash";
  const prices=fixedPromo?[]:await Promise.all(Object.entries(m.retailPrice).map(async ([q,value])=>q+" Rp"+(await currentSmlPrice(id,q,Number(value))).toLocaleString("id-ID")));
- const priceText=fixedPromo?"Harga promo: Rp"+Number(m.retailPrice[m.defaultQuality]||0).toLocaleString("id-ID"):"Pilihan kualitas dan harga:\n"+prices.join("\n");
+ const priceText=resolutionChoice?"Pilihan resolusi dan harga:\n"+Object.entries(m.retailPrice).map(([q,value])=>q+" · Rp"+Number(value).toLocaleString("id-ID")).join("\n"):fixedPromo?"Harga promo: Rp"+Number(m.retailPrice[m.defaultQuality]||0).toLocaleString("id-ID"):"Pilihan kualitas dan harga:\n"+prices.join("\n");
  const displayName=await currentDisplayName("sml:"+id,m.label);
  await sayVideoGenerator(chatId,"KAZAMA AI · DETAIL MODEL\n\n"+displayName+"\n\n"+priceText+"\n\nDurasi: "+m.durations.join(", ")+" detik\nFoto maks.: "+m.maxImages+" · Video maks.: "+m.maxVideos+" · Audio maks.: "+m.maxAudios+"\n\nTekan Mulai untuk menyiapkan referensi dan prompt.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"kupe_start:"+id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
@@ -957,11 +958,12 @@ async function startKupeFlow(chatId:number,telegramId:number,id:string){
  if(!(await isModelVisible("sml:"+id)))throw new Error("Model ini sedang tidak tersedia.");
  const account=await telegramAccount(telegramId);
  const displayName=await currentDisplayName("sml:"+id,m.label);
- const fixedPromo=id==="seedance26_vip"||id==="seedance25_flash_vip";
+  const fixedPromo=id==="seedance26_vip"||id==="seedance25_flash_vip";
+  const resolutionChoice=id==="seedance26_flash";
  const defaultQuality=m.defaultQuality;
- const flow:any={provider:"kupe_sml",step:fixedPromo?"refs":"quality",model_id:id,label:displayName,price:fixedPromo?Number(m.retailPrice[defaultQuality]||0):0,prompt_max:m.promptMax,duration:m.defaultDuration,quality:fixedPromo?defaultQuality:"",aspect:m.defaultAspect,refs:{images:[],videos:[],audios:[]},video_reference_durations:[],request_idempotency_key:crypto.randomUUID(),last_activity_at:Date.now(),is_admin:account.isAdmin===true};
+ const flow:any={provider:"kupe_sml",step:fixedPromo&&!resolutionChoice?"refs":"quality",model_id:id,label:displayName,price:fixedPromo?Number(m.retailPrice[defaultQuality]||0):0,prompt_max:m.promptMax,duration:m.defaultDuration,quality:fixedPromo?defaultQuality:"",aspect:m.defaultAspect,refs:{images:[],videos:[],audios:[]},video_reference_durations:[],request_idempotency_key:crypto.randomUUID(),last_activity_at:Date.now(),is_admin:account.isAdmin===true};
  await saveFlow(telegramId,chatId,flow);
- if(fixedPromo){await sayVideoGenerator(chatId,"✦ REFERENSI VIDEO\n\n"+displayName+"\nFoto: maksimal "+m.maxImages+"\nVideo: maksimal "+m.maxVideos+"\nAudio: maksimal "+m.maxAudios+"\n\nKirim file referensi jika diperlukan. Kamu juga bisa langsung lanjut tanpa referensi.",{inline_keyboard:[[{text:"Lanjut ke Prompt",callback_data:"kupe_refs_done"}],[{text:"Batalkan",callback_data:"kupe_cancel"}],[{text:"← KEMBALI",callback_data:"open_video"}]]});return;}
+ if(fixedPromo&&!resolutionChoice){await sayVideoGenerator(chatId,"✦ REFERENSI VIDEO\n\n"+displayName+"\nFoto: maksimal "+m.maxImages+"\nVideo: maksimal "+m.maxVideos+"\nAudio: maksimal "+m.maxAudios+"\n\nKirim file referensi jika diperlukan. Kamu juga bisa langsung lanjut tanpa referensi.",{inline_keyboard:[[{text:"Lanjut ke Prompt",callback_data:"kupe_refs_done"}],[{text:"Batalkan",callback_data:"kupe_cancel"}],[{text:"← KEMBALI",callback_data:"open_video"}]]});return;}
  const qualityRows=await Promise.all(m.qualities.map(async q=>[{text:q+" · Rp"+(await currentSmlPrice(id,q,Number(m.retailPrice[q]||0))).toLocaleString("id-ID"),callback_data:"kupe_quality:"+q}]));
  await sayVideoGenerator(chatId,"PILIH RESOLUSI VIDEO\n\n"+displayName+"\nPilih kualitas sebelum melanjutkan.",{inline_keyboard:[...qualityRows,[{text:"Batalkan",callback_data:"kupe_cancel"}],[{text:"← KEMBALI",callback_data:"open_video"}]]});
 }
@@ -996,7 +998,8 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],idempotency_key:idem};
  await saveFlow(telegramId,chatId,{...flow,step:"submitting",request_idempotency_key:idem});
  await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang mengirim pekerjaan video...");
- const response=await fetch(origin+"/api/creator/generate",{method:"POST",headers,body:JSON.stringify(payload),cache:"no-store",signal:AbortSignal.timeout(55000)});
+  const generationPath=String(flow.model_id)==="seedance26_flash"?"/api/seedance26-flash/generate":"/api/creator/generate";
+  const response=await fetch(origin+generationPath,{method:"POST",headers,body:JSON.stringify(payload),cache:"no-store",signal:AbortSignal.timeout(55000)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok||!data.ok)throw new Error(String(data.error||"Video belum dapat diproses."));
  const jobId=String(data.job_id||"");
@@ -1015,15 +1018,15 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
  const headers={"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)};
  for(let attempt=0;attempt<4;attempt++){
   let poll:Response;
-  try{poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(flow.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(25000)});}
+  try{const pollPath=String(flow.model_id)==="seedance26_flash"?"/api/seedance26-flash/generate":"/api/creator/generate";poll=await fetch(origin+pollPath+"?id="+encodeURIComponent(String(flow.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(25000)});}
   catch{await sayVideoGenerator(chatId,"Koneksi pemeriksaan terputus. Pekerjaan tetap tersimpan. Silakan periksa status kembali sebentar lagi.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok){await sayVideoGenerator(chatId,"Status video belum dapat diperbarui. Pekerjaan tetap tersimpan; silakan periksa kembali.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
   const job=state.job||{};
   if(job.status==="succeeded"&&job.url){
-   const resultUrl=origin+"/api/creator/result?id="+encodeURIComponent(String(flow.job_id));
+   const resultUrl=origin+(String(flow.model_id)==="seedance26_flash"?"/api/seedance26-flash/result":"/api/creator/result")+"?id="+encodeURIComponent(String(flow.job_id));
    const userId=await telegramUserId(telegramId);
-   await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers);
+    await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers,String(flow.model_id)==="seedance26_flash"?"/api/seedance26-flash/result":"/api/creator/result");
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,"VIDEO SELESAI · 100%\nVideo berhasil dikirim.",{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+String(flow.model_id)}],[{text:"Pilih Model Lain",callback_data:"open_video"}]]});return;
   }
