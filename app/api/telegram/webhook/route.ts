@@ -18,7 +18,8 @@ function customerSafeTelegramError(value:any){
  if(/prompt wajib|prompt tidak boleh kosong/i.test(raw))return "Prompt belum diisi. Silakan tulis prompt video terlebih dahulu.";
  if(/prompt.*(melebihi|terlalu panjang|batas)|maksimal.*karakter/i.test(raw))return "Prompt terlalu panjang untuk model yang dipilih. Kurangi teks prompt lalu kirim kembali.";
  if(/saldo.*(tidak cukup|mencukupi)|insufficient.*balance/i.test(raw))return "Saldo Rupiah tidak mencukupi untuk model ini. Silakan isi saldo terlebih dahulu.";
- if(/foto referensi|referensi.*(tidak valid|belum)|jumlah.*foto/i.test(raw))return "Foto referensi belum sesuai persyaratan model. Periksa jumlah dan format foto, lalu coba lagi.";
+ if(/durasi video referensi belum dapat diverifikasi/i.test(raw))return "Untuk Seedance 2.6 Flash, kirim ulang video referensi sebagai Video Telegram, bukan Dokumen, agar durasinya terbaca.";
+ if(/foto referensi|referensi.*(tidak valid|belum)|jumlah.*foto/i.test(raw))return "Foto referensi belum sesuai persyaratan model. Periksa jumlah dan format foto, lalu coba lagi."
  if(/akun belum tertaut|akun tidak ditemukan|silakan masuk/i.test(raw))return "Akun Telegram belum terhubung dengan akun KAZAMA AI. Hubungi admin untuk bantuan.";
  if(/timeout|timed out|melewati batas waktu|aborterror/i.test(raw))return "Permintaan terlalu lama mendapat respons. Silakan coba lagi beberapa saat.";
  if(/failed to get http url content/i.test(raw))return "File hasil belum dapat diambil untuk pengiriman. Sistem akan mencoba lagi otomatis.";
@@ -987,6 +988,9 @@ async function showKupeConfirmation(chatId:number,telegramId:number,flow:any) {
 async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:string,flow:any){
  const m=getCreatorModel(String(flow.model_id||""));if(!m)throw new Error("Model tidak tersedia.");
  const videoReferenceDuration=(Array.isArray(flow.video_reference_durations)?flow.video_reference_durations:[]).reduce((sum:number,value:any)=>sum+(Number(value)||0),0);
+ const videoRefs=Array.isArray(flow.refs?.videos)?flow.refs.videos:[];
+ const videoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
+ if(m.id==="seedance26_flash_vip"&&videoRefs.length>0&&(videoDurations.length!==videoRefs.length||videoDurations.some((value:number)=>value<=0)))throw new Error("Durasi video referensi belum dapat diverifikasi. Hapus lalu kirim ulang sebagai Video Telegram, bukan Dokumen.");
  if(m.maxVideoReferenceSeconds&&videoReferenceDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
  const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const idem=String(flow.request_idempotency_key||crypto.randomUUID());
@@ -1213,7 +1217,8 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     if(!kind||!fileId)throw new Error("Jenis file tidak didukung.");
     const field=kind==="image"?"images":kind==="video"?"videos":"audios";const max=Number(kind==="image"?m.maxImages:kind==="video"?m.maxVideos:m.maxAudios);const list=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
     if(list.length>=max)throw new Error("Batas "+kind+" sudah tercapai untuk model ini.");
-    const videoDuration=kind==="video"?Number(message.video?.duration||message.video_note?.duration||message.animation?.duration||0):0;
+    const videoDuration=kind==="video"?Number(message.video?.duration||message.video_note?.duration||message.animation?.duration||message.document?.duration||0):0;
+    if(kind==="video"&&m.id==="seedance26_flash_vip"&&!videoDuration)throw new Error("Durasi video referensi belum dapat diverifikasi. Kirim video sebagai Video Telegram, bukan Dokumen.");
     const priorVideoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
     const nextVideoDuration=priorVideoDurations.reduce((sum:number,value:number)=>sum+value,0)+videoDuration;
     if(kind==="video"&&m.maxVideoReferenceSeconds&&videoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
