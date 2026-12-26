@@ -87,6 +87,57 @@ export async function GET(req: NextRequest) {
       });
       return NextResponse.json({ ok: true, activities }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (action === "customer-activity") {
+      const userId = String(req.nextUrl.searchParams.get("user_id") || "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+        return NextResponse.json({ ok: false, error: "Pilih pelanggan yang valid." }, { status: 400 });
+      }
+      const { data: jobs, error } = await db.from("generation_jobs")
+        .select("id,user_id,model,status,source,prompt,reference_files,created_at,duration_seconds,result_url")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      const storageOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
+      const activities = await Promise.all((jobs || []).map(async (job: any) => {
+        const references = job.reference_files && typeof job.reference_files === "object" ? job.reference_files : {};
+        const media: Array<{ kind: string; name: string; available: boolean; url: string | null }> = [];
+        for (const [kind, values] of [["foto", references.images], ["video", references.videos], ["audio", references.audios]] as const) {
+          const list = Array.isArray(values) ? values : [];
+          for (const raw of list) {
+            let name = "File referensi";
+            let signedUrl: string | null = null;
+            try {
+              const parsed = new URL(String(raw));
+              const marker = "/storage/v1/object/sign/universeai-inputs/";
+              const index = parsed.pathname.indexOf(marker);
+              if (parsed.origin === storageOrigin && index >= 0) {
+                const objectPath = decodeURIComponent(parsed.pathname.slice(index + marker.length));
+                const segments = objectPath.split("/");
+                name = segments[segments.length - 1] || name;
+                if (objectPath.startsWith(userId + "/") && objectPath.includes("/kupe-sml/") && !segments.includes("..")) {
+                  const { data: signed } = await db.storage.from("universeai-inputs").createSignedUrl(objectPath, 900);
+                  signedUrl = signed?.signedUrl || null;
+                }
+              }
+            } catch {}
+            media.push({ kind, name, available: Boolean(signedUrl), url: signedUrl });
+          }
+        }
+        return {
+          id: String(job.id),
+          model: String(job.model || "Model video"),
+          status: String(job.status || "unknown"),
+          source: String(job.source || "website"),
+          prompt: String(job.prompt || ""),
+          created_at: String(job.created_at || ""),
+          duration_seconds: Number(job.duration_seconds || 0),
+          result_url: typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null,
+          media
+        };
+      }));
+      return NextResponse.json({ ok: true, activities }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (action === "tickets") {
       const { data, error } = await db.from("support_tickets").select("id,user_id,email,category,subject,message,status,admin_reply,created_at,updated_at").order("created_at", { ascending: false }).limit(300);
       if (error) throw error;
