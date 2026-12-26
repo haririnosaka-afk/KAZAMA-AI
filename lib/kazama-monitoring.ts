@@ -81,28 +81,44 @@ export function monitoringEventMessage(
 
   if (event.startsWith("generation_")) {
     const status = event.replace("generation_", "");
-    const statusLabel: Record<string, string> = {
-      queued: "GENERATE DIMULAI",
-      submitted: "PERMINTAAN DITERIMA",
-      processing: "SEDANG DIPROSES",
-      succeeded: "GENERATE BERHASIL",
-      failed: "GENERATE GAGAL",
-      blocked: "GENERATE DIBATALKAN"
-    };
-    const source = String(payload.source || "").toLowerCase() === "telegram" ? "Bot Telegram" : "Website";
+    const source = String(payload.source || "").toLowerCase() === "telegram" ? "🤖 Bot Telegram" : "🌐 Website";
     const model = resolveKazamaModelName(payload.model, payload.model_id, modelNames);
-    lines.push("🎬 AKTIVITAS GENERATOR KAZAMA AI");
-    lines.push("Status: " + (statusLabel[status] || "AKTIVITAS GENERATOR"));
-    lines.push("Akun: " + account);
-    lines.push("Sumber: " + source);
-    lines.push("Model: " + model);
-    if (Number(payload.duration_seconds || 0) > 0) lines.push("Durasi: " + Number(payload.duration_seconds) + " detik");
-    if (payload.customer_price_idr !== null && payload.customer_price_idr !== undefined) {
-      lines.push("Biaya pelanggan: " + formatRupiah(payload.customer_price_idr));
+    const rawCode = String(payload.job_code || payload.public_code || payload.code || payload.job_id || row.source_id || "");
+    const code = rawCode.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase() || "—";
+
+    if (status === "succeeded") {
+      lines.push("💫 Video Kamu Sudah Siap! 💫");
+      lines.push("Sukses");
+      lines.push("━━━━━━━━━━━━━━━━━━");
+      lines.push("📌 Kode      : " + code);
+      lines.push("🥇 Kreator   : " + account);
+      lines.push("📍 Dibuat di : " + source);
+      lines.push("🎬 Model     : " + model);
+      lines.push("⏰ Waktu     : " + when);
+      lines.push("━━━━━━━━━━━━━━━━━━");
+      lines.push("🤖 Powered by @KazamaAIBot");
+      return lines.join("\n");
     }
-    if (["failed", "blocked"].includes(status)) lines.push("Periksa riwayat aktivitas di KAZAMA AI untuk informasi lanjutan.");
-    lines.push("Waktu: " + when);
-    lines.push("ID aktivitas: " + String(payload.job_id || row.source_id || "").slice(0, 12));
+
+    const statusMessages: Record<string, [string, string]> = {
+      queued: ["🆕 Generate Video Dimulai", "Menunggu proses"],
+      submitted: ["📨 Permintaan Generate Diterima", "Permintaan diterima"],
+      processing: ["⏳ Video Sedang Diproses", "Sedang diproses"],
+      failed: ["❌ Generate Video Gagal", "Gagal"],
+      blocked: ["⚠️ Generate Video Dibatalkan", "Dibatalkan"]
+    };
+    const [heading, label] = statusMessages[status] || ["🎬 Aktivitas Generator KAZAMA AI", "Aktivitas generator"];
+    lines.push(heading);
+    lines.push(label);
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("📌 Kode      : " + code);
+    lines.push("🥇 Kreator   : " + account);
+    lines.push("📍 Dibuat di : " + source);
+    lines.push("🎬 Model     : " + model);
+    lines.push("⏰ Waktu     : " + when);
+    if (["failed", "blocked"].includes(status)) lines.push("Silakan periksa riwayat aktivitas di KAZAMA AI.");
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("🤖 Powered by @KazamaAIBot");
     return lines.join("\n");
   }
 
