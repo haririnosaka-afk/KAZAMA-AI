@@ -205,7 +205,7 @@ export async function POST(req: NextRequest) {
   const prompt = String(body.prompt || "").trim();
   const duration = Number(body.duration);
   const resolution = String(body.resolution || "");
-  const aspect = String(body.aspect_ratio || "9:16");
+  const aspect = String(body.aspect_ratio || model.defaultAspect || "9:16");
   const images = Array.isArray(body.images) ? body.images.map(String) : [];
   const videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
   const audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
