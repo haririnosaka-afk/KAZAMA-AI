@@ -1,3 +1,4 @@
+ const resolutionChoice=id==="seedance26_flash";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -946,9 +947,10 @@ async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"ima
 async function showKupeModelCard(chatId:number,id:string){
  const m=getCreatorModel(id);if(!m)throw new Error("Model tidak ditemukan.");
  if(!(await isModelVisible("sml:"+id)))throw new Error("Model ini sedang tidak tersedia.");
- const fixedPromo=id==="seedance26_vip"||id==="seedance25_flash_vip"||id==="seedance26_flash";\n  const resolutionChoice=id==="seedance26_flash";
+ const fixedPromo=id==="seedance26_vip"||id==="seedance25_flash_vip"||id==="seedance26_flash";
+ const resolutionChoice=id==="seedance26_flash";
  const prices=fixedPromo?[]:await Promise.all(Object.entries(m.retailPrice).map(async ([q,value])=>q+" Rp"+(await currentSmlPrice(id,q,Number(value))).toLocaleString("id-ID")));
- const priceText=fixedPromo?"Harga promo: Rp"+Number(m.retailPrice[m.defaultQuality]||0).toLocaleString("id-ID"):"Pilihan kualitas dan harga:\n"+prices.join("\n");
+ const priceText=resolutionChoice?"Pilihan resolusi dan harga:\n"+Object.entries(m.retailPrice).map(([q,value])=>q+" · Rp"+Number(value).toLocaleString("id-ID")).join("\n"):fixedPromo?"Harga promo: Rp"+Number(m.retailPrice[m.defaultQuality]||0).toLocaleString("id-ID"):"Pilihan kualitas dan harga:\n"+prices.join("\n");
  const displayName=await currentDisplayName("sml:"+id,m.label);
  await sayVideoGenerator(chatId,"KAZAMA AI · DETAIL MODEL\n\n"+displayName+"\n\n"+priceText+"\n\nDurasi: "+m.durations.join(", ")+" detik\nFoto maks.: "+m.maxImages+" · Video maks.: "+m.maxVideos+" · Audio maks.: "+m.maxAudios+"\n\nTekan Mulai untuk menyiapkan referensi dan prompt.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"kupe_start:"+id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
