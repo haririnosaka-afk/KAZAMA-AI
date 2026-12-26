@@ -73,7 +73,12 @@ export function monitoringEventMessage(
   const event = String(row.event_type || "");
   const lines: string[] = [];
 
-  if (event === "monitoring_test") {\n    const topic = row.target_topic === "activity" ? "ACTIVITY CENTER" : "LOG TOPUP";\n    return "🧪 TES KONEKSI MONITORING KAZAMA AI\\nTopik: " + topic + "\\nStatus: Pengiriman otomatis aktif.\\nWaktu: " + when + "\\nCatatan: Ini pesan uji, bukan transaksi pelanggan.";\n  }\n\n  if (event.startsWith("generation_")) {
+  if (event === "monitoring_test") {
+    const topic = row.target_topic === "activity" ? "ACTIVITY CENTER" : "LOG TOPUP";
+    return "🧪 TES KONEKSI MONITORING KAZAMA AI\nTopik: " + topic + "\nStatus: Pengiriman otomatis aktif.\nWaktu: " + when + "\nCatatan: Ini pesan uji, bukan transaksi pelanggan.";
+  }
+
+  if (event.startsWith("generation_")) {
     const status = event.replace("generation_", "");
     const statusLabel: Record<string, string> = {
       queued: "GENERATE DIMULAI",
