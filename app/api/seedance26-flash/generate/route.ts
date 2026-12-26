@@ -71,9 +71,11 @@ function inputPayload(body: any): Seedance26FlashPayload {
 function validOwnedMedia(raw: string, userId: string) {
   try {
     const url = new URL(raw);
-    return url.protocol === "https:" &&
+    const expectedHost = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).hostname;
+    return url.protocol === "https:" && url.hostname === expectedHost &&
       url.pathname.includes("/storage/v1/object/sign/universeai-inputs/" + userId + "/kupe-sml/");
   } catch { return false; }
+}
 }
 
 function safeOutputUrl(value: string) {
