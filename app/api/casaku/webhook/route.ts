@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { notifySuccessfulCasakuTopup } from "@/lib/telegram-monitoring";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,12 @@ export async function POST(request: NextRequest) {
     if (error) {
       console.error("[KAZAMA PAYMENT] Webhook settlement failed", error.message);
       return NextResponse.json({ ok: false }, { status: 503 });
+    }
+    try {
+      await notifySuccessfulCasakuTopup(transactionId);
+    } catch {
+      // Payment settlement is already complete; do not make the provider retry a paid event.
+      console.warn("[KAZAMA MONITOR] successful top-up notification could not be sent");
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
