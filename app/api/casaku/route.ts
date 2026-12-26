@@ -138,7 +138,14 @@ export async function POST(request: NextRequest) {
         .select("transaction_id,user_id,amount_idr,status,expires_at,credited_at,credit_amount_idr,credits")
         .eq("transaction_id", transactionId).eq("user_id", userId).maybeSingle();
       if (orderError || !order) return NextResponse.json({ ok: false, error: "Transaksi tidak ditemukan pada akun ini." }, { status: 404 });
-      if (order.status === "paid" && order.credited_at) return NextResponse.json({ ok: true, status: "paid", credited: true });
+      if (order.status === "paid" && order.credited_at) {
+        try {
+          await notifySuccessfulCasakuTopup(transactionId);
+        } catch {
+          console.warn("[KAZAMA MONITOR] successful top-up notification could not be sent");
+        }
+        return NextResponse.json({ ok: true, status: "paid", credited: true });
+      }
 
       const statusResponse = await fetch("https://api.casaku.id/api/generate/check-status", {
         method: "POST",
