@@ -373,6 +373,26 @@ export async function GET(req: NextRequest) {
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
     }
+    if (DONE.has(status) && !url) {
+      const confirmations = Number(options.completed_without_output_checks || 0) + 1;
+      if (confirmations < 3) {
+        const nextOptions = { ...options, completed_without_output_checks: confirmations, last_provider_status: status, progress: 99, progress_source: "estimated" };
+        await db.from("generation_jobs").update({ status: "processing", generation_options: nextOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id);
+        return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: 99, pending_output: true } });
+      }
+      const reason = "Video belum berhasil disiapkan. Hasil belum tersedia. Biaya akan dikembalikan jika sudah terpotong.";
+      const { data: transition, error: transitionError } = await db.from("generation_jobs")
+        .update({ status: "failed", error_message: reason, updated_at: new Date().toISOString() })
+        .eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)")
+        .select("token_reference").maybeSingle();
+      if (transitionError) throw transitionError;
+      if (transition?.token_reference) {
+        const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
+        if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
+      }
+      await cleanupInputs(db, job.reference_files);
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: reason } });
+    }
     if (FAILED.has(status)) {
       const reason = safeProviderFailureMessage(remote);
       const { data: transition, error: transitionError } = await db.from("generation_jobs")
