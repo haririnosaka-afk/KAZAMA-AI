@@ -991,7 +991,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const idem=String(flow.request_idempotency_key||crypto.randomUUID());
  const headers={"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem};
- const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],idempotency_key:idem};
+ const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),expected_price_idr:Number(flow.price||0),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],idempotency_key:idem};
  await saveFlow(telegramId,chatId,{...flow,step:"submitting",request_idempotency_key:idem});
  await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang mengirim pekerjaan video...");
  const response=await fetch(origin+"/api/creator/generate",{method:"POST",headers,body:JSON.stringify(payload),cache:"no-store",signal:AbortSignal.timeout(55000)});
@@ -1556,7 +1556,22 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   }
   if(action==="kupe_back_prompt"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml")throw new Error("Sesi tidak aktif.");await saveFlow(telegramId,chatId,{...f,step:"prompt"});await sayVideoGenerator(chatId,"✍️ KIRIM PROMPT VIDEO\n\nPilih salah satu cara:\n1. Ketik atau tempel prompt langsung sebagai PESAN TEKS.\n2. Lampirkan file .txt melalui ikon klip → File/Dokumen. Isi file akan dibaca otomatis sebagai prompt.\n\nKirim hanya satu cara. Jangan kirim /start.\nBatas: "+Number(f.prompt_max||0).toLocaleString("id-ID")+" karakter.",{inline_keyboard:[[{text:"Batalkan",callback_data:"kupe_cancel"}]]});return;}
   if(action==="kupe_check"){await checkKupeTelegramJob(chatId,telegramId,origin);return;}
-  if(action==="kupe_confirm"){const f=await readFlow(telegramId);if(!f||f.provider!=="kupe_sml"||f.step!=="confirm")throw new Error("Konfirmasi tidak berlaku.");try{await sendKupeTelegramGenerate(chatId,telegramId,origin,f);await checkKupeTelegramJob(chatId,telegramId,origin);}catch(e){const latest=await readFlow(telegramId);await saveFlow(telegramId,chatId,{...(latest||f),step:"confirm"});throw e;}return;}
+  if(action==="kupe_confirm"){
+    const f=await readFlow(telegramId);
+    if(!f||f.provider!=="kupe_sml"||f.step!=="confirm")throw new Error("Konfirmasi tidak berlaku.");
+    const m=getCreatorModel(String(f.model_id||""));
+    if(!m)throw new Error("Model tidak tersedia.");
+    const latestPrice=await currentSmlPrice(m.id,String(f.quality||m.defaultQuality),Number(m.retailPrice[String(f.quality||m.defaultQuality)]||0));
+    if(Number(f.price||0)!==latestPrice){
+      const refreshed={...f,price:latestPrice};
+      await saveFlow(telegramId,chatId,refreshed);
+      await showKupeConfirmation(chatId,telegramId,refreshed);
+      return;
+    }
+    try{await sendKupeTelegramGenerate(chatId,telegramId,origin,f);await checkKupeTelegramJob(chatId,telegramId,origin);}
+    catch(e){const latest=await readFlow(telegramId);await saveFlow(telegramId,chatId,{...(latest||f),step:"confirm"});throw e;}
+    return;
+  }
   if (action === "open_video" || action === "tool_video" || action === "open_universe") { await showVideoModels(chatId, telegramId, origin); return; }
   if(action.startsWith("pb_cat:")){const key=action.slice(7);await showPosbotModels(chatId,origin,key);return;}
   if(action==="pb_offline"){await sayVideoGenerator(chatId,"Model ini sedang tidak tersedia. Silakan pilih model lain.",{inline_keyboard:[[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}],[{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]]});return;}
