@@ -200,7 +200,7 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas tidak valid." }, { status: 400 });
   const db = dbAdmin();
   const { data: job, error } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,generation_options,reference_files,created_at,token_reference,.select("request_idempotency_key,error_message")
+    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,generation_options,reference_files,created_at,token_reference,request_idempotency_key,error_message")
     .eq("id", id).eq("user_id", user.id).eq("provider", PROVIDER).maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
   if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id, status: "succeeded", progress: 100, url: "/api/seedance26-flash/result?id=" + encodeURIComponent(id) } });
