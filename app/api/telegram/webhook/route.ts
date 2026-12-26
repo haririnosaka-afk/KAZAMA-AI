@@ -946,7 +946,8 @@ async function showKupeModelCard(chatId:number,id:string){
  if(!(await isModelVisible("sml:"+id)))throw new Error("Model ini sedang tidak tersedia.");
  const fixedPromo=id==="seedance26_vip"||id==="seedance25_flash_vip";
  const prices=fixedPromo?[]:await Promise.all(Object.entries(m.retailPrice).map(async ([q,value])=>smlQualityLabel(q)+" Rp"+(await currentSmlPrice(id,q,Number(value))).toLocaleString("id-ID")));
- const priceText=fixedPromo?"Harga promo: Rp"+Number(m.retailPrice[m.defaultQuality]||0).toLocaleString("id-ID"):"Pilihan kualitas dan harga:\n"+prices.join("\n");
+ const fixedPrice=fixedPromo?await currentSmlPrice(id,m.defaultQuality,Number(m.retailPrice[m.defaultQuality]||0)):0;
+ const priceText=fixedPromo?"Harga: Rp"+fixedPrice.toLocaleString("id-ID"):"Pilihan kualitas dan harga:\n"+prices.join("\n");
  const displayName=await currentDisplayName("sml:"+id,m.label);
  await sayVideoGenerator(chatId,"KAZAMA AI · DETAIL MODEL\n\n"+displayName+"\n\n"+priceText+"\n\nDurasi: "+m.durations.join(", ")+" detik\nFoto maks.: "+m.maxImages+" · Video maks.: "+m.maxVideos+" · Audio maks.: "+m.maxAudios+"\n\nTekan Mulai untuk menyiapkan referensi dan prompt.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"kupe_start:"+id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
 }
@@ -957,7 +958,8 @@ async function startKupeFlow(chatId:number,telegramId:number,id:string){
  const displayName=await currentDisplayName("sml:"+id,m.label);
  const fixedPromo=id==="seedance26_vip"||id==="seedance25_flash_vip";
  const defaultQuality=m.defaultQuality;
- const flow:any={provider:"kupe_sml",step:fixedPromo?"refs":"quality",model_id:id,label:displayName,price:fixedPromo?Number(m.retailPrice[defaultQuality]||0):0,prompt_max:m.promptMax,duration:m.defaultDuration,quality:fixedPromo?defaultQuality:"",aspect:m.defaultAspect,refs:{images:[],videos:[],audios:[]},video_reference_durations:[],request_idempotency_key:crypto.randomUUID(),last_activity_at:Date.now(),is_admin:account.isAdmin===true};
+ const fixedPrice=fixedPromo?await currentSmlPrice(id,defaultQuality,Number(m.retailPrice[defaultQuality]||0)):0;
+ const flow:any={provider:"kupe_sml",step:fixedPromo?"refs":"quality",model_id:id,label:displayName,price:fixedPrice,prompt_max:m.promptMax,duration:m.defaultDuration,quality:fixedPromo?defaultQuality:"",aspect:m.defaultAspect,refs:{images:[],videos:[],audios:[]},video_reference_durations:[],request_idempotency_key:crypto.randomUUID(),last_activity_at:Date.now(),is_admin:account.isAdmin===true};
  await saveFlow(telegramId,chatId,flow);
  if(fixedPromo){await sayVideoGenerator(chatId,"✦ REFERENSI VIDEO\n\n"+displayName+"\nFoto: maksimal "+m.maxImages+"\nVideo: maksimal "+m.maxVideos+"\nAudio: maksimal "+m.maxAudios+"\n\nKirim file referensi jika diperlukan. Kamu juga bisa langsung lanjut tanpa referensi.",{inline_keyboard:[[{text:"Lanjut ke Prompt",callback_data:"kupe_refs_done"}],[{text:"Batalkan",callback_data:"kupe_cancel"}],[{text:"← KEMBALI",callback_data:"open_video"}]]});return;}
  const qualityRows=await Promise.all(m.qualities.map(async q=>[{text:smlQualityLabel(q)+" · Rp"+(await currentSmlPrice(id,q,Number(m.retailPrice[q]||0))).toLocaleString("id-ID"),callback_data:"kupe_quality:"+q}]));
