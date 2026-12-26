@@ -27,7 +27,7 @@ export async function GET() {
     const db = await requireAdmin();
     const [jobsResult, paymentsResult, ledgerResult, configResult, outboxResult, namesResult] = await Promise.all([
       db.from("generation_jobs")
-        .select("id,user_id,source,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message")
+        .select("id,user_id,source,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options")
         .order("created_at", { ascending: false }).limit(100),
       db.from("casaku_payment_orders")
         .select("transaction_id,user_id,amount_idr,credit_amount_idr,source,status,created_at,expires_at,credited_at")
@@ -64,10 +64,10 @@ export async function GET() {
     const accountLabel = (id: string) => telegramMap.get(id) || profileMap.get(id) || "Pengguna KAZAMA AI";
     const modelNames = Object.fromEntries((namesResult.data || []).map((item: any) => [String(item.model_id), String(item.display_name)]));
     const safeJobs = (jobsResult.data || []).map((item: any) => {
-      const { model, error_message, ...safe } = item;
+      const { model, error_message, generation_options, ...safe } = item;
       return {
         ...safe,
-        model_display_name: resolveKazamaModelName(model, model, modelNames),
+        model_display_name: resolveKazamaModelName(model, generation_options?.model_id || model, modelNames),
         account_label: accountLabel(String(item.user_id || "")),
         error_message: error_message ? "Generate gagal. Periksa detail aktivitas melalui Admin KAZAMA AI." : null
       };
