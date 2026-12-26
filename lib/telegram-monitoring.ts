@@ -33,10 +33,9 @@ function formatRupiah(value: unknown) {
 
 async function monitorTarget(topic: MonitorTopic) {
   const db = adminDb();
-  const columns = topic === "activity"
-    ? "activity_group_chat_id,activity_group_thread_id"
-    : "monitoring_group_chat_id,monitoring_group_thread_id";
-  const { data, error } = await db.from("telegram_bot_config").select(columns).eq("id", 1).maybeSingle();
+  const { data, error } = await db.from("telegram_bot_config")
+    .select("activity_group_chat_id,activity_group_thread_id,monitoring_group_chat_id,monitoring_group_thread_id")
+    .eq("id", 1).maybeSingle();
   if (error) throw error;
   const chatId = Number(topic === "activity" ? data?.activity_group_chat_id : data?.monitoring_group_chat_id);
   const threadId = Number(topic === "activity" ? data?.activity_group_thread_id : data?.monitoring_group_thread_id);
