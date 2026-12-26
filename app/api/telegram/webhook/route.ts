@@ -19,6 +19,7 @@ function customerSafeTelegramError(value:any){
  if(/prompt.*(melebihi|terlalu panjang|batas)|maksimal.*karakter/i.test(raw))return "Prompt terlalu panjang untuk model yang dipilih. Kurangi teks prompt lalu kirim kembali.";
  if(/saldo.*(tidak cukup|mencukupi)|insufficient.*balance/i.test(raw))return "Saldo Rupiah tidak mencukupi untuk model ini. Silakan isi saldo terlebih dahulu.";
  if(/durasi video referensi belum dapat diverifikasi/i.test(raw))return "Untuk Seedance 2.6 Flash, kirim ulang video referensi sebagai Video Telegram, bukan Dokumen, agar durasinya terbaca.";
+ if(/ukuran file telegram melewati batas bot 20 mb|file_size.*20.?mb|ukuran file.*20.?mb/i.test(raw))return "Ukuran file referensi melebihi batas unduhan bot Telegram (20 MB). Kompres video atau kirim versi yang lebih kecil, lalu coba lagi.";
  if(/foto referensi|referensi.*(tidak valid|belum)|jumlah.*foto/i.test(raw))return "Foto referensi belum sesuai persyaratan model. Periksa jumlah dan format foto, lalu coba lagi."
  if(/akun belum tertaut|akun tidak ditemukan|silakan masuk/i.test(raw))return "Akun Telegram belum terhubung dengan akun KAZAMA AI. Hubungi admin untuk bantuan.";
  if(/timeout|timed out|melewati batas waktu|aborterror/i.test(raw))return "Permintaan terlalu lama mendapat respons. Silakan coba lagi beberapa saat.";
@@ -1973,7 +1974,9 @@ export async function POST(req: NextRequest) {
       try {
         const activeFlow = telegramId ? await readFlow(telegramId).catch(() => null) : null;
         const mappedMessage = customerSafeTelegramError(detail);
-        const safeMessage = activeFlow?.provider === "kupe_sml"
+        const safeMessage = activeFlow?.provider === "kupe_sml" && activeFlow?.model_id === "seedance26_flash_vip"
+          ? mappedMessage
+          : activeFlow?.provider === "kupe_sml"
           ? "Permintaan video belum berhasil diproses. Periksa prompt dan referensi, lalu coba lagi. Jika masih gagal, hubungi admin KAZAMA AI."
           : activeFlow?.provider === "posbot" || (activeFlow?.provider !== "universeai" && /posbot/i.test(mappedMessage))
           ? "Permintaan video belum berhasil diproses. Periksa prompt dan referensi, lalu coba lagi. Jika masih gagal, hubungi admin KAZAMA AI."
