@@ -167,35 +167,32 @@ export default function AdminDashboardPage() {
       {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
     </section>
     {selectedUser && <section className="panel admin-section" style={{ marginBottom: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div><h2>Riwayat input pelanggan</h2><p className="notice">Bahan yang diunggah, prompt asli, dan hasil generate milik {selectedUser.label}.</p></div>
-        <button className="button secondary" type="button" disabled={customerLoading} onClick={() => void loadCustomerActivity(selectedUser.id)}>{customerLoading ? "Memuat..." : "Muat ulang riwayat"}</button>
-      </div>
-      {customerError && <p className="notice" role="alert">{customerError}</p>}
-      {customerLoading && <p className="notice">Memuat riwayat input pelanggan...</p>}
-      {!customerLoading && !customerError && customerActivities.map(job => <article key={job.id} style={{ borderTop: "1px solid var(--border)", padding: "16px 0", display: "grid", gap: 10 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+      <h2>Riwayat input pelanggan</h2>
+      <p className="notice">Bahan yang diunggah dan prompt asli milik {selectedUser.label}.</p>
+      <button className="button secondary" type="button" disabled={customerLoading} onClick={() => void loadCustomerActivity(selectedUser.id)}>{customerLoading ? "Memuat..." : "Muat ulang riwayat"}</button>
+      {customerError ? <p className="notice" role="alert">{customerError}</p> : null}
+      {customerLoading ? <p className="notice">Memuat riwayat...</p> : null}
+      {!customerLoading && !customerError && customerActivities.length === 0 ? <p className="notice">Belum ada riwayat generate untuk pelanggan ini.</p> : null}
+      {!customerLoading && !customerError ? customerActivities.map(job => (
+        <article key={job.id} style={{ borderTop: "1px solid var(--border)", padding: "16px 0" }}>
           <strong>{job.model} · {String(job.status).toUpperCase()}</strong>
-          <small>{date(job.created_at)} · {job.source === "telegram" ? "Telegram" : "Website"}</small>
-        </div>
-        <div><strong>Bahan yang dimasukkan</strong>
-          {job.media.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginTop: 8 }}>
-            {job.media.map((file, index) => <div key={job.id + "-" + file.kind + "-" + index} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 8, minWidth: 0 }}>
-              <strong style={{ textTransform: "capitalize" }}>{file.kind} referensi</strong>
-              {file.available && file.url ? <>
-                {file.kind === "foto" ? <a href={file.url} target="_blank" rel="noreferrer"><img src={file.url} alt="Foto referensi pelanggan" style={{ width: "100%", maxHeight: 220, objectFit: "contain", borderRadius: 8, marginTop: 8 }} /></a>
-                  : file.kind === "video" ? <video src={file.url} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 220, borderRadius: 8, marginTop: 8 }} />
-                  : <audio src={file.url} controls preload="metadata" style={{ width: "100%", marginTop: 12 }} />}
-                <small style={{ display: "block", overflowWrap: "anywhere", marginTop: 6 }}>{file.name}</small>
-              </> : <p className="notice">File sudah kedaluwarsa atau telah dibersihkan. Jenis referensi tetap tercatat.</p>}
-            </div>)}
-          </div> : <p className="notice">Tidak menggunakan foto, video, atau audio referensi.</p>}
-        </div>
-        <div><strong>Prompt asli pelanggan</strong><div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", background: "var(--surface, rgba(127,127,127,.08))", border: "1px solid var(--border)", borderRadius: 10, padding: 12, marginTop: 6 }}>{job.prompt || "Tidak ada prompt yang tercatat."}</div></div>
-        {job.duration_seconds > 0 && <p className="notice">Durasi: {job.duration_seconds} detik</p>}
-        {job.result_url && <div><strong>Video hasil</strong><video src={job.result_url} controls playsInline preload="metadata" style={{ display: "block", width: "100%", maxWidth: 720, borderRadius: 12, marginTop: 8 }} /></div>}
-      </article>)}
-      {!customerLoading && !customerError && customerActivities.length === 0 && <p className="notice">Belum ada riwayat generate untuk pelanggan ini.</p>}
+          <p className="notice">{date(job.created_at)} · {job.source === "telegram" ? "Telegram" : "Website"}</p>
+          <h3>Bahan yang dimasukkan</h3>
+          {job.media.length === 0 ? <p className="notice">Tidak menggunakan foto, video, atau audio referensi.</p> : job.media.map((file, index) => (
+            <div key={job.id + "-" + file.kind + "-" + index} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 10, margin: "8px 0" }}>
+              <strong>{file.kind} referensi · {file.name}</strong>
+              {!file.available || !file.url ? <p className="notice">File sudah kedaluwarsa atau telah dibersihkan.</p> : null}
+              {file.available && file.url && file.kind === "foto" ? <a href={file.url} target="_blank" rel="noreferrer"><img src={file.url} alt="Foto referensi pelanggan" style={{ width: "100%", maxWidth: 320, maxHeight: 220, objectFit: "contain" }} /></a> : null}
+              {file.available && file.url && file.kind === "video" ? <video src={file.url} controls playsInline preload="metadata" style={{ width: "100%", maxWidth: 420 }} /> : null}
+              {file.available && file.url && file.kind === "audio" ? <audio src={file.url} controls preload="metadata" /> : null}
+            </div>
+          ))}
+          <h3>Prompt asli pelanggan</h3>
+          <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}>{job.prompt || "Tidak ada prompt yang tercatat."}</div>
+          {job.duration_seconds > 0 ? <p className="notice">Durasi: {job.duration_seconds} detik</p> : null}
+          {job.result_url ? <div><h3>Video hasil</h3><video src={job.result_url} controls playsInline preload="metadata" style={{ display: "block", width: "100%", maxWidth: 720, borderRadius: 12 }} /></div> : null}
+        </article>
+      )) : null}
     </section>}
     <div id="saldo" className="grid admin-section" style={{ marginBottom: 20 }}>
       <section className="panel">
