@@ -164,7 +164,7 @@ export default function AdminDashboardPage() {
         </button>)}
         {!loading && filteredUsers.length === 0 && <p className="notice">Pelanggan tidak ditemukan.</p>}
       </div>
-      {selectedUser && {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
+      {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
     </section>
     {selectedUser && <section className="panel admin-section" style={{ marginBottom: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -197,8 +197,6 @@ export default function AdminDashboardPage() {
       </article>)}
       {!customerLoading && !customerError && customerActivities.length === 0 && <p className="notice">Belum ada riwayat generate untuk pelanggan ini.</p>}
     </section>}
-    <div id="saldo"}
-    </section>
     <div id="saldo" className="grid admin-section" style={{ marginBottom: 20 }}>
       <section className="panel">
         <h2>Tambah saldo</h2>
