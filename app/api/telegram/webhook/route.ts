@@ -715,7 +715,7 @@ async function currentPosbotPrice(modelId:string,fallback:number):Promise<number
 async function currentDisplayName(modelId:string,fallback:string):Promise<string>{
  try{const db=dbAdmin();const {data,error}=await db.from("model_display_name_settings").select("display_name").eq("model_id",modelId).maybeSingle();const value=String(data?.display_name||"").trim();return !error&&value?value:fallback;}catch{return fallback;}
 }
-function smlQualityLabel(value:string){return value==="720p"?"Tinggi":value==="1080p"?"Premium":value==="480p"?"Standar":value;}
+function smlQualityLabel(value:string){return value;}
 async function currentSmlPrice(modelId:string,quality:string,fallback:number):Promise<number>{
  try{const db=dbAdmin();const {data,error}=await db.from("model_price_settings").select("price_idr").eq("model_id","sml:"+modelId+":"+quality).maybeSingle();if(error)return fallback;const value=Number(data?.price_idr);return data&&Number.isSafeInteger(value)&&value>=0?value:fallback;}catch{return fallback;}
 }
