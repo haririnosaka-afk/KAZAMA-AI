@@ -130,7 +130,14 @@ export async function POST(req: NextRequest) {
   const db = dbAdmin();
   const resolution = payload.resolution;
   const cost = Number(SEEDANCE26_FLASH_MODEL.upstreamCostIdr[resolution]);
-  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }] = await Promise.all([\n    db.from("model_visibility_settings").select("is_enabled").eq("model_id", "sml:seedance26_flash").maybeSingle(),\n    db.from("model_price_settings").select("price_idr").eq("model_id", "sml:seedance26_flash:" + resolution).maybeSingle()\n  ]);\n  if (visibilityError || priceSettingError) return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi." }, { status: 503 });\n  if (visibilitySetting?.is_enabled === false) return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });\n  const configuredRetail = Number(priceSetting?.price_idr);\n  const retail = priceSetting && Number.isSafeInteger(configuredRetail) && configuredRetail >= 0 ? configuredRetail : Number(SEEDANCE26_FLASH_MODEL.retailPriceIdr);
+  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }] = await Promise.all([
+    db.from("model_visibility_settings").select("is_enabled").eq("model_id", "sml:seedance26_flash").maybeSingle(),
+    db.from("model_price_settings").select("price_idr").eq("model_id", "sml:seedance26_flash:" + resolution).maybeSingle()
+  ]);
+  if (visibilityError || priceSettingError) return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi." }, { status: 503 });
+  if (visibilitySetting?.is_enabled === false) return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
+  const configuredRetail = Number(priceSetting?.price_idr);
+  const retail = priceSetting && Number.isSafeInteger(configuredRetail) && configuredRetail >= 0 ? configuredRetail : Number(SEEDANCE26_FLASH_MODEL.retailPriceIdr);
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old, error: oldError } = await db.from("generation_jobs")
     .select("id,status,customer_price_idr").eq("user_id", user.id).eq("provider", PROVIDER)
