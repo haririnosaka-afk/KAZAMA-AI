@@ -742,7 +742,7 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const offline=String(item?.status||"").toLowerCase()==="offline";
   const currentPrice=Number(item?.price_idr??def.price);
   const displayName=String(displayNames.get(def.id)||def.name);
-  const label="🎬 "+displayName;
+  const label="🎬 "+displayName+" — Rp"+currentPrice.toLocaleString("id-ID");
   rows.push([{text:(offline?"🔴 "+displayName+" · OFFLINE":label).slice(0,64),callback_data:offline?"pb_offline":"pb_select:"+def.id}]);
  }
  for(const model of CREATOR_MODELS){if(!disabledIds.has("sml:"+model.id)){const displayName=String(displayNames.get("sml:"+model.id)||(model.id==="seedance26_vip"?"Seedance 2.6":model.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":model.label));rows.push([{text:("🎬 "+displayName).slice(0,64),callback_data:"kupe_select:"+model.id}]);}}
