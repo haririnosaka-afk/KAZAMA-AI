@@ -20,7 +20,7 @@ function settingModels(): SettingModel[] {
     id: model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
     domain: "PosBot" as const, default_price_idr: model.price_idr
   }));
-  const sml = CREATOR_MODELS.flatMap(model =>
+  const isolatedSeedance26 = ["720p", "1080p"].map(quality => ({ id: "sml:seedance26_flash:" + quality, name: "Seedance 2.6 Flash · " + quality, visibility_id: "sml:seedance26_flash", display_name_id: "sml:seedance26_flash", base_name: "Seedance 2.6 Flash", quality, domain: "Universal AI" as const, default_price_idr: 18500 }));\n  const sml = CREATOR_MODELS.flatMap(model =>
     model.qualities.map(quality => ({
       id: "sml:" + model.id + ":" + quality,
       visibility_id: "sml:" + model.id,
@@ -32,7 +32,7 @@ function settingModels(): SettingModel[] {
       default_price_idr: Number(model.retailPrice[quality] || 0)
     }))
   );
-  return [...universal, ...posbot, ...sml].filter(model => Number.isFinite(model.default_price_idr));
+  return [...universal, ...posbot, ...isolatedSeedance26, ...sml].filter(model => Number.isFinite(model.default_price_idr));
 }
 async function adminDb() {
   const auth = await supabaseServer();
