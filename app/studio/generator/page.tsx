@@ -160,7 +160,7 @@ export default function CustomerVideoGeneratorPage() {
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(file=>upload(file,isCreator))),Promise.all(videos.map(file=>upload(file,isCreator))),Promise.all(audios.map(file=>upload(file,isCreator)))]);
       if(isCreator){
         setStatus("Memulai pembuatan video...");
-        const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,images:imageUrls,videos:videoUrls,audios:audioUrls})});
+        const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,expected_price_idr:displayedPrice,images:imageUrls,videos:videoUrls,audios:audioUrls})});
         const payload=await response.json().catch(()=>({}));
         if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
         setStatus("Video sedang diproses. Mohon tunggu...");
@@ -210,7 +210,7 @@ export default function CustomerVideoGeneratorPage() {
     {error&&<p className="notice" role="alert">{error}</p>}
     <form className="panel" onSubmit={generate}>
       <label>Pilih model video
-        <select value={modelId} onChange={event=>{const next=getCreatorModel(event.target.value);setModelId(event.target.value);if(next){setCreatorQuality(next.defaultQuality);setOutputDuration(String(next.defaultDuration));}resetForm();}} disabled={busy||models.length===0}>
+        <select value={modelId} onChange={event=>{const next=getCreatorModel(event.target.value);setModelId(event.target.value);if(next){setCreatorQuality(next.defaultQuality);setOutputDuration(String(next.defaultDuration));setRatio(next.defaultAspect);}resetForm();}} disabled={busy||models.length===0}>
           {models.map(item=><option key={item.id} value={item.id} disabled={item.status==="offline"}>{item.name} — {item.creator?"mulai "+rupiah(item.price_idr):rupiah(item.price_idr)}{item.status==="offline"?" · Tidak tersedia":""}</option>)}
         </select>
       </label>
