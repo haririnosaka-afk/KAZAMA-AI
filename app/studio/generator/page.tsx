@@ -165,7 +165,7 @@ export default function CustomerVideoGeneratorPage() {
         creatorRequestKey.current=requestKey;
         const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":requestKey},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,expected_price_idr:displayedPrice,images:imageUrls,videos:videoUrls,audios:audioUrls})});
         const payload=await response.json().catch(()=>({}));
-        if(!response.ok||!payload.ok){if(response.status<500)creatorRequestKey.current="";throw new Error(payload.error||"Video belum dapat dimulai.");}
+        if(!response.ok||!payload.ok){if(response.status<500)creatorRequestKey.current="";if(response.status===409)await loadModels(true);throw new Error(payload.error||"Video belum dapat dimulai.");}
         setStatus("Video sedang diproses. Mohon tunggu...");
         for(let attempt=0;attempt<120;attempt++){
           await delay(30000);
