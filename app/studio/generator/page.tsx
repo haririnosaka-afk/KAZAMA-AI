@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { CREATOR_MODELS, getCreatorModel, qualityLabel } from "@/lib/creator-catalog";
@@ -30,6 +30,7 @@ export default function CustomerVideoGeneratorPage() {
   const router = useRouter();
   const [models,setModels]=useState<Model[]>([]);
   const [smlPrices,setSmlPrices]=useState<Record<string,number>>({});
+  const creatorRequestKey=useRef("");
   const [modelId,setModelId]=useState("");
   const [prompt,setPrompt]=useState("");
   const [images,setImages]=useState<File[]>([]);
@@ -160,9 +161,11 @@ export default function CustomerVideoGeneratorPage() {
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(file=>upload(file,isCreator))),Promise.all(videos.map(file=>upload(file,isCreator))),Promise.all(audios.map(file=>upload(file,isCreator)))]);
       if(isCreator){
         setStatus("Memulai pembuatan video...");
-        const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,expected_price_idr:displayedPrice,images:imageUrls,videos:videoUrls,audios:audioUrls})});
+        const requestKey=creatorRequestKey.current||crypto.randomUUID();
+        creatorRequestKey.current=requestKey;
+        const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":requestKey},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,expected_price_idr:displayedPrice,images:imageUrls,videos:videoUrls,audios:audioUrls})});
         const payload=await response.json().catch(()=>({}));
-        if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
+        if(!response.ok||!payload.ok){if(response.status<500)creatorRequestKey.current="";throw new Error(payload.error||"Video belum dapat dimulai.");}
         setStatus("Video sedang diproses. Mohon tunggu...");
         for(let attempt=0;attempt<120;attempt++){
           await delay(30000);
@@ -173,8 +176,8 @@ export default function CustomerVideoGeneratorPage() {
           const next=job.status==="succeeded"&&job.url?100:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
           setProgress(next);
           setStatus(next>=99?"Menyiapkan hasil video...":"Video sedang diproses...");
-          if(job.status==="succeeded"&&job.url){setProgress(100);setResultUrl(String(job.url));setStatus("Video berhasil dibuat dan siap diputar.");return;}
-          if(job.status==="failed")throw new Error(job.error||"Video belum berhasil dibuat.");
+          if(job.status==="succeeded"&&job.url){creatorRequestKey.current="";setProgress(100);setResultUrl(String(job.url));setStatus("Video berhasil dibuat dan siap diputar.");return;}
+          if(job.status==="failed"){creatorRequestKey.current="";throw new Error(job.error||"Video belum berhasil dibuat.");}
         }
         setProgress(99);setStatus("Proses masih berjalan. Periksa kembali melalui menu Riwayat.");
         return;
