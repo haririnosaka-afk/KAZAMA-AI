@@ -12,7 +12,7 @@ function settingModels(): Array<{id:string;name:string;domain:string}> {
   return [
     ...Object.values(UNIVERSE_VIDEO_MODELS).map((m:any)=>({id:"universal:"+m.id,name:String(m.name).replace(/\s+\d{3,4}p\b/ig,"").trim(),domain:"Universal AI"})),
     ...POSBOT_MODEL_CATALOG.map(m=>({id:m.id,name:String(m.name).replace(/\s+\d{3,4}p\b/ig,"").trim(),domain:"PosBot"})),
-    ...CREATOR_MODELS.map(m=>({id:"sml:"+m.id,name:m.label,domain:"SML"}))
+    ...CREATOR_MODELS.map(m=>({id:"sml:"+m.id,name:m.label,domain:"SML"})),\n    {id:"sml:seedance26_flash",name:"Seedance 2.6 Flash",domain:"Universal AI"}
   ];
 }
 async function adminDb() {
