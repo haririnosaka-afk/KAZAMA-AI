@@ -3,7 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
   SEEDANCE26_FLASH_MODEL,
-  Seedance26FlashApiError,
   seedance26FlashCustomerError,
   submitSeedance26Flash,
   getSeedance26FlashStatus,
@@ -148,7 +147,7 @@ export async function POST(req: NextRequest) {
     model: SEEDANCE26_FLASH_MODEL.label, model_mode: "video", status: "submitted",
     prompt: payload.prompt, duration_seconds: payload.duration, aspect_ratio: payload.aspect_ratio,
     resolution: payload.resolution, reference_files: { images: payload.images || [], videos: payload.videos || [], audios: payload.audios || [], owner_id: user.id },
-    generation_options: { model_id: SEEDANCE26_FLASH_MODEL.id, provider_type: SEEDANCE26_FLASH_MODEL.apiType, ...payload, progress: 1, started_at: now, progress_source: "estimated" },
+    generation_options: { model_id: SEEDANCE26_FLASH_MODEL.id, provider_type: SEEDANCE26_FLASH_MODEL.apiType, ...payload, request_payload: payload, progress: 1, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan." }, { status: 500 });
@@ -193,7 +192,7 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas tidak valid." }, { status: 400 });
   const db = dbAdmin();
   const { data: job, error } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,generation_options,reference_files,created_at,token_reference")
+    .select("id,user_id,provider_job_id,provider_task_id,status,result_url,generation_options,reference_files,created_at,token_reference,request_idempotency_key")
     .eq("id", id).eq("user_id", user.id).eq("provider", PROVIDER).maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
   if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id, status: "succeeded", progress: 100, url: "/api/seedance26-flash/result?id=" + encodeURIComponent(id) } });
