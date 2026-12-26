@@ -40,7 +40,7 @@ export function resolveKazamaModelName(
     .replace(/\s*[·|–-]?\s*(?:Rp\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?(?:\s*[-–]\s*(?:Rp\s*)?\d{1,3}(?:[.,]\d{3})+)?\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!label || /SMLGEN|POSBOT|\bPROVIDER\b|https?:\/\//i.test(label)) return "Model KAZAMA AI";
+  if (!label || /\bSML(?:GEN\d*)?\b|\bPOSBOT\b|\bPROVIDER\b|https?:\/\//i.test(label)) return "Model KAZAMA AI";
   return label.slice(0, 80);
 }
 
@@ -52,7 +52,8 @@ export function maskMonitoringName(value: unknown) {
 }
 
 export function formatRupiah(value: unknown) {
-  return "Rp" + Math.max(0, Number(value || 0)).toLocaleString("id-ID");
+  const amount = Number(value || 0);
+  return (amount < 0 ? "-Rp" : "Rp") + Math.abs(amount).toLocaleString("id-ID");
 }
 
 export function formatMonitoringTime(value: unknown) {
