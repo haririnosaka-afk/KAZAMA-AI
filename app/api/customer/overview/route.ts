@@ -43,7 +43,7 @@ export async function GET() {
           result_url: job.provider === "posbot" && job.result_url
             ? internalVideoResultUrl(job.id)
             : creator && job.result_url ? "/api/creator/result?id=" + encodeURIComponent(job.id) : job.result_url,
-          progress: job.status === "succeeded" && job.result_url ? 100 : Math.max(10, Math.min(99, Number(options.progress) || 10))
+          progress: job.status === "succeeded" && job.result_url ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10))
         };
       }),
       ledger: ledgerResult.data || [],
