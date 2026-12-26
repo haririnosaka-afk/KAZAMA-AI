@@ -256,13 +256,13 @@ export async function POST(req: NextRequest) {
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
   const price = { cost: catalogPrice.cost, retail: retailPrice };
+  const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
+  const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
+  if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
   const expectedPrice = body.expected_price_idr === undefined ? null : Number(body.expected_price_idr);
   if (expectedPrice !== null && (!Number.isSafeInteger(expectedPrice) || expectedPrice !== retailPrice)) {
     return NextResponse.json({ ok: false, error: "Harga model berubah. Periksa harga terbaru lalu konfirmasi kembali sebelum membuat video." }, { status: 409 });
   }
-  const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
-  const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
-  if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
 
   const { data: profile } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
   const isAdmin = profile?.is_admin === true || String(user.email || "").toLowerCase() === String(process.env.KAZAMA_ADMIN_EMAIL || "").toLowerCase();
