@@ -1,7 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 
-type MonitorTopic = "activity" | "topup";
-
 function adminDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -9,8 +7,8 @@ function adminDb() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
-export function maskMonitorName(value: unknown) {
-  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
+function maskMonitorName(value: unknown) {
+  const words = String(value || "").trim().split(/\\s+/).filter(Boolean);
   if (!words.length) return "Pengguna";
   return words.map((word) => {
     const visible = word.length <= 3 ? word.slice(0, 1) : word.slice(0, 3);
@@ -18,27 +16,18 @@ export function maskMonitorName(value: unknown) {
   }).join(" ");
 }
 
-export function formatMonitorDuration(value: unknown) {
-  const seconds = Math.max(0, Math.floor(Number(value) || 0));
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  if (minutes && remainder) return minutes + " menit " + remainder + " detik";
-  if (minutes) return minutes + " menit";
-  return remainder + " detik";
-}
-
 function formatRupiah(value: unknown) {
   return "Rp" + Math.max(0, Math.floor(Number(value) || 0)).toLocaleString("id-ID");
 }
 
-async function monitorTarget(topic: MonitorTopic) {
+async function topupMonitorTarget() {
   const db = adminDb();
   const { data, error } = await db.from("telegram_bot_config")
-    .select("activity_group_chat_id,activity_group_thread_id,monitoring_group_chat_id,monitoring_group_thread_id")
+    .select("monitoring_group_chat_id,monitoring_group_thread_id")
     .eq("id", 1).maybeSingle();
   if (error) throw error;
-  const chatId = Number(topic === "activity" ? data?.activity_group_chat_id : data?.monitoring_group_chat_id);
-  const threadId = Number(topic === "activity" ? data?.activity_group_thread_id : data?.monitoring_group_thread_id);
+  const chatId = Number(data?.monitoring_group_chat_id);
+  const threadId = Number(data?.monitoring_group_thread_id);
   if (!Number.isSafeInteger(chatId) || !chatId) return null;
   return { chatId, threadId: Number.isSafeInteger(threadId) && threadId > 0 ? threadId : 0 };
 }
@@ -62,15 +51,8 @@ async function sendToTelegram(target: { chatId: number; threadId: number }, mess
   if (!response.ok || !result.ok) throw new Error("Notifikasi Telegram belum dapat dikirim.");
 }
 
-export async function sendKazamaMonitorMessage(topic: MonitorTopic, message: string) {
-  const target = await monitorTarget(topic);
-  if (!target) return { sent: false, reason: "not_bound" };
-  await sendToTelegram(target, message);
-  return { sent: true };
-}
-
 export async function notifySuccessfulCasakuTopup(transactionId: string) {
-  const target = await monitorTarget("topup");
+  const target = await topupMonitorTarget();
   if (!target) return { sent: false, reason: "not_bound" };
   const db = adminDb();
   const claimedAt = new Date().toISOString();
@@ -108,10 +90,9 @@ export async function notifySuccessfulCasakuTopup(transactionId: string) {
     "- Nominal: " + formatRupiah(order.amount_idr),
     "- Metode: QRIS",
     "- Status: Pembayaran berhasil"
-  ].join("\n");
+  ].join("\\n");
 
-  // Keep the claim if Telegram returns an uncertain send result: this favors no duplicate
-  // reports over retrying a message that Telegram may already have accepted.
+  // Keep the claim if Telegram returns an uncertain send result to avoid duplicate reports.
   await sendToTelegram(target, message);
   return { sent: true };
 }
