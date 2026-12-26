@@ -1,0 +1,134 @@
+import { NextResponse } from "next/server";
+import { supabaseServer } from "@/lib/supabase-server";
+import { isKazamaAdmin } from "@/lib/admin-access";
+import { monitoringDb, resolveKazamaModelName } from "@/lib/kazama-monitoring";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+async function requireAdmin() {
+  const auth = await supabaseServer();
+  const { data: { user }, error } = await auth.auth.getUser();
+  if (error || !user) throw Object.assign(new Error("Silakan masuk sebagai admin."), { status: 401 });
+  const db = monitoringDb();
+  const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
+  if (profileError) throw Object.assign(new Error("Akses admin belum dapat diperiksa."), { status: 503 });
+  if (!isKazamaAdmin(user, profile)) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
+  return db;
+}
+
+function fail(error: unknown) {
+  const status = Number((error as any)?.status) || 500;
+  return NextResponse.json({ ok: false, error: status === 500 ? "Data monitoring belum dapat dimuat." : error instanceof Error ? error.message : "Permintaan monitoring gagal." }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+export async function GET() {
+  try {
+    const db = await requireAdmin();
+    const [jobsResult, paymentsResult, ledgerResult, configResult, outboxResult, namesResult] = await Promise.all([
+      db.from("generation_jobs")
+        .select("id,user_id,source,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options")
+        .order("created_at", { ascending: false }).limit(100),
+      db.from("casaku_payment_orders")
+        .select("transaction_id,user_id,amount_idr,credit_amount_idr,source,status,created_at,expires_at,credited_at")
+        .order("created_at", { ascending: false }).limit(100),
+      db.from("rupiah_ledger")
+        .select("id,user_id,reference_id,entry_type,amount_idr,created_at")
+        .order("created_at", { ascending: false }).limit(150),
+      db.from("telegram_bot_config")
+        .select("activity_group_chat_id,activity_group_title,activity_group_thread_id,monitoring_group_chat_id,monitoring_group_title,monitoring_group_thread_id")
+        .eq("id", 1).maybeSingle(),
+      db.from("kazama_monitoring_outbox")
+        .select("id,event_type,target_topic,source_id,delivery_status,attempt_count,created_at,sent_at,last_error")
+        .order("created_at", { ascending: false }).limit(100),
+      db.from("model_display_name_settings").select("model_id,display_name")
+    ]);
+    const queryError = jobsResult.error || paymentsResult.error || ledgerResult.error || configResult.error || outboxResult.error || namesResult.error;
+    if (queryError) throw queryError;
+
+    const rows = [...(jobsResult.data || []), ...(paymentsResult.data || []), ...(ledgerResult.data || [])];
+    const userIds = [...new Set(rows.map((row: any) => String(row.user_id || "")).filter(Boolean))];
+    const [{ data: profiles, error: profilesError }, { data: native, error: nativeError }, { data: linked, error: linkedError }] = await Promise.all([
+      userIds.length ? db.from("profiles").select("id,display_name").in("id", userIds) : Promise.resolve({ data: [], error: null }),
+      userIds.length ? db.from("telegram_native_accounts").select("user_id,telegram_username").in("user_id", userIds) : Promise.resolve({ data: [], error: null }),
+      userIds.length ? db.from("telegram_account_links").select("user_id,telegram_username").in("user_id", userIds) : Promise.resolve({ data: [], error: null })
+    ]);
+    if (profilesError || nativeError || linkedError) throw profilesError || nativeError || linkedError;
+
+    const profileMap = new Map((profiles || []).map((item: any) => [String(item.id), String(item.display_name || "")]));
+    const telegramMap = new Map<string, string>();
+    for (const item of [...(native || []), ...(linked || [])]) {
+      const id = String(item.user_id || "");
+      if (id && !telegramMap.has(id) && item.telegram_username) telegramMap.set(id, "@" + String(item.telegram_username).replace(/^@/, ""));
+    }
+    const accountLabel = (id: string) => telegramMap.get(id) || profileMap.get(id) || "Pengguna KAZAMA AI";
+    const modelNames = Object.fromEntries((namesResult.data || []).map((item: any) => [String(item.model_id), String(item.display_name)]));
+    const safeJobs = (jobsResult.data || []).map((item: any) => {
+      const { model, error_message, generation_options, ...safe } = item;
+      return {
+        ...safe,
+        model_display_name: resolveKazamaModelName(model, generation_options?.model_id || model, modelNames),
+        account_label: accountLabel(String(item.user_id || "")),
+        error_message: error_message ? "Generate gagal. Periksa detail aktivitas melalui Admin KAZAMA AI." : null
+      };
+    });
+    const safePayments = (paymentsResult.data || []).map((item: any) => ({
+      ...item,
+      account_label: accountLabel(String(item.user_id || ""))
+    }));
+    const safeLedger = (ledgerResult.data || []).map((item: any) => ({
+      id: item.id,
+      user_id: item.user_id,
+      reference_id: item.reference_id,
+      entry_type: item.entry_type,
+      amount_idr: item.amount_idr,
+      created_at: item.created_at,
+      account_label: accountLabel(String(item.user_id || "")),
+      note: item.entry_type === "refund" ? "Pengembalian saldo" : item.entry_type === "admin_adjustment" ? "Penyesuaian saldo oleh admin" : "Mutasi saldo"
+    }));
+    const safeOutbox = (outboxResult.data || []).map((item: any) => ({
+      id: item.id,
+      event_type: item.event_type,
+      target_topic: item.target_topic,
+      source_id: item.source_id,
+      delivery_status: item.delivery_status,
+      attempt_count: item.attempt_count,
+      created_at: item.created_at,
+      sent_at: item.sent_at,
+      last_error: item.last_error ? "Pengiriman laporan belum berhasil." : null
+    }));
+    const config: any = configResult.data || {};
+    return NextResponse.json({
+      ok: true,
+      generated_at: new Date().toISOString(),
+      summary: {
+        generation_jobs: safeJobs.length,
+        payments: safePayments.length,
+        ledger_entries: safeLedger.length,
+        pending_payments: safePayments.filter((item: any) => item.status === "pending").length,
+        failed_jobs: safeJobs.filter((item: any) => ["failed", "blocked"].includes(String(item.status || "").toLowerCase())).length,
+        reports_pending: safeOutbox.filter((item: any) => ["pending", "sending"].includes(item.delivery_status)).length,
+        reports_failed: safeOutbox.filter((item: any) => item.delivery_status === "failed").length
+      },
+      groups: {
+        activity: {
+          title: config.activity_group_title || "Activity Center",
+          configured: !!config.activity_group_chat_id && Number(config.activity_group_thread_id || 0) > 0,
+          topic_configured: Number(config.activity_group_thread_id || 0) > 0
+        },
+        topup: {
+          title: config.monitoring_group_title || "Log topup",
+          configured: !!config.monitoring_group_chat_id && Number(config.monitoring_group_thread_id || 0) > 0,
+          topic_configured: Number(config.monitoring_group_thread_id || 0) > 0
+        },
+        bot_token_configured: !!String(process.env.TELEGRAM_BOT_TOKEN || "").trim()
+      },
+      jobs: safeJobs,
+      payments: safePayments,
+      ledger: safeLedger,
+      reports: safeOutbox
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return fail(error);
+  }
+}
