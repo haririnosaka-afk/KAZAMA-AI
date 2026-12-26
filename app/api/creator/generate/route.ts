@@ -221,8 +221,11 @@ export async function POST(req: NextRequest) {
   if (model.id === "wan30_premium" && images.length < 1) return NextResponse.json({ ok: false, error: "Model ini memerlukan minimal satu foto referensi." }, { status: 400 });
   const ownPrefix = "/storage/v1/object/sign/universeai-inputs/" + user.id + "/kupe-sml/";
   for (const raw of [...images, ...videos, ...audios]) {
-    try { if (!new URL(raw).pathname.includes(ownPrefix)) throw new Error(); }
-    catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
+    try {
+      const parsed = new URL(raw);
+      const storageOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
+      if (parsed.protocol !== "https:" || parsed.origin !== storageOrigin || !parsed.pathname.includes(ownPrefix)) throw new Error();
+    } catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
   }
   const db = adminDb();
   try { apiKey(); } catch (error: any) {
@@ -253,6 +256,10 @@ export async function POST(req: NextRequest) {
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
   const price = { cost: catalogPrice.cost, retail: retailPrice };
+  const expectedPrice = body.expected_price_idr === undefined ? null : Number(body.expected_price_idr);
+  if (expectedPrice !== null && (!Number.isSafeInteger(expectedPrice) || expectedPrice !== retailPrice)) {
+    return NextResponse.json({ ok: false, error: "Harga model berubah. Periksa harga terbaru lalu konfirmasi kembali sebelum membuat video." }, { status: 409 });
+  }
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
@@ -346,7 +353,7 @@ export async function GET(req: NextRequest) {
     .eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
   if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
-  if (job.status === "failed") return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: job.error_message || "Video belum berhasil diproses." } });
+  if (job.status === "failed") return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: job.error_message || "Video belum berhasil diproses." } });
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
   const options = job.generation_options || {};
@@ -391,7 +398,7 @@ export async function GET(req: NextRequest) {
         if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
       }
       await cleanupInputs(db, job.reference_files);
-      return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: reason } });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
     }
     if (FAILED.has(status)) {
       const reason = safeProviderFailureMessage(remote);
