@@ -44,8 +44,8 @@ export class Seedance26FlashApiError extends Error {
 }
 
 function apiKey() {
-  const key = String(process.env.SEEDANCE26_FLASH_API_KEY || "").trim();
-  if (!key) throw new Error("SEEDANCE26_FLASH_NOT_CONFIGURED");
+  const key = String(process.env.SML_API_KEY || "").trim();
+  if (!key) throw new Error("SML_API_NOT_CONFIGURED");
   return key;
 }
 
