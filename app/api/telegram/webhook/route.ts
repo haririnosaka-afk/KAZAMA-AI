@@ -1,4 +1,3 @@
- const resolutionChoice=id==="seedance26_flash";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
