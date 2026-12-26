@@ -10,7 +10,7 @@ function adminDb() {
 }
 
 export function maskMonitorName(value: unknown) {
-  const words = String(value || "").trim().split(/\\s+/).filter(Boolean);
+  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return "Pengguna";
   return words.map((word) => {
     const visible = word.length <= 3 ? word.slice(0, 1) : word.slice(0, 3);
