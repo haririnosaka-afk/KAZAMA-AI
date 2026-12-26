@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { supabaseServer } from "@/lib/supabase-server";
+import { supabaseServer } from "@/lib/supabase-server";\nimport { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
