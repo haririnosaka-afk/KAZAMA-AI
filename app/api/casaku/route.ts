@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
+import { notifySuccessfulCasakuTopup } from "@/lib/telegram-monitoring";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -161,6 +162,12 @@ export async function POST(request: NextRequest) {
         if (settleError) {
           console.error("[KAZAMA PAYMENT] Settlement failed", settleError.message);
           return NextResponse.json({ ok: false, error: "Pembayaran terdeteksi, saldo sedang disinkronkan. Periksa kembali sebentar lagi." }, { status: 503 });
+        }
+        try {
+          await notifySuccessfulCasakuTopup(transactionId);
+        } catch {
+          // The wallet is already credited; never fail the customer status response because monitoring is unavailable.
+          console.warn("[KAZAMA MONITOR] successful top-up notification could not be sent");
         }
         return NextResponse.json({ ok: true, status: "paid", credited: true });
       }
