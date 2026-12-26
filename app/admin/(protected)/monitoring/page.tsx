@@ -7,7 +7,7 @@ const date = (value?: string | null) => value ? new Date(value).toLocaleString("
 
 type MonitoringData = {
   generated_at: string;
-  summary: { generation_jobs: number; payments: number; ledger_entries: number; pending_payments: number; failed_jobs: number };
+  summary: { generation_jobs: number; payments: number; ledger_entries: number; pending_payments: number; failed_jobs: number; reports_pending: number; reports_failed: number };
   groups: {
     activity: { title: string; configured: boolean; topic_configured: boolean };
     topup: { title: string; configured: boolean; topic_configured: boolean };
@@ -16,6 +16,7 @@ type MonitoringData = {
   jobs: any[];
   payments: any[];
   ledger: any[];
+  reports: any[];
 };
 
 export default function AdminMonitoringPage() {
@@ -54,7 +55,7 @@ export default function AdminMonitoringPage() {
     {loading && !data && <p className="notice">Memuat data monitoring...</p>}
     {data && <>
       <div className="grid admin-metrics" style={{ margin: "20px 0" }}>
-        {[["AKTIVITAS GENERATOR", data.summary.generation_jobs], ["TRANSAKSI QRIS", data.summary.payments], ["MUTASI SALDO", data.summary.ledger_entries], ["TOPUP MENUNGGU", data.summary.pending_payments], ["GENERASI GAGAL", data.summary.failed_jobs]].map(([label, value]) => <article className="panel" key={String(label)}><div className="eyebrow">{label}</div><h2>{Number(value).toLocaleString("id-ID")}</h2></article>)}
+        {[["AKTIVITAS GENERATOR", data.summary.generation_jobs], ["TRANSAKSI QRIS", data.summary.payments], ["MUTASI SALDO", data.summary.ledger_entries], ["TOPUP MENUNGGU", data.summary.pending_payments], ["GENERASI GAGAL", data.summary.failed_jobs], ["LAPORAN TERTUNDA", data.summary.reports_pending], ["LAPORAN GAGAL", data.summary.reports_failed]].map(([label, value]) => <article className="panel" key={String(label)}><div className="eyebrow">{label}</div><h2>{Number(value).toLocaleString("id-ID")}</h2></article>)}
       </div>
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Status tujuan Telegram</h2>
@@ -71,12 +72,44 @@ export default function AdminMonitoringPage() {
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Aktivitas generator terbaru</h2>
         {data.jobs.map((item: any) => <article key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
-          <strong>{item.model || "Model tidak tercatat"} · {String(item.status || "unknown").toUpperCase()}</strong>
+          <strong>{item.model_display_name || "Model KAZAMA AI"} · {String(item.status || "unknown").toUpperCase()}</strong>
           <p className="notice">{item.account_label} · {item.source || "Sumber tidak tercatat"} · {date(item.created_at)}</p>
           <p className="notice">Biaya pelanggan: {money(item.customer_price_idr)} · Durasi: {Number(item.duration_seconds || 0)} detik · Referensi: {item.id}</p>
           {item.error_message && <p className="notice" role="alert">{item.error_message}</p>}
         </article>)}
         {!data.jobs.length && <p className="notice">Belum ada data generator.</p>}
+      </section>
+      <section className="panel admin-section" style={{ marginBottom: 18 }}>
+        <h2>Status pengiriman laporan Telegram</h2>
+        {data.reports.map((item: any) => {
+          const eventLabels: Record<string, string> = {
+            generation_queued: "Generate dimulai",
+            generation_submitted: "Generate diterima",
+            generation_processing: "Generate diproses",
+            generation_succeeded: "Generate berhasil",
+            generation_failed: "Generate gagal",
+            generation_blocked: "Generate dibatalkan",
+            casaku_payment_pending: "Topup menunggu pembayaran",
+            casaku_payment_paid: "Topup berhasil",
+            casaku_payment_cancel: "Topup dibatalkan",
+            casaku_payment_expired: "Topup kedaluwarsa",
+            manual_topup_pending: "Topup manual menunggu",
+            manual_topup_approved: "Topup manual disetujui",
+            manual_topup_rejected: "Topup manual ditolak",
+            ledger_refund: "Refund saldo",
+            ledger_adjustment: "Penyesuaian saldo",
+            affiliate_commission: "Komisi affiliate",
+          };
+          const target = item.target_topic === "activity" ? "Activity Center" : "Log topup";
+          const state = item.delivery_status === "sent" ? "TERKIRIM" : item.delivery_status === "sending" ? "SEDANG DIKIRIM" : item.delivery_status === "failed" ? "GAGAL" : "MENUNGGU";
+          return <article key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
+            <strong>{eventLabels[item.event_type] || "Aktivitas KAZAMA AI"} · {state}</strong>
+            <p className="notice">Tujuan: {target} · Percobaan: {Number(item.attempt_count || 0)} · Dibuat: {date(item.created_at)}</p>
+            <p className="notice">Terkirim: {date(item.sent_at)} · Referensi: {String(item.source_id || "—").slice(0, 18)}</p>
+            {item.last_error && <p className="notice" role="alert">{item.last_error}</p>}
+          </article>;
+        })}
+        {!data.reports.length && <p className="notice">Belum ada antrean laporan.</p>}
       </section>
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Riwayat transaksi QRIS</h2>
