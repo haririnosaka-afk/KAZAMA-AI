@@ -84,7 +84,7 @@ export default function CustomerVideoGeneratorPage() {
         name:String(displayNames.names?.[item.id]||item.name).replace(/\s+\d{3,4}p\b/ig,"").trim()
       }));
       const added:Model[]=CREATOR_MODELS.filter(item=>!disabled.has("sml:"+item.id)).map(item=>({
-        id:item.id,name:(item.id==="seedance26_vip"?"Seedance 2.6":item.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":String(displayNames.names?.["sml:"+item.id]||item.label)),max_images:item.maxImages,max_videos:item.maxVideos,max_audio:item.maxAudios,
+        id:item.id,name:String(displayNames.names?.["sml:"+item.id]||(item.id==="seedance26_vip"?"Seedance 2.6":item.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":item.label)),max_images:item.maxImages,max_videos:item.maxVideos,max_audio:item.maxAudios,
         max_prompt_length:item.promptMax,modes:["t2v","i2v","r2v"],duration:item.defaultDuration,price_idr:Math.min(...Object.values(item.retailPrice)),
         status:"online",min_images:item.minImages||0,aspect_ratios:item.aspectRatios,duration_options:item.durations,
         creator:true,qualities:item.qualities,default_quality:item.defaultQuality,retail_price:item.retailPrice
@@ -103,8 +103,7 @@ export default function CustomerVideoGeneratorPage() {
   const selected=useMemo(()=>models.find(item=>item.id===modelId)||null,[models,modelId]);
   const guide=selected?(selected.creator?"Isi prompt dan pilih kualitas serta durasi. Tambahkan media referensi bila diperlukan.":MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih."):"";
   const creatorModel=selected?.creator?getCreatorModel(selected.id):null;
-  const fixedPromoModel=creatorModel?.id==="seedance26_vip"||creatorModel?.id==="seedance25_flash_vip";
-  const displayedPrice=creatorModel?(fixedPromoModel?Number(creatorModel.retailPrice[creatorQuality]||0):Number(smlPrices["sml:"+creatorModel.id+":"+creatorQuality]??creatorModel.retailPrice[creatorQuality]??0)):Number(selected?.price_idr||0);
+  const displayedPrice=creatorModel?Number(smlPrices["sml:"+creatorModel.id+":"+creatorQuality]??creatorModel.retailPrice[creatorQuality]??0):Number(selected?.price_idr||0);
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
     setMode("t2v");setRatio("9:16");setFps("60");setScale("2x");setOutputDuration("30");
