@@ -131,6 +131,20 @@ function safeProviderFailureMessage(payload:any) {
   if(unsafe||cleaned.length<5||cleaned.length>500)return fallbackProviderFailureMessage(raw);
   return cleaned;
 }
+function isUncertainSubmissionError(error: any) {
+  const status = Number(error?.status || 0);
+  const reason = String(error?.reason || "").toLowerCase();
+  return error?.name === "TimeoutError" || error?.name === "AbortError" || status >= 500
+    || (status === 409 && reason.includes("duplicate_in_progress"));
+}
+
+function readSmlPrice(payload: any, type: string, resolution: string) {
+  const prices = payload?.prices ?? payload?.data?.prices;
+  const raw = prices?.[type]?.[resolution];
+  const value = typeof raw === "number" ? raw : Number(String(raw ?? "").replace(/[^0-9.-]/g, ""));
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
 function normalizeSmlType(value: unknown) {
   return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -255,7 +269,19 @@ export async function POST(req: NextRequest) {
   }
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
-  const price = { cost: catalogPrice.cost, retail: retailPrice };
+  let providerCost = catalogPrice.cost;
+  if (model.id === "seedance26_flash_vip") {
+    try {
+      const pricePayload = await providerRequest("/prices", {}, 12000);
+      providerCost = readSmlPrice(pricePayload, "seedance-2.6-flash", resolution);
+      if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
+    } catch (error: any) {
+      console.error("[KAZAMA SML] Seedance 2.6 Flash price lookup failed", { status: Number(error?.status || 0) });
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
+    }
+  }
+  const price = { cost: providerCost, retail: retailPrice };
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
@@ -301,11 +327,11 @@ export async function POST(req: NextRequest) {
     try {
       result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
     } catch (firstError: any) {
-      const uncertain = firstError?.name === "TimeoutError" || firstError?.name === "AbortError" || Number(firstError?.status || 0) >= 500;
+      const uncertain = isUncertainSubmissionError(firstError);
       if (uncertain) {
         try { result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000); }
         catch (secondError: any) {
-          const stillUncertain = secondError?.name === "TimeoutError" || secondError?.name === "AbortError" || Number(secondError?.status || 0) >= 500;
+          const stillUncertain = isUncertainSubmissionError(secondError);
           if (stillUncertain) {
             await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
             return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
@@ -325,7 +351,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     const status = Number(error?.status || 0);
     console.error("[KAZAMA SML] generation submission failed", { model: model.id, status, reason: String(error?.reason || ""), message: String(error?.message || "unknown") });
-    const uncertain = error?.name === "TimeoutError" || error?.name === "AbortError" || status >= 500;
+    const uncertain = isUncertainSubmissionError(error);
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
