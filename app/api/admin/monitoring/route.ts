@@ -76,7 +76,7 @@ export async function GET() {
       ...item,
       account_label: accountLabel(String(item.user_id || ""))
     }));
-    const config = configResult.data || {};
+    const config: any = configResult.data || {};
     return NextResponse.json({
       ok: true,
       generated_at: new Date().toISOString(),
