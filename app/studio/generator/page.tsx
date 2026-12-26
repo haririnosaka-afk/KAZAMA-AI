@@ -227,7 +227,7 @@ export default function CustomerVideoGeneratorPage() {
             </select>
           </label>
         </div>}
-        <p className="notice">{fixedPromoModel?"Harga promo: ":"Harga: "}<strong>{rupiah(displayedPrice)}</strong> · Durasi hasil: {selected.creator?outputDuration:selected.duration} detik</p>
+        <p className="notice">{"Harga: "}<strong>{rupiah(displayedPrice)}</strong> · Durasi hasil: {selected.creator?outputDuration:selected.duration} detik</p>
         <p className="notice">{guide}</p>
       </>}
       {selected&&selected.id==="sd26_720p_30s"&&<label>Mode
