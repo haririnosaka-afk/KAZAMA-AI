@@ -123,7 +123,7 @@ async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:strin
   if (!response.ok || !data.ok) throw new Error("Telegram belum dapat menerima file video. Hasil tetap tersimpan di riwayat KAZAMA.");
   return data;
 }
-async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, origin:string, jobId:string, userId:string, internalHeaders?:Record<string,string>) {
+async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, origin:string, jobId:string, userId:string, internalHeaders?:Record<string,string>, resultPath="/api/creator/result") {
  const maxBytes=50*1024*1024;
  const response=await fetch(videoUrl,{headers:internalHeaders,cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(180000)});
  if(!response.ok||!response.body||response.status>=300)throw new Error("Video belum dapat diambil dari KAZAMA.");
@@ -132,7 +132,7 @@ async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:stri
  const sendLargeLink=async()=>{
   await response.body?.cancel().catch(()=>{});
   const token=createSmlVideoShareToken(jobId,userId);
-  const base=origin+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
+  const base=origin+resultPath+"?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
   const download=base+"&download=1";
   await telegram("sendMessage",{chat_id:chatId,text:"Video berhasil dibuat. Ukuran file terlalu besar untuk dikirim langsung ke Telegram.\n\nPutar atau unduh video melalui KAZAMA AI.",reply_markup:{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:download}]]}});
  };
