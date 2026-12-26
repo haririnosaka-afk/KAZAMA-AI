@@ -347,7 +347,7 @@ export async function POST(req: NextRequest) {
     const { data: failedJob } = await db.from("generation_jobs").update({ status: "failed", error_message: safeCustomerError(error), updated_at: new Date().toISOString() }).eq("id", job.id).not("status", "in", "(failed,succeeded,completed)").select("id").maybeSingle();
     if (failedJob) {
       try {
-        const displayName = user.user_metadata?.full_name || user.user_metadata?.name || [user.user_metadata?.first_name, user.user_metadata?.name || user.user_metadata?.first_name, user.user_metadata?.last_name].filter(Boolean).join(" ");
+        const displayName = user.user_metadata?.full_name || user.user_metadata?.name || [user.user_metadata?.first_name, user.user_metadata?.last_name].filter(Boolean).join(" ");
         await sendKazamaMonitorMessage("activity", [
           "KAZAMA AI MONITORING",
           "GAGAL",
