@@ -8,7 +8,7 @@ function adminDb() {
 }
 
 function maskMonitorName(value: unknown) {
-  const words = String(value || "").trim().split(/\\s+/).filter(Boolean);
+  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return "Pengguna";
   return words.map((word) => {
     const visible = word.length <= 3 ? word.slice(0, 1) : word.slice(0, 3);
@@ -90,7 +90,7 @@ export async function notifySuccessfulCasakuTopup(transactionId: string) {
     "- Nominal: " + formatRupiah(order.amount_idr),
     "- Metode: QRIS",
     "- Status: Pembayaran berhasil"
-  ].join("\\n");
+  ].join("\n");
 
   // Keep the claim if Telegram returns an uncertain send result to avoid duplicate reports.
   await sendToTelegram(target, message);
