@@ -111,7 +111,9 @@ export default function CustomerVideoGeneratorPage() {
   }
   async function upload(file:File,creator=false){
     const form=new FormData();form.append("file",file);
-    const response=await fetch(creator?"/api/creator/upload":"/api/posbot/upload",{method:"POST",body:form});
+    let response:Response;
+    try { response=await fetch(creator?"/api/creator/upload":"/api/posbot/upload",{method:"POST",body:form}); }
+    catch { throw new Error(creator?"Koneksi terputus saat mengunggah file referensi. Periksa internet lalu unggah kembali.":"File referensi gagal diunggah. Periksa koneksi lalu coba kembali."); }
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok||!payload.url)throw new Error(payload.error||"File referensi gagal diunggah. Periksa file, lalu coba kembali.");
     return String(payload.url);
@@ -163,13 +165,17 @@ export default function CustomerVideoGeneratorPage() {
         setStatus("Memulai pembuatan video...");
         const requestKey=creatorRequestKey.current||crypto.randomUUID();
         creatorRequestKey.current=requestKey;
-        const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":requestKey},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,expected_price_idr:displayedPrice,images:imageUrls,videos:videoUrls,audios:audioUrls})});
+        let response:Response;
+        try { response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":requestKey},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,expected_price_idr:displayedPrice,images:imageUrls,videos:videoUrls,audios:audioUrls})}); }
+        catch { throw new Error("Koneksi terputus saat mengirim permintaan. Status pembuatan video belum dapat dipastikan. Periksa menu Riwayat sebelum mencoba lagi agar tidak membuat permintaan ganda."); }
         const payload=await response.json().catch(()=>({}));
         if(!response.ok||!payload.ok){if(response.status<500)creatorRequestKey.current="";if(response.status===409)await loadModels(true);throw new Error(payload.error||"Video belum dapat dimulai.");}
         setStatus("Video sedang diproses. Mohon tunggu...");
         for(let attempt=0;attempt<120;attempt++){
           await delay(30000);
-          const poll=await fetch("/api/creator/generate?id="+encodeURIComponent(String(payload.job_id)),{cache:"no-store"});
+          let poll:Response;
+          try { poll=await fetch("/api/creator/generate?id="+encodeURIComponent(String(payload.job_id)),{cache:"no-store"}); }
+          catch { setStatus("Koneksi sedang tidak stabil. Status video akan diperiksa kembali..."); continue; }
           const state=await poll.json().catch(()=>({}));
           if(!poll.ok||!state.ok)continue;
           const job=state.job||{},value=Number(job.progress);
