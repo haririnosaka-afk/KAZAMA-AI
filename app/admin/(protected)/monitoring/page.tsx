@@ -2,12 +2,27 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-const money = (value: number) => "Rp" + Number(value || 0).toLocaleString("id-ID");
+const money = (value: number) => {
+  const amount = Number(value || 0);
+  return (amount < 0 ? "-Rp" : "Rp") + Math.abs(amount).toLocaleString("id-ID");
+};
 const date = (value?: string | null) => value ? new Date(value).toLocaleString("id-ID") : "—";
+const sourceLabel = (value?: string | null) => String(value || "").toLowerCase() === "telegram" ? "Bot Telegram" : value ? "Website" : "—";
 
 type MonitoringData = {
   generated_at: string;
-  summary: { generation_jobs: number; payments: number; manual_topups: number; ledger_entries: number; affiliate_withdrawals: number; affiliate_commissions: number; pending_payments: number; failed_jobs: number; reports_pending: number; reports_failed: number };
+  summary: {
+    generation_jobs: number;
+    payments: number;
+    manual_topups: number;
+    ledger_entries: number;
+    affiliate_withdrawals: number;
+    affiliate_commissions: number;
+    pending_payments: number;
+    failed_jobs: number;
+    reports_pending: number;
+    reports_failed: number;
+  };
   groups: {
     activity: { title: string; configured: boolean; topic_configured: boolean };
     topup: { title: string; configured: boolean; topic_configured: boolean };
@@ -15,7 +30,10 @@ type MonitoringData = {
   };
   jobs: any[];
   payments: any[];
+  manual_topups: any[];
   ledger: any[];
+  affiliate_withdrawals: any[];
+  affiliate_commissions: any[];
   reports: any[];
 };
 
@@ -41,12 +59,36 @@ export default function AdminMonitoringPage() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const status = (ok: boolean) => <strong style={{ color: ok ? "#16834a" : "#b45309" }}>{ok ? "Terhubung menurut konfigurasi" : "Belum lengkap menurut konfigurasi"}</strong>;
+  const status = (ok: boolean) => <strong style={{ color: ok ? "#16834a" : "#b45309" }}>{ok ? "Konfigurasi lengkap" : "Konfigurasi belum lengkap"}</strong>;
+
+  const eventLabels: Record<string, string> = {
+    monitoring_test: "Tes koneksi monitoring",
+    generation_queued: "Generate dimulai",
+    generation_submitted: "Generate diterima",
+    generation_processing: "Generate diproses",
+    generation_succeeded: "Generate berhasil",
+    generation_failed: "Generate gagal",
+    generation_blocked: "Generate dibatalkan",
+    casaku_payment_pending: "Topup menunggu pembayaran",
+    casaku_payment_paid: "Topup berhasil",
+    casaku_payment_cancel: "Topup dibatalkan",
+    casaku_payment_expired: "Topup kedaluwarsa",
+    manual_topup_pending: "Topup manual menunggu",
+    manual_topup_approved: "Topup manual disetujui",
+    manual_topup_rejected: "Topup manual ditolak",
+    ledger_refund: "Refund saldo",
+    ledger_adjustment: "Penyesuaian saldo",
+    affiliate_commission: "Komisi affiliate",
+    affiliate_withdrawal_pending: "Penarikan affiliate menunggu",
+    affiliate_withdrawal_approved: "Penarikan affiliate disetujui",
+    affiliate_withdrawal_paid: "Penarikan affiliate dibayar",
+    affiliate_withdrawal_rejected: "Penarikan affiliate ditolak"
+  };
 
   return <div className="admin-dashboard-page">
     <div className="eyebrow">ADMIN · MONITORING KAZAMA AI</div>
     <h1 style={{ fontSize: "clamp(32px,5vw,48px)", margin: "12px 0" }}>Monitoring Sistem</h1>
-    <p className="notice">Halaman baca-saja untuk mencocokkan aktivitas generasi, transaksi saldo, dan tujuan laporan Telegram. Status konfigurasi bukan bukti pesan benar-benar terkirim.</p>
+    <p className="notice">Pemantauan baca-saja untuk aktivitas generator, topup, mutasi saldo, affiliate, dan status pengiriman laporan Telegram. Nama model mengikuti katalog tampilan KAZAMA AI; nama provider dan resolusi internal tidak ditampilkan.</p>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "18px 0" }}>
       <button className="button secondary" onClick={() => void refresh()} disabled={loading}>{loading ? "Memuat..." : "Muat ulang data"}</button>
       {data && <span className="notice">Diperbarui: {date(data.generated_at)}</span>}
@@ -55,8 +97,23 @@ export default function AdminMonitoringPage() {
     {loading && !data && <p className="notice">Memuat data monitoring...</p>}
     {data && <>
       <div className="grid admin-metrics" style={{ margin: "20px 0" }}>
-        {[["AKTIVITAS GENERATOR", data.summary.generation_jobs], ["TRANSAKSI QRIS", data.summary.payments], ["TOPUP MANUAL", data.summary.manual_topups], ["MUTASI SALDO", data.summary.ledger_entries], ["PENARIKAN AFFILIATE", data.summary.affiliate_withdrawals], ["KOMISI AFFILIATE", data.summary.affiliate_commissions], ["TOPUP MENUNGGU", data.summary.pending_payments], ["GENERASI GAGAL", data.summary.failed_jobs], ["LAPORAN TERTUNDA", data.summary.reports_pending], ["LAPORAN GAGAL", data.summary.reports_failed]].map(([label, value]) => <article className="panel" key={String(label)}><div className="eyebrow">{label}</div><h2>{Number(value).toLocaleString("id-ID")}</h2></article>)}
+        {[
+          ["AKTIVITAS GENERATOR", data.summary.generation_jobs],
+          ["TRANSAKSI QRIS", data.summary.payments],
+          ["TOPUP MANUAL", data.summary.manual_topups],
+          ["MUTASI SALDO", data.summary.ledger_entries],
+          ["PENARIKAN AFFILIATE", data.summary.affiliate_withdrawals],
+          ["KOMISI AFFILIATE", data.summary.affiliate_commissions],
+          ["TOPUP MENUNGGU", data.summary.pending_payments],
+          ["GENERASI GAGAL", data.summary.failed_jobs],
+          ["LAPORAN TERTUNDA", data.summary.reports_pending],
+          ["LAPORAN GAGAL", data.summary.reports_failed]
+        ].map(([label, value]) => <article className="panel" key={String(label)}>
+          <div className="eyebrow">{label}</div>
+          <h2>{Number(value).toLocaleString("id-ID")}</h2>
+        </article>)}
       </div>
+
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Status tujuan Telegram</h2>
         <article style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
@@ -67,39 +124,23 @@ export default function AdminMonitoringPage() {
           <strong>⭐ {data.groups.topup.title}</strong>
           <p className="notice">{status(data.groups.topup.configured && data.groups.topup.topic_configured)}</p>
         </article>
-        <p className="notice">Koneksi bot: {status(data.groups.bot_token_configured)}. Pemeriksaan ini hanya membaca konfigurasi; tidak mengirim pesan uji.</p>
+        <p className="notice">Token bot: {status(data.groups.bot_token_configured)}. Status pesan aktual terlihat pada antrean laporan di bawah.</p>
       </section>
+
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Aktivitas generator terbaru</h2>
         {data.jobs.map((item: any) => <article key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
           <strong>{item.model_display_name || "Model KAZAMA AI"} · {String(item.status || "unknown").toUpperCase()}</strong>
-          <p className="notice">{item.account_label} · {item.source || "Sumber tidak tercatat"} · {date(item.created_at)}</p>
+          <p className="notice">{item.account_label} · {sourceLabel(item.source)} · {date(item.created_at)}</p>
           <p className="notice">Biaya pelanggan: {money(item.customer_price_idr)} · Durasi: {Number(item.duration_seconds || 0)} detik · Referensi: {item.id}</p>
           {item.error_message && <p className="notice" role="alert">{item.error_message}</p>}
         </article>)}
         {!data.jobs.length && <p className="notice">Belum ada data generator.</p>}
       </section>
+
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Status pengiriman laporan Telegram</h2>
         {data.reports.map((item: any) => {
-          const eventLabels: Record<string, string> = {\n            monitoring_test: "Tes koneksi monitoring",
-            generation_queued: "Generate dimulai",
-            generation_submitted: "Generate diterima",
-            generation_processing: "Generate diproses",
-            generation_succeeded: "Generate berhasil",
-            generation_failed: "Generate gagal",
-            generation_blocked: "Generate dibatalkan",
-            casaku_payment_pending: "Topup menunggu pembayaran",
-            casaku_payment_paid: "Topup berhasil",
-            casaku_payment_cancel: "Topup dibatalkan",
-            casaku_payment_expired: "Topup kedaluwarsa",
-            manual_topup_pending: "Topup manual menunggu",
-            manual_topup_approved: "Topup manual disetujui",
-            manual_topup_rejected: "Topup manual ditolak",
-            ledger_refund: "Refund saldo",
-            ledger_adjustment: "Penyesuaian saldo",
-            affiliate_commission: "Komisi affiliate",\n            affiliate_withdrawal_pending: "Penarikan affiliate menunggu",\n            affiliate_withdrawal_approved: "Penarikan affiliate disetujui",\n            affiliate_withdrawal_paid: "Penarikan affiliate dibayar",\n            affiliate_withdrawal_rejected: "Penarikan affiliate ditolak",
-          };
           const target = item.target_topic === "activity" ? "Activity Center" : "Log topup";
           const state = item.delivery_status === "sent" ? "TERKIRIM" : item.delivery_status === "sending" ? "SEDANG DIKIRIM" : item.delivery_status === "failed" ? "GAGAL" : "MENUNGGU";
           return <article key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
@@ -111,16 +152,28 @@ export default function AdminMonitoringPage() {
         })}
         {!data.reports.length && <p className="notice">Belum ada antrean laporan.</p>}
       </section>
+
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Riwayat transaksi QRIS</h2>
         {data.payments.map((item: any) => <article key={item.transaction_id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
           <strong>{item.account_label} · {money(item.credit_amount_idr || item.amount_idr)} · {String(item.status || "unknown").toUpperCase()}</strong>
-          <p className="notice">Transaksi: {item.transaction_id} · {item.source || "—"} · Dibuat: {date(item.created_at)}</p>
+          <p className="notice">Transaksi: {item.transaction_id} · {sourceLabel(item.source)} · Dibuat: {date(item.created_at)}</p>
           <p className="notice">Nominal pembayaran: {money(item.amount_idr)} · Saldo masuk: {money(item.credit_amount_idr)} · Kedaluwarsa: {date(item.expires_at)} · Dikreditkan: {date(item.credited_at)}</p>
         </article>)}
         {!data.payments.length && <p className="notice">Belum ada transaksi QRIS.</p>}
       </section>
-      <section className="panel admin-section">
+
+      <section className="panel admin-section" style={{ marginBottom: 18 }}>
+        <h2>Riwayat topup manual</h2>
+        {data.manual_topups.map((item: any) => <article key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
+          <strong>{item.account_label} · {money(item.amount_idr)} · {String(item.status || "unknown").toUpperCase()}</strong>
+          <p className="notice">Metode: {item.payment_method || "Manual"} · Dibuat: {date(item.created_at)} · Ditinjau: {date(item.reviewed_at)}</p>
+          <p className="notice">Referensi: {String(item.id).slice(0, 24)}</p>
+        </article>)}
+        {!data.manual_topups.length && <p className="notice">Belum ada permintaan topup manual.</p>}
+      </section>
+
+      <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Mutasi saldo terbaru</h2>
         {data.ledger.map((item: any) => <article key={item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
           <strong>{item.account_label} · {money(item.amount_idr)} · {item.entry_type}</strong>
@@ -128,6 +181,19 @@ export default function AdminMonitoringPage() {
           <p className="notice">{item.note || "Tidak ada catatan."}</p>
         </article>)}
         {!data.ledger.length && <p className="notice">Belum ada mutasi saldo.</p>}
+      </section>
+
+      <section className="panel admin-section">
+        <h2>Aktivitas affiliate terbaru</h2>
+        {data.affiliate_withdrawals.map((item: any) => <article key={"withdrawal-" + item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
+          <strong>{item.account_label} · Penarikan {money(item.amount_idr)} · {String(item.status || "unknown").toUpperCase()}</strong>
+          <p className="notice">Metode: {item.payout_method || "—"} · Diajukan: {date(item.requested_at)} · Dibayar: {date(item.paid_at)}</p>
+        </article>)}
+        {data.affiliate_commissions.map((item: any) => <article key={"commission-" + item.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
+          <strong>{item.account_label} · Komisi {money(item.amount_idr)}</strong>
+          <p className="notice">Sumber: {sourceLabel(item.source)} · {date(item.created_at)}</p>
+        </article>)}
+        {!data.affiliate_withdrawals.length && !data.affiliate_commissions.length && <p className="notice">Belum ada aktivitas affiliate.</p>}
       </section>
     </>}
   </div>;
