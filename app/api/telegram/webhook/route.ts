@@ -1027,7 +1027,7 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   if(job.status==="succeeded"&&job.url){
    const resultUrl=origin+(String(flow.model_id)==="seedance26_flash"?"/api/seedance26-flash/result":"/api/creator/result")+"?id="+encodeURIComponent(String(flow.job_id));
    const userId=await telegramUserId(telegramId);
-   await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers);
+    await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers,String(flow.model_id)==="seedance26_flash"?"/api/seedance26-flash/result":"/api/creator/result");
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,"VIDEO SELESAI · 100%\nVideo berhasil dikirim.",{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+String(flow.model_id)}],[{text:"Pilih Model Lain",callback_data:"open_video"}]]});return;
   }
