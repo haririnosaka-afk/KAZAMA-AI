@@ -161,7 +161,9 @@ export default function CustomerVideoGeneratorPage() {
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(file=>upload(file,isCreator))),Promise.all(videos.map(file=>upload(file,isCreator))),Promise.all(audios.map(file=>upload(file,isCreator)))]);
       if(isCreator){
         setStatus("Memulai pembuatan video...");
-        const isolatedSeedance26=id==="seedance26_flash";\n        const generationPath=isolatedSeedance26?"/api/seedance26-flash/generate":"/api/creator/generate";\n        const response=await fetch(generationPath,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,images:imageUrls,videos:videoUrls,audios:audioUrls})});
+        const isolatedSeedance26=id==="seedance26_flash";
+        const generationPath=isolatedSeedance26?"/api/seedance26-flash/generate":"/api/creator/generate";
+        const response=await fetch(generationPath,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,images:imageUrls,videos:videoUrls,audios:audioUrls})});
         const payload=await response.json().catch(()=>({}));
         if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
         setStatus("Video sedang diproses. Mohon tunggu...");
