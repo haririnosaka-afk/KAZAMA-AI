@@ -64,6 +64,13 @@ export const CREATOR_MODELS: CreatorModel[] = [
     maxImages: 30, maxVideos: 10, maxAudios: 10, maxVideoReferenceSeconds: 30, promptMax: 14000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5"]
   }
+  {
+    id: "seedance26_flash_vip", label: "Seedance 2.6 Flash", apiType: "seedance-2.6-flash",
+    providerCost: { "720p": 12000, "1080p": 13800 }, retailPrice: { "720p": 17000, "1080p": 18800 },
+    durations: Array.from({ length: 26 }, (_, i) => i + 5), defaultDuration: 30, defaultQuality: "720p", defaultAspect: "16:9", qualities: ["720p", "1080p"],
+    maxImages: 10, maxVideos: 5, maxAudios: 5, maxVideoReferenceSeconds: 30, promptMax: 14000,
+    aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5"]
+  }
 ];
 
 export function getCreatorModel(id: string) {
