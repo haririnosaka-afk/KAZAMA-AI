@@ -25,16 +25,28 @@ function fail(error: unknown) {
 export async function GET() {
   try {
     const db = await requireAdmin();
-    const [jobsResult, paymentsResult, ledgerResult, configResult, outboxResult, namesResult] = await Promise.all([
+    const [
+      jobsResult, paymentsResult, manualTopupsResult, ledgerResult,
+      withdrawalsResult, commissionsResult, configResult, outboxResult, namesResult
+    ] = await Promise.all([
       db.from("generation_jobs")
         .select("id,user_id,source,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options")
         .order("created_at", { ascending: false }).limit(100),
       db.from("casaku_payment_orders")
         .select("transaction_id,user_id,amount_idr,credit_amount_idr,source,status,created_at,expires_at,credited_at")
         .order("created_at", { ascending: false }).limit(100),
+      db.from("topup_requests")
+        .select("id,user_id,amount_idr,payment_method,status,created_at,reviewed_at")
+        .order("created_at", { ascending: false }).limit(100),
       db.from("rupiah_ledger")
         .select("id,user_id,reference_id,entry_type,amount_idr,created_at")
         .order("created_at", { ascending: false }).limit(150),
+      db.from("kazama_affiliate_withdrawals")
+        .select("id,user_id,amount_idr,payout_method,status,source,requested_at,reviewed_at,paid_at")
+        .order("requested_at", { ascending: false }).limit(100),
+      db.from("kazama_affiliate_commissions")
+        .select("id,affiliate_user_id,amount_idr,source,created_at")
+        .order("created_at", { ascending: false }).limit(100),
       db.from("telegram_bot_config")
         .select("activity_group_chat_id,activity_group_title,activity_group_thread_id,monitoring_group_chat_id,monitoring_group_title,monitoring_group_thread_id")
         .eq("id", 1).maybeSingle(),
@@ -43,11 +55,17 @@ export async function GET() {
         .order("created_at", { ascending: false }).limit(100),
       db.from("model_display_name_settings").select("model_id,display_name")
     ]);
-    const queryError = jobsResult.error || paymentsResult.error || ledgerResult.error || configResult.error || outboxResult.error || namesResult.error;
+    const queryError = jobsResult.error || paymentsResult.error || manualTopupsResult.error || ledgerResult.error ||
+      withdrawalsResult.error || commissionsResult.error || configResult.error || outboxResult.error || namesResult.error;
     if (queryError) throw queryError;
 
-    const rows = [...(jobsResult.data || []), ...(paymentsResult.data || []), ...(ledgerResult.data || [])];
-    const userIds = [...new Set(rows.map((row: any) => String(row.user_id || "")).filter(Boolean))];
+    const rows = [
+      ...(jobsResult.data || []), ...(paymentsResult.data || []), ...(manualTopupsResult.data || []),
+      ...(ledgerResult.data || []), ...(withdrawalsResult.data || []), ...(commissionsResult.data || [])
+    ];
+    const userIds = [...new Set(rows.flatMap((row: any) =>
+      [row.user_id, row.affiliate_user_id].filter(Boolean).map(String)
+    ))];
     const [{ data: profiles, error: profilesError }, { data: native, error: nativeError }, { data: linked, error: linkedError }] = await Promise.all([
       userIds.length ? db.from("profiles").select("id,display_name").in("id", userIds) : Promise.resolve({ data: [], error: null }),
       userIds.length ? db.from("telegram_native_accounts").select("user_id,telegram_username").in("user_id", userIds) : Promise.resolve({ data: [], error: null }),
@@ -76,6 +94,10 @@ export async function GET() {
       ...item,
       account_label: accountLabel(String(item.user_id || ""))
     }));
+    const safeManualTopups = (manualTopupsResult.data || []).map((item: any) => ({
+      ...item,
+      account_label: accountLabel(String(item.user_id || ""))
+    }));
     const safeLedger = (ledgerResult.data || []).map((item: any) => ({
       id: item.id,
       user_id: item.user_id,
@@ -85,6 +107,14 @@ export async function GET() {
       created_at: item.created_at,
       account_label: accountLabel(String(item.user_id || "")),
       note: item.entry_type === "refund" ? "Pengembalian saldo" : item.entry_type === "admin_adjustment" ? "Penyesuaian saldo oleh admin" : "Mutasi saldo"
+    }));
+    const safeWithdrawals = (withdrawalsResult.data || []).map((item: any) => ({
+      ...item,
+      account_label: accountLabel(String(item.user_id || ""))
+    }));
+    const safeCommissions = (commissionsResult.data || []).map((item: any) => ({
+      ...item,
+      account_label: accountLabel(String(item.affiliate_user_id || ""))
     }));
     const safeOutbox = (outboxResult.data || []).map((item: any) => ({
       id: item.id,
@@ -104,7 +134,10 @@ export async function GET() {
       summary: {
         generation_jobs: safeJobs.length,
         payments: safePayments.length,
+        manual_topups: safeManualTopups.length,
         ledger_entries: safeLedger.length,
+        affiliate_withdrawals: safeWithdrawals.length,
+        affiliate_commissions: safeCommissions.length,
         pending_payments: safePayments.filter((item: any) => item.status === "pending").length,
         failed_jobs: safeJobs.filter((item: any) => ["failed", "blocked"].includes(String(item.status || "").toLowerCase())).length,
         reports_pending: safeOutbox.filter((item: any) => ["pending", "sending"].includes(item.delivery_status)).length,
@@ -125,7 +158,10 @@ export async function GET() {
       },
       jobs: safeJobs,
       payments: safePayments,
+      manual_topups: safeManualTopups,
       ledger: safeLedger,
+      affiliate_withdrawals: safeWithdrawals,
+      affiliate_commissions: safeCommissions,
       reports: safeOutbox
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
