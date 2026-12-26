@@ -6,6 +6,7 @@ import {
   seedance26FlashCustomerError,
   submitSeedance26Flash,
   getSeedance26FlashStatus,
+  getSeedance26FlashPrice,
   type Seedance26FlashPayload
 } from "@/lib/kupe/seedance26-flash";
 
@@ -130,7 +131,9 @@ export async function POST(req: NextRequest) {
 
   const db = dbAdmin();
   const resolution = payload.resolution;
-  const cost = Number(SEEDANCE26_FLASH_MODEL.upstreamCostIdr[resolution]);
+  let cost = 0;
+  try { cost = await getSeedance26FlashPrice(resolution); }
+  catch { return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 }); }
   const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }] = await Promise.all([
     db.from("model_visibility_settings").select("is_enabled").eq("model_id", "sml:seedance26_flash").maybeSingle(),
     db.from("model_price_settings").select("price_idr").eq("model_id", "sml:seedance26_flash:" + resolution).maybeSingle()
