@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 type User = { id: string; email: string; display_name: string; balance: number; created_at: string; account_type: string; label: string; detail: string; is_admin: boolean };
 type Activity = { id: string; account_label: string; model: string; status: string; source: string; created_at: string; duration_seconds: number; customer_price_idr: number; charged_amount_idr: number; refunded_amount_idr: number; refund_status: string; error_message?: string | null; result_url?: string | null };
+type CustomerMedia = { kind: string; name: string; available: boolean; url: string | null };
+type CustomerActivity = { id: string; model: string; status: string; source: string; prompt: string; created_at: string; duration_seconds: number; result_url: string | null; media: CustomerMedia[] };
 type Ticket = { id: string; user_id: string; email: string; subject: string; message: string; category: string; status: string; admin_reply?: string | null; created_at: string };
 
 const money = (value: number) => "Rp" + Number(value || 0).toLocaleString("id-ID");
@@ -19,6 +21,9 @@ async function api(url: string, body?: Record<string, unknown>) {
 export default function AdminDashboardPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [customerActivities, setCustomerActivities] = useState<CustomerActivity[]>([]);
+  const [customerLoading, setCustomerLoading] = useState(false);
+  const [customerError, setCustomerError] = useState("");
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selected, setSelected] = useState("");
   const [amount, setAmount] = useState("10000");
@@ -59,6 +64,20 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  async function loadCustomerActivity(userId: string) {
+    setCustomerLoading(true);
+    setCustomerError("");
+    setCustomerActivities([]);
+    try {
+      const result = await api("/api/admin?action=customer-activity&user_id=" + encodeURIComponent(userId));
+      setCustomerActivities(result.activities || []);
+    } catch (e) {
+      setCustomerError(e instanceof Error ? e.message : "Riwayat pelanggan belum dapat dimuat.");
+    } finally {
+      setCustomerLoading(false);
+    }
+  }
 
   const selectedUser = users.find(u => u.id === selected);
   useEffect(() => { if (selectedUser) setTopupSource(selectedUser.account_type === "Telegram" ? "telegram" : "website"); }, [selectedUser?.id, selectedUser?.account_type]);
@@ -140,12 +159,45 @@ export default function AdminDashboardPage() {
       <h2>Daftar pelanggan</h2>
       <label className="form">Cari pelanggan<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Nama, email, atau akun Telegram"/></label>
       <div style={{ display: "grid", gap: 8, maxHeight: 420, overflow: "auto" }}>
-        {filteredUsers.map(user => <button key={user.id} type="button" className="button secondary" onClick={() => setSelected(user.id)} style={{ display: "flex", justifyContent: "space-between", textAlign: "left", borderColor: selected === user.id ? "currentColor" : undefined }}>
+        {filteredUsers.map(user => <button key={user.id} type="button" className="button secondary" onClick={() => { setSelected(user.id); void loadCustomerActivity(user.id); }} style={{ display: "flex", justifyContent: "space-between", textAlign: "left", borderColor: selected === user.id ? "currentColor" : undefined }}>
           <span><strong>{user.label}</strong><br/><small>{user.account_type} · {user.detail} · {date(user.created_at)}</small></span><strong>{money(user.balance)}</strong>
         </button>)}
         {!loading && filteredUsers.length === 0 && <p className="notice">Pelanggan tidak ditemukan.</p>}
       </div>
-      {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
+      {selectedUser && {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
+    </section>
+    {selectedUser && <section className="panel admin-section" style={{ marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div><h2>Riwayat input pelanggan</h2><p className="notice">Bahan yang diunggah, prompt asli, dan hasil generate milik {selectedUser.label}.</p></div>
+        <button className="button secondary" type="button" disabled={customerLoading} onClick={() => void loadCustomerActivity(selectedUser.id)}>{customerLoading ? "Memuat..." : "Muat ulang riwayat"}</button>
+      </div>
+      {customerError && <p className="notice" role="alert">{customerError}</p>}
+      {customerLoading && <p className="notice">Memuat riwayat input pelanggan...</p>}
+      {!customerLoading && !customerError && customerActivities.map(job => <article key={job.id} style={{ borderTop: "1px solid var(--border)", padding: "16px 0", display: "grid", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+          <strong>{job.model} · {String(job.status).toUpperCase()}</strong>
+          <small>{date(job.created_at)} · {job.source === "telegram" ? "Telegram" : "Website"}</small>
+        </div>
+        <div><strong>Bahan yang dimasukkan</strong>
+          {job.media.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginTop: 8 }}>
+            {job.media.map((file, index) => <div key={job.id + "-" + file.kind + "-" + index} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 8, minWidth: 0 }}>
+              <strong style={{ textTransform: "capitalize" }}>{file.kind} referensi</strong>
+              {file.available && file.url ? <>
+                {file.kind === "foto" ? <a href={file.url} target="_blank" rel="noreferrer"><img src={file.url} alt="Foto referensi pelanggan" style={{ width: "100%", maxHeight: 220, objectFit: "contain", borderRadius: 8, marginTop: 8 }} /></a>
+                  : file.kind === "video" ? <video src={file.url} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 220, borderRadius: 8, marginTop: 8 }} />
+                  : <audio src={file.url} controls preload="metadata" style={{ width: "100%", marginTop: 12 }} />}
+                <small style={{ display: "block", overflowWrap: "anywhere", marginTop: 6 }}>{file.name}</small>
+              </> : <p className="notice">File sudah kedaluwarsa atau telah dibersihkan. Jenis referensi tetap tercatat.</p>}
+            </div>)}
+          </div> : <p className="notice">Tidak menggunakan foto, video, atau audio referensi.</p>}
+        </div>
+        <div><strong>Prompt asli pelanggan</strong><div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", background: "var(--surface, rgba(127,127,127,.08))", border: "1px solid var(--border)", borderRadius: 10, padding: 12, marginTop: 6 }}>{job.prompt || "Tidak ada prompt yang tercatat."}</div></div>
+        {job.duration_seconds > 0 && <p className="notice">Durasi: {job.duration_seconds} detik</p>}
+        {job.result_url && <div><strong>Video hasil</strong><video src={job.result_url} controls playsInline preload="metadata" style={{ display: "block", width: "100%", maxWidth: 720, borderRadius: 12, marginTop: 8 }} /></div>}
+      </article>)}
+      {!customerLoading && !customerError && customerActivities.length === 0 && <p className="notice">Belum ada riwayat generate untuk pelanggan ini.</p>}
+    </section>}
+    <div id="saldo"}
     </section>
     <div id="saldo" className="grid admin-section" style={{ marginBottom: 20 }}>
       <section className="panel">
