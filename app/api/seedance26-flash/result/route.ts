@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
-import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
+import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";\nimport { getSeedance26FlashStatus } from "@/lib/kupe/seedance26-flash";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
     if (!userId) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
     const db = adminDb();
     const { data: job, error } = await db.from("generation_jobs")
-      .select("id,result_url,status").eq("id", id).eq("user_id", userId)
+      .select("id,result_url,status,provider_job_id,provider_task_id").eq("id", id).eq("user_id", userId)
       .eq("provider", "kupe_seedance26_flash").maybeSingle();
     if (error || !job || job.status !== "succeeded" || !job.result_url) {
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
