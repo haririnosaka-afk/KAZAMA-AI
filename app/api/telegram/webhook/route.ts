@@ -22,7 +22,6 @@ function customerSafeTelegramError(value:any){
  if(/akun belum tertaut|akun tidak ditemukan|silakan masuk/i.test(raw))return "Akun Telegram belum terhubung dengan akun KAZAMA AI. Hubungi admin untuk bantuan.";
  if(/timeout|timed out|melewati batas waktu|aborterror/i.test(raw))return "Permintaan terlalu lama mendapat respons. Silakan coba lagi beberapa saat.";
  if(/failed to get http url content/i.test(raw))return "File hasil belum dapat diambil untuk pengiriman. Sistem akan mencoba lagi otomatis.";
- if(/copyright|intellectual property|hak cipta|trademark|gangguan atau pemeliharaan/i.test(raw))return raw.slice(0,500);
  if(/moderation|content.?policy|safety.?filter|public.?figure|celebrity|artist|sensitive.?scene|face|facial|motion.?reference|reference.?motion|tokoh publik|artis|adegan sensitif|wajah|gerakan acuan|nsfw|minor|under.?age|child|children|teen|sexual|nudity|explicit|inappropriate|policy.?violation|blocked.?content|unsafe.?content|anak.?anak|di bawah umur|bawah umur|wajah ditolak|subjek terdeteksi|pemeriksaan keamanan/i.test(raw))return "Permintaan ditolak oleh pemeriksaan keamanan. Hindari nama artis atau tokoh publik, adegan sensitif, serta foto wajah atau gerakan acuan yang tidak diizinkan. Ubah prompt atau referensi, lalu coba lagi.";
  if(/maintenance|maintainance|server sedang|sedang perawatan|service unavailable|temporarily unavailable|layanan sedang tidak tersedia|http\s*503|\b503\b|overload/i.test(raw))return "Layanan video KAZAMA sedang mengalami gangguan sementara.";
  return "Permintaan video belum berhasil diproses. Coba periksa prompt dan foto referensi, lalu ulangi. Jika tetap gagal, hubungi admin KAZAMA AI.";
@@ -1702,7 +1701,7 @@ export async function POST(req: NextRequest) {
             try { await handleCallback(chatId, callbackTelegramId, origin, action, callback.from || {}); }
             catch (error) {
               console.error("[KAZAMA TELEGRAM] SML background action failed", error instanceof Error ? error.message : "unknown");
-              await sayVideoGenerator(chatId, customerSafeTelegramError(error instanceof Error ? error.message : ""), { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: "kupe_check" }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
+              const rawError = error instanceof Error ? error.message : ""; const safeError = /copyright|intellectual property|hak cipta|trademark|gangguan atau pemeliharaan/i.test(rawError) ? rawError.slice(0, 500) : customerSafeTelegramError(rawError); await sayVideoGenerator(chatId, safeError, { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: "kupe_check" }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
             }
           });
         });
