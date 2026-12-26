@@ -100,7 +100,7 @@ function estimateProgress(job: any) {
   const start = Date.parse(String(job.generation_options?.started_at || job.created_at || ""));
   const elapsed = Math.max(0, (Date.now() - (Number.isFinite(start) ? start : Date.now())) / 1000);
   const duration = Number(job.duration_seconds || 30);
-  const expected = duration >= 45 ? 300 : duration >= 30 ? 240 : 180;
+  const expected = 180;
   return Math.min(99, Math.max(1, 1 + Math.floor(elapsed / expected * 98)));
 }
 function safeCustomerError(error: any) {
