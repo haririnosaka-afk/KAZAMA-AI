@@ -103,7 +103,7 @@ export default function CustomerVideoGeneratorPage() {
   const selected=useMemo(()=>models.find(item=>item.id===modelId)||null,[models,modelId]);
   const guide=selected?(selected.creator?"Isi prompt dan pilih kualitas serta durasi. Tambahkan media referensi bila diperlukan.":MODEL_GUIDES[selected.id]||"Isi input sesuai petunjuk model yang dipilih."):"";
   const creatorModel=selected?.creator?getCreatorModel(selected.id):null;
-  const fixedPromoModel=creatorModel?.id==="seedance26_vip"||creatorModel?.id==="seedance25_flash_vip";
+  const fixedPromoModel=creatorModel?.id==="seedance26_vip"||creatorModel?.id==="seedance25_flash_vip"||creatorModel?.id==="seedance26_flash";
   const displayedPrice=creatorModel?(fixedPromoModel?Number(creatorModel.retailPrice[creatorQuality]||0):Number(smlPrices["sml:"+creatorModel.id+":"+creatorQuality]??creatorModel.retailPrice[creatorQuality]??0)):Number(selected?.price_idr||0);
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
@@ -161,13 +161,13 @@ export default function CustomerVideoGeneratorPage() {
       const [imageUrls,videoUrls,audioUrls]=await Promise.all([Promise.all(images.map(file=>upload(file,isCreator))),Promise.all(videos.map(file=>upload(file,isCreator))),Promise.all(audios.map(file=>upload(file,isCreator)))]);
       if(isCreator){
         setStatus("Memulai pembuatan video...");
-        const response=await fetch("/api/creator/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,images:imageUrls,videos:videoUrls,audios:audioUrls})});
+        const isolatedSeedance26=id==="seedance26_flash";\n        const generationPath=isolatedSeedance26?"/api/seedance26-flash/generate":"/api/creator/generate";\n        const response=await fetch(generationPath,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({model:id,prompt,duration:Number(outputDuration),resolution:creatorQuality,aspect_ratio:ratio,images:imageUrls,videos:videoUrls,audios:audioUrls})});
         const payload=await response.json().catch(()=>({}));
         if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
         setStatus("Video sedang diproses. Mohon tunggu...");
         for(let attempt=0;attempt<120;attempt++){
           await delay(30000);
-          const poll=await fetch("/api/creator/generate?id="+encodeURIComponent(String(payload.job_id)),{cache:"no-store"});
+          const poll=await fetch(generationPath+"?id="+encodeURIComponent(String(payload.job_id)),{cache:"no-store"});
           const state=await poll.json().catch(()=>({}));
           if(!poll.ok||!state.ok)continue;
           const job=state.job||{},value=Number(job.progress);
@@ -219,7 +219,7 @@ export default function CustomerVideoGeneratorPage() {
         {selected.creator&&creatorModel&&<div className="form-grid">
           <label>Kualitas
             <select value={creatorQuality} onChange={event=>setCreatorQuality(event.target.value as typeof creatorQuality)} disabled={busy}>
-              {creatorModel.qualities.map(value=><option key={value} value={value}>{qualityLabel(value)}</option>)}
+              {creatorModel.qualities.map(value=><option key={value} value={value}>{creatorModel.id==="seedance26_flash"?value:qualityLabel(value)}</option>)}
             </select>
           </label>
           <label>Durasi
