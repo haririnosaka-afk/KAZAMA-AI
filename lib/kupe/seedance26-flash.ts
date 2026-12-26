@@ -82,6 +82,17 @@ export function seedance26FlashCustomerError(error: unknown) {
   return "Video belum berhasil diproses. Silakan coba kembali nanti.";
 }
 
+export async function getSeedance26FlashPrice(resolution: Seedance26FlashResolution) {
+  const result = await request("/prices", {}, 15000);
+  const raw = result?.prices?.["seedance-2.6-flash"]?.[resolution]
+    ?? result?.data?.prices?.["seedance-2.6-flash"]?.[resolution];
+  const amount = typeof raw === "number" ? raw : Number(String(raw ?? "").replace(/[^0-9]/g, ""));
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new Error("SML_PRICE_UNAVAILABLE");
+  }
+  return amount;
+}
+
 export async function submitSeedance26Flash(payload: Seedance26FlashPayload, idempotencyKey: string) {
   const result = await request("/render", {
     method: "POST",
