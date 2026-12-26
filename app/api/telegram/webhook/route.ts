@@ -1011,9 +1011,9 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
  const m=getCreatorModel(String(flow.model_id||""));
  const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const headers={"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)};
- for(let attempt=0;attempt<4;attempt++){
+ for(let attempt=0;attempt<9;attempt++){
   let poll:Response;
-  try{poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(flow.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(25000)});}
+  try{poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(flow.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(20000)});}
   catch{await sayVideoGenerator(chatId,"Koneksi pemeriksaan terputus. Pekerjaan tetap tersimpan. Silakan periksa status kembali sebentar lagi.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok){await sayVideoGenerator(chatId,"Status video belum dapat diperbarui. Pekerjaan tetap tersimpan; silakan periksa kembali.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
@@ -1031,7 +1031,7 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   }
   const pct=Math.max(1,Math.min(99,Number(job.progress)||1));
   await sayVideoGenerator(chatId,"VIDEO SEDANG DIPROSES\n\n"+String(m?.label||"Video")+"\n"+pct+"%\n"+telegramProgressBar(pct)+"\n\n"+(pct>=99?"Menunggu hasil video atau tautan.":"Video sedang diproses. Status diperbarui otomatis."),{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
-  if(attempt<3)await new Promise(resolve=>setTimeout(resolve,30000));
+  if(attempt<8)await new Promise(resolve=>setTimeout(resolve,10000));
  }
 }
 
