@@ -999,7 +999,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  if(!response.ok||!data.ok)throw new Error(String(data.error||"Video belum dapat diproses."));
  const jobId=String(data.job_id||"");
  if(!jobId)throw new Error("Status pekerjaan belum dapat dikonfirmasi. Periksa Riwayat sebelum mencoba lagi.");
- await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,request_idempotency_key:idem});
+ await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,request_idempotency_key:idem,monitor_started_at:Number(flow.monitor_started_at||Date.now())});
  await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\n"+m.label+"\n1%\n"+telegramProgressBar(1)+"\n\nVideo sedang diproses. Status diperbarui otomatis.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
 }
 
@@ -1717,6 +1717,20 @@ export async function POST(req: NextRequest) {
               const rawError = error instanceof Error ? error.message : ""; const safeError = /copyright|intellectual property|hak cipta|trademark|gangguan atau pemeliharaan/i.test(rawError) ? rawError.slice(0, 500) : customerSafeTelegramError(rawError); await sayVideoGenerator(chatId, safeError, { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: "kupe_check" }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
             }
           });
+          const activeFlow=await readFlow(callbackTelegramId).catch(()=>null);
+          if(isSmlCallback&&activeFlow?.provider==="kupe_sml"&&activeFlow.step==="generating"){
+            const monitorStarted=Number(activeFlow.monitor_started_at||Date.now());
+            if(Date.now()-monitorStarted<30*60*1000){
+              await new Promise(resolve=>setTimeout(resolve,15000));
+              const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
+              const nextUpdate={callback_query:{id:"kazama-auto-"+crypto.randomUUID(),data:"kupe_check",from:callback.from||{},message:{message_id:callbackMessageId,chat:{id:chatId,type:"private"}}}};
+              try{
+                await fetch(origin+"/api/telegram/webhook",{method:"POST",headers:{"Content-Type":"application/json","x-telegram-bot-api-secret-token":secret},body:JSON.stringify(nextUpdate),cache:"no-store",signal:AbortSignal.timeout(15000)});
+              }catch(error){console.warn("[KAZAMA TELEGRAM] automatic monitor continuation could not be queued",error instanceof Error?error.message:"unknown");}
+            }else{
+              await sayVideoGenerator(chatId,"Video masih diproses. Pemantauan otomatis mencapai batas waktu; pekerjaan tetap tersimpan di Riwayat KAZAMA AI. Tekan Periksa Status untuk melanjutkan pemeriksaan.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Buka Riwayat",callback_data:"kupe_history"}]]}).catch(()=>{});
+            }
+          }
         });
         return NextResponse.json({ ok: true });
       } else {
