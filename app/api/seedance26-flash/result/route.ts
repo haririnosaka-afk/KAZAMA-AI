@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
-import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";\nimport { getSeedance26FlashStatus } from "@/lib/kupe/seedance26-flash";
+import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
+import { getSeedance26FlashStatus } from "@/lib/kupe/seedance26-flash";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -75,8 +76,23 @@ export async function GET(req: NextRequest) {
     if (error || !job || job.status !== "succeeded" || !job.result_url) {
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
     }
-    const target = safeUrl(String(job.result_url));
-    const upstream = await fetchMedia(target, req.headers.get("range"));
+    let target = safeUrl(String(job.result_url));
+    let upstream = await fetchMedia(target, req.headers.get("range"));
+    if (upstream.status === 403 || upstream.status === 404) {
+      await upstream.body?.cancel().catch(() => undefined);
+      const remoteId = String(job.provider_job_id || job.provider_task_id || "");
+      if (remoteId) {
+        try {
+          const refreshed = await getSeedance26FlashStatus(remoteId);
+          const nextUrl = ["done", "succeeded", "success", "completed"].includes(String(refreshed.status).toLowerCase()) ? String(refreshed.outputUrl || "") : "";
+          if (nextUrl) {
+            target = safeUrl(nextUrl);
+            await db.from("generation_jobs").update({ result_url: target.toString(), updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", userId);
+            upstream = await fetchMedia(target, req.headers.get("range"));
+          }
+        } catch {}
+      }
+    }
     if (!upstream.ok && upstream.status !== 206 && upstream.status !== 416) {
       await upstream.body?.cancel().catch(() => undefined);
       return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
