@@ -108,12 +108,9 @@ function safeCustomerError(error: any) {
   const reason = String(error?.reason || "").toLowerCase();
   if (status === 402 || reason.includes("insufficient_balance")) return "Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.";
   if (status === 403 || reason.includes("model_not_allowed")) return "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin.";
-  const original = safeProviderFailureMessage({ message: error?.message, reason: error?.reason });
-  const generic = "Video belum berhasil diproses. Terjadi kendala saat pemrosesan. Silakan coba kembali nanti.";
-  if (original !== generic) return original;
   if (status === 429) return "Permintaan sedang ramai. Tunggu sebentar lalu coba kembali.";
   if (status === 400) return "Input belum sesuai ketentuan model. Periksa prompt dan file referensi.";
-  return generic;
+  return safeProviderFailureMessage({ message: error?.message, reason: error?.reason });
 }
 function fallbackProviderFailureMessage(raw:string) {
   const value=String(raw||"").toLowerCase();
