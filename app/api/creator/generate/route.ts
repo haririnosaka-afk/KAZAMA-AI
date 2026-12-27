@@ -366,7 +366,7 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   let user: any;
   try { user = await currentUser(req); } catch (error: any) {
-    return NextResponse.json({ ok: false, error: error.message || "Sesi akun tidak valid." }, { status: 401 });
+    return NextResponse.json({ ok: false, error: "Sesi akun tidak valid. Silakan masuk kembali ke KAZAMA AI." }, { status: 401 });
   }
   const id = String(req.nextUrl.searchParams.get("id") || "");
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas tidak valid." }, { status: 400 });
