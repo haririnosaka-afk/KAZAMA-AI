@@ -1032,7 +1032,7 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   }
   if(job.status==="failed"){
    await saveFlow(telegramId,chatId,null);
-   await sayVideoGenerator(chatId,String(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
+   await sayVideoGenerator(chatId,customerSafeTelegramError(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
   }
   const pct=Math.max(1,Math.min(99,Number(job.progress)||1));
   await sayVideoGenerator(chatId,"VIDEO SEDANG DIPROSES\n\n"+String(m?.label||"Video")+"\n"+pct+"%\n"+telegramProgressBar(pct)+"\n\n"+(pct>=99?"Menunggu hasil video atau tautan.":"Video sedang diproses. Status diperbarui otomatis."),{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
@@ -1720,7 +1720,7 @@ export async function POST(req: NextRequest) {
             try { await handleCallback(chatId, callbackTelegramId, origin, action, callback.from || {}); }
             catch (error) {
               console.error("[KAZAMA TELEGRAM] SML background action failed", error instanceof Error ? error.message : "unknown");
-              const rawError = error instanceof Error ? error.message : ""; const safeError = /copyright|intellectual property|hak cipta|trademark|gangguan atau pemeliharaan/i.test(rawError) ? rawError.slice(0, 500) : customerSafeTelegramError(rawError); await sayVideoGenerator(chatId, safeError, { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: "kupe_check" }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
+              const rawError = error instanceof Error ? error.message : ""; const safeError = customerSafeTelegramError(rawError); await sayVideoGenerator(chatId, safeError, { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: "kupe_check" }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
             }
           });
           const activeFlow=await readFlow(callbackTelegramId).catch(()=>null);
