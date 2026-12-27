@@ -117,10 +117,10 @@ function safeCustomerError(error: any) {
 }
 function fallbackProviderFailureMessage(raw:string) {
   const value=String(raw||"").toLowerCase();
-  if(/copyright|intellectual property|hak cipta|trademark/.test(value))return "Video belum berhasil diproses. Foto atau prompt terindikasi terkait hak cipta atau kepemilikan konten.";
-  if(/maintenance|temporarily unavailable|service unavailable|under maintenance|503|overload/.test(value))return "Layanan video sedang mengalami gangguan atau pemeliharaan. Silakan coba kembali nanti.";
-  if(/moderation|content.?policy|safety.?filter|blocked.?content|unsafe.?content|policy.?violation|nsfw|prohibited|inappropriate/.test(value))return "Video belum berhasil diproses. Materi yang dikirim tidak lolos pemeriksaan konten.";
-  return "Video belum berhasil diproses. Terjadi kendala saat pemrosesan. Silakan coba kembali nanti.";
+  if(/copyright|intellectual property|hak cipta|trademark/.test(value))return "Video belum berhasil diproses oleh KAZAMA AI. Foto atau prompt terindikasi terkait hak cipta atau kepemilikan konten.";
+  if(/maintenance|temporarily unavailable|service unavailable|under maintenance|503|overload/.test(value))return "Layanan video KAZAMA AI sedang mengalami gangguan sementara. Silakan coba kembali nanti.";
+  if(/moderation|content.?policy|safety.?filter|blocked.?content|unsafe.?content|policy.?violation|nsfw|prohibited|inappropriate/.test(value))return "Video belum berhasil diproses oleh KAZAMA AI. Materi yang dikirim tidak lolos pemeriksaan konten.";
+  return "Video belum berhasil diproses oleh KAZAMA AI. Terjadi kendala saat pemrosesan. Silakan coba kembali nanti.";
 }
 function safeProviderFailureMessage(payload:any) {
   const candidates=[payload?.error_message,payload?.message,payload?.error,payload?.reason,payload?.data?.error_message,payload?.data?.message,payload?.data?.error,payload?.data?.reason,payload?.result?.message,payload?.result?.error];
@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
   let user: any;
   try { user = await currentUser(req); } catch (error: any) {
     console.warn("[KAZAMA SML] request authentication failed", { message: String(error?.message || "unknown") });
-    return NextResponse.json({ ok: false, error: error.message || "Sesi akun tidak valid." }, { status: 401 });
+    return NextResponse.json({ ok: false, error: "Sesi akun tidak valid. Silakan masuk kembali ke KAZAMA AI." }, { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
   const model = getCreatorModel(String(body.model || ""));
@@ -241,7 +241,7 @@ export async function POST(req: NextRequest) {
   const db = adminDb();
   try { apiKey(); } catch (error: any) {
     await cleanupInputs(db, { images, videos, audios });
-    return NextResponse.json({ ok: false, error: error.message || "Fitur video belum siap digunakan." }, { status: 503 });
+    return NextResponse.json({ ok: false, error: "Layanan video KAZAMA AI belum siap digunakan. Silakan coba kembali nanti." }, { status: 503 });
   }
   const visibilityKey = "sml:" + model.id;
   const settingsKey = visibilityKey + ":" + resolution;
