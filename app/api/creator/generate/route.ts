@@ -126,10 +126,7 @@ function safeProviderFailureMessage(payload:any) {
   const candidates=[payload?.error_message,payload?.message,payload?.error,payload?.reason,payload?.data?.error_message,payload?.data?.message,payload?.data?.error,payload?.data?.reason,payload?.result?.message,payload?.result?.error];
   const raw=String(candidates.find(value=>typeof value==="string"&&value.trim())||"").trim().slice(0,1000);
   if(!raw)return fallbackProviderFailureMessage("");
-  const unsafe=/https?:\/\/|api[_ -]?key|authorization|bearer\s|x-sml-key|api\.smlgen|localhost|127\.0\.0\.1|stack.?trace|traceback|\b(job_id|task_id|request_id|provider)\s*[:=]/i.test(raw);
-  const cleaned=raw.replace(/https?:\/\/\S+/gi,"").replace(/\bSML(?:GEN1)?\b/gi,"layanan video").replace(/\b(?:provider|endpoint)\b/gi,"layanan").replace(/\s+/g," ").trim();
-  if(unsafe||cleaned.length<5||cleaned.length>500)return fallbackProviderFailureMessage(raw);
-  return cleaned;
+  return fallbackProviderFailureMessage(raw);
 }
 function isUncertainSubmissionError(error: any) {
   const status = Number(error?.status || 0);
@@ -379,7 +376,7 @@ export async function GET(req: NextRequest) {
     .eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
   if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
-  if (job.status === "failed") return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: job.error_message || "Video belum berhasil diproses." } });
+  if (job.status === "failed") return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: safeCustomerError({ message: job.error_message }) } });
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
   const options = job.generation_options || {};
