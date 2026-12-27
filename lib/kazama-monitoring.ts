@@ -203,5 +203,5 @@ export function monitoringEventMessage(
     return lines.join("\n");
   }
 
-  return "📋 AKTIVITAS KAZAMA AI\nWaktu: " + when + "\nReferensi: " + String(row.source_id || row.id || "—");
+  return "📋 AKTIVITAS KAZAMA AI\nWaktu: " + when + "\nReferensi: " + formatMonitoringReference(row.source_id || row.id);
 }
