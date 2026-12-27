@@ -25,8 +25,8 @@ function customerSafeTelegramError(value:any){
  if(/timeout|timed out|melewati batas waktu|aborterror/i.test(raw))return "Permintaan terlalu lama mendapat respons. Silakan coba lagi beberapa saat.";
  if(/failed to get http url content/i.test(raw))return "File hasil belum dapat diambil untuk pengiriman. Sistem akan mencoba lagi otomatis.";
  if(/moderation|content.?policy|safety.?filter|public.?figure|celebrity|artist|sensitive.?scene|face|facial|motion.?reference|reference.?motion|tokoh publik|artis|adegan sensitif|wajah|gerakan acuan|nsfw|minor|under.?age|child|children|teen|sexual|nudity|explicit|inappropriate|policy.?violation|blocked.?content|unsafe.?content|anak.?anak|di bawah umur|bawah umur|wajah ditolak|subjek terdeteksi|pemeriksaan keamanan/i.test(raw))return "Permintaan ditolak oleh pemeriksaan keamanan. Hindari nama artis atau tokoh publik, adegan sensitif, serta foto wajah atau gerakan acuan yang tidak diizinkan. Ubah prompt atau referensi, lalu coba lagi.";
- if(/maintenance|maintainance|server sedang|sedang perawatan|service unavailable|temporarily unavailable|layanan sedang tidak tersedia|http\s*503|\b503\b|overload/i.test(raw))return "Layanan video KAZAMA sedang mengalami gangguan sementara.";
- return "Permintaan video belum berhasil diproses. Coba periksa prompt dan foto referensi, lalu ulangi. Jika tetap gagal, hubungi admin KAZAMA AI.";
+ if(/maintenance|maintainance|server sedang|sedang perawatan|service unavailable|temporarily unavailable|layanan sedang tidak tersedia|http\s*503|\b503\b|overload/i.test(raw))return "Layanan video KAZAMA AI sedang mengalami gangguan sementara.";
+ return "Permintaan video belum berhasil diproses oleh KAZAMA AI. Coba periksa prompt dan foto referensi, lalu ulangi. Jika tetap gagal, hubungi admin KAZAMA AI.";
 }
 function dbAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
