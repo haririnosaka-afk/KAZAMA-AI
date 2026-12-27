@@ -205,7 +205,7 @@ export default function CustomerVideoGeneratorPage() {
         const job=state.job||{},value=Number(job.progress);
         const next=(job.status==="completed"||job.status==="succeeded")&&job.url?100:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
         setProgress(next);
-        setStatus(next>=99?"Menunggu hasil dari provider...":"Video sedang diproses...");
+        setStatus(next>=99?"Menyiapkan hasil video KAZAMA AI...":"Video sedang diproses...");
         if((job.status==="completed"||job.status==="succeeded")&&job.url){setProgress(100);setResultUrl(job.url);setStatus("Video berhasil dibuat dan siap diputar.");return;}
         if(job.status==="failed")throw new Error(job.error||"Video gagal dibuat. Pengembalian saldo diproses otomatis jika biaya telah terpotong.");
       }
