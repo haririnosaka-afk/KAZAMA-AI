@@ -56,6 +56,13 @@ export function formatRupiah(value: unknown) {
   return (amount < 0 ? "-Rp" : "Rp") + Math.abs(amount).toLocaleString("id-ID");
 }
 
+export function formatMonitoringReference(value: unknown) {
+  const raw = String(value || "").trim();
+  if (!raw) return "KZ-••••";
+  const suffix = raw.replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase();
+  return "KZ-••••" + (suffix ? "-" + suffix : "");
+}
+
 export function formatMonitoringTime(value: unknown) {
   const date = value ? new Date(String(value)) : new Date();
   if (!Number.isFinite(date.getTime())) return "—";
@@ -130,39 +137,48 @@ export function monitoringEventMessage(
       cancel: "TRANSAKSI DIBATALKAN",
       expired: "TRANSAKSI KEDALUWARSA"
     };
-    lines.push("💳 LOG TOPUP KAZAMA AI");
-    lines.push("Status: " + (labels[status] || "PEMBARUAN TRANSAKSI"));
-    lines.push("Akun: " + account);
-    lines.push("Nominal pembayaran: " + formatRupiah(payload.amount_idr));
+    lines.push("💳 TOPUP SALDO KAZAMA AI");
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("Status       : " + (labels[status] || "PEMBARUAN TRANSAKSI"));
+    lines.push("Akun         : " + account);
+    lines.push("Pembayaran   : " + formatRupiah(payload.amount_idr));
     if (payload.credit_amount_idr !== null && payload.credit_amount_idr !== undefined) {
-      lines.push("Saldo masuk: " + formatRupiah(payload.credit_amount_idr));
+      lines.push("Saldo masuk  : " + formatRupiah(payload.credit_amount_idr));
     }
-    lines.push("Sumber: " + (String(payload.source || "").toLowerCase() === "telegram" ? "Bot Telegram" : "Website"));
-    lines.push("Transaksi: " + String(payload.transaction_id || row.source_id || "—"));
-    lines.push("Waktu: " + when);
+    lines.push("Sumber       : " + (String(payload.source || "").toLowerCase() === "telegram" ? "Telegram" : "Website"));
+    lines.push("Waktu        : " + when);
+    lines.push("Referensi    : " + formatMonitoringReference(payload.transaction_id || row.source_id));
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("Laporan transaksi KAZAMA AI");
     return lines.join("\n");
   }
 
   if (event.startsWith("manual_topup_")) {
     const status = event.replace("manual_topup_", "");
     const labels: Record<string, string> = { pending: "TOPUP MENUNGGU PEMERIKSAAN", approved: "TOPUP DISETUJUI", rejected: "TOPUP DITOLAK" };
-    lines.push("💳 LOG TOPUP MANUAL KAZAMA AI");
-    lines.push("Status: " + (labels[status] || "PEMBARUAN TOPUP"));
-    lines.push("Akun: " + account);
-    lines.push("Nominal: " + formatRupiah(payload.amount_idr));
-    lines.push("Metode: " + String(payload.payment_method || "Manual"));
-    lines.push("Waktu: " + when);
-    lines.push("Referensi: " + String(payload.request_id || row.source_id || "—").slice(0, 24));
+    lines.push("💳 TOPUP MANUAL KAZAMA AI");
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("Status       : " + (labels[status] || "PEMBARUAN TOPUP"));
+    lines.push("Akun         : " + account);
+    lines.push("Nominal      : " + formatRupiah(payload.amount_idr));
+    lines.push("Metode       : " + String(payload.payment_method || "Manual"));
+    lines.push("Waktu        : " + when);
+    lines.push("Referensi    : " + formatMonitoringReference(payload.request_id || row.source_id));
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("Laporan transaksi KAZAMA AI");
     return lines.join("\n");
   }
 
   if (event === "ledger_refund" || event === "ledger_adjustment") {
-    lines.push("💳 LOG MUTASI SALDO KAZAMA AI");
-    lines.push("Status: " + (event === "ledger_refund" ? "REFUND / SALDO DIKEMBALIKAN" : "PENYESUAIAN SALDO ADMIN"));
-    lines.push("Akun: " + account);
-    lines.push("Nominal: " + formatRupiah(payload.amount_idr));
-    lines.push("Waktu: " + when);
-    lines.push("Referensi: " + String(payload.reference_id || row.source_id || "—").slice(0, 24));
+    lines.push(event === "ledger_refund" ? "↩️ PENGEMBALIAN SALDO" : "💳 PENYESUAIAN SALDO");
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("Status       : " + (event === "ledger_refund" ? "REFUND BERHASIL" : "PENYESUAIAN ADMIN"));
+    lines.push("Akun         : " + account);
+    lines.push("Nominal      : " + formatRupiah(payload.amount_idr));
+    lines.push("Waktu        : " + when);
+    lines.push("Referensi    : " + formatMonitoringReference(payload.reference_id || row.source_id));
+    lines.push("━━━━━━━━━━━━━━━━━━");
+    lines.push("Mutasi saldo KAZAMA AI");
     return lines.join("\n");
   }
 
@@ -174,7 +190,7 @@ export function monitoringEventMessage(
     lines.push("Nominal: " + formatRupiah(payload.amount_idr));
     lines.push("Metode: " + String(payload.payout_method || "—").toUpperCase());
     lines.push("Waktu: " + when);
-    lines.push("Referensi: " + String(payload.withdrawal_id || row.source_id || "—").slice(0, 24));
+    lines.push("Referensi: " + formatMonitoringReference(payload.withdrawal_id || row.source_id));
     return lines.join("\n");
   }
 
@@ -183,7 +199,7 @@ export function monitoringEventMessage(
     lines.push("Affiliate: " + account);
     lines.push("Komisi: " + formatRupiah(payload.amount_idr));
     lines.push("Waktu: " + when);
-    lines.push("Referensi: " + String(payload.commission_id || row.source_id || "—").slice(0, 24));
+    lines.push("Referensi: " + formatMonitoringReference(payload.commission_id || row.source_id));
     return lines.join("\n");
   }
 
