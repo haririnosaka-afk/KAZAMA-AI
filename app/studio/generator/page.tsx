@@ -12,6 +12,7 @@ type Model = {
   creator?: boolean; qualities?: Array<"480p" | "720p" | "1080p">; default_quality?: "480p" | "720p" | "1080p"; retail_price?: Record<string, number>;
 };
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const safeCreatorFailure = () => "Video belum berhasil diproses oleh KAZAMA AI. Silakan coba kembali beberapa saat lagi. Jika saldo terpotong, pengembalian akan diproses otomatis.";
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
 const MODEL_GUIDES: Record<string,string> = {
   wan3_ref_720p_30s: "Isi prompt dan tambahkan minimal satu referensi: foto dan/atau video gerakan. Durasi hasil ditambah total durasi video referensi maksimal 30 detik.",
@@ -209,7 +210,7 @@ export default function CustomerVideoGeneratorPage() {
         if(job.status==="failed")throw new Error(job.error||"Video gagal dibuat. Pengembalian saldo diproses otomatis jika biaya telah terpotong.");
       }
       setProgress(99);setStatus("Masih diproses, mohon tunggu. Buka Riwayat untuk melihat pembaruan terbaru.");
-    }catch(reason){setError(reason instanceof Error?reason.message:"Video belum berhasil diproses.");setStatus("");}
+    }catch(reason){setError(isCreator?safeCreatorFailure():"Video belum berhasil diproses.");setStatus("");}
     finally{setBusy(false);}
   }
 
