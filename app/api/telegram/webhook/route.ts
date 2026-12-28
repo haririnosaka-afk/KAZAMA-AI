@@ -934,6 +934,11 @@ async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"i
 async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) {
  const model=POSBOT_MODELS.find(x=>x.id===String(flow.model_id||""));
  if(!model) throw new Error("Model tidak tersedia.");
+ if(!(await isModelVisible(model.id))){
+  await saveFlow(telegramId,chatId,null);
+  await sayVideoGenerator(chatId,"Model ini sedang tidak tersedia. Pilih model lain untuk melanjutkan.",{inline_keyboard:[[{text:"Pilih Model",callback_data:"open_video"}],[{text:"Menu Utama",callback_data:"open_menu"}]]});
+  return;
+ }
  const account=await telegramAccount(telegramId);
  const admin=account.isAdmin===true;
  const balance=Math.max(0,Number(account.credits||0));
