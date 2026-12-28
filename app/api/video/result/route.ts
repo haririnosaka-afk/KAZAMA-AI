@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
 import { verifyVideoShareToken } from "@/lib/video-share-token";
+import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -103,6 +104,24 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
     }
 
+    const rangeRequest = req.headers.get("range");
+    const sylnPath = String(job.generation_options?.syln_result_path || "");
+    if (sylnPath) {
+      const stored = await readSylnVideo(sylnPath, rangeRequest);
+      if (stored) {
+        const headers = new Headers({
+          "Content-Type": stored.contentType,
+          "Content-Length": String(stored.contentLength),
+          "Cache-Control": "private, no-store, max-age=0, no-transform",
+          "Accept-Ranges": "bytes",
+          "Content-Disposition": 'inline; filename="kazama-video.mp4"',
+          "X-Content-Type-Options": "nosniff"
+        });
+        if (stored.contentRange) headers.set("Content-Range", stored.contentRange);
+        return new NextResponse(stored.body, { status: stored.status, headers });
+      }
+    }
+
     // Backward compatibility for older jobs whose result was stored before direct-provider delivery.
     const storedPath = String(job.generation_options?.result_storage_path || "");
     if (storedPath) {
@@ -122,9 +141,7 @@ export async function GET(req: NextRequest) {
     }
 
     const headers = new Headers();
-    const range = req.headers.get("range");
-    if (range) headers.set("Range", range);
-
+    // Fetch the complete result once so KAZAMA can persist it in its own storage.
     let upstream = await fetchVideo(source, headers);
     let finalUrl = upstream.url || source;
     let finalHost = "";
@@ -171,6 +188,48 @@ export async function GET(req: NextRequest) {
     if (finalHost !== "cdn.posbot.web.id" && !finalHost.endsWith(".posbot.web.id")) {
       await upstream.body.cancel().catch(() => undefined);
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 502 });
+    }
+
+    const sourceType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    const declaredBytes = Number(upstream.headers.get("content-length") || 0);
+    if (upstream.body && (sourceType.startsWith("video/") || sourceType === "application/octet-stream") && declaredBytes > 0 && declaredBytes <= 300 * 1024 * 1024) {
+      const bytes = await upstream.arrayBuffer();
+      if (bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
+        try {
+          const saved = await storeSylnVideo(id, bytes, sourceType);
+          const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
+          const { error: saveError } = await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: new Date().toISOString() })
+            .eq("id", id).eq("user_id", userId).eq("status", "succeeded");
+          if (saveError) throw saveError;
+          const all = new Uint8Array(bytes);
+          let output = all;
+          let status = 200;
+          const range = rangeRequest;
+          const headers = new Headers({
+            "Content-Type": saved.contentType,
+            "Cache-Control": "private, no-store, max-age=0, no-transform",
+            "Accept-Ranges": "bytes",
+            "Content-Disposition": 'inline; filename="kazama-video.mp4"',
+            "X-Content-Type-Options": "nosniff"
+          });
+          if (range) {
+            const match = /^bytes=(\\d*)-(\\d*)$/.exec(range.trim());
+            if (match) {
+              const start = match[1] ? Number(match[1]) : Math.max(0, all.length - Number(match[2] || 0));
+              const end = match[2] ? Math.min(all.length - 1, Number(match[2])) : all.length - 1;
+              if (start > end || start >= all.length) return new NextResponse(null, { status: 416, headers: { "Content-Range": "bytes */" + all.length } });
+              output = all.slice(start, end + 1);
+              status = 206;
+              headers.set("Content-Range", "bytes " + start + "-" + end + "/" + all.length);
+            }
+          }
+          headers.set("Content-Length", String(output.byteLength));
+          return new NextResponse(output, { status, headers });
+        } catch (error) {
+          console.warn("[KAZAMA] Syln result storage could not be confirmed; protected proxy fallback is active.");
+          upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
+        }
+      }
     }
 
     const responseHeaders = new Headers({
