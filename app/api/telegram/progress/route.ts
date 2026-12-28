@@ -152,7 +152,7 @@ export async function GET(req:NextRequest) {
   const {data:smlJobs,error:smlError}=await db.from("generation_jobs")
     .select("id,user_id,model,status,generation_options,created_at")
     .eq("provider","kupe_sml").eq("source","telegram")
-    .in("status",["submitted","queued","processing","succeeded","failed"])
+    .in("status",["submitted","queued","processing"])
     .gte("created_at",new Date(Date.now()-7*24*60*60*1000).toISOString()).order("created_at",{ascending:true}).limit(10);
   if(smlError) {
     console.error("[KAZAMA TELEGRAM] SML progress records could not be loaded.");
