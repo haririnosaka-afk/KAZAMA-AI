@@ -220,7 +220,9 @@ export async function POST(req: NextRequest) {
     // New jobs use the provider's URL directly; no result video is stored in Supabase.
     const legacyPath = String(options.result_storage_path || "");
     if (!legacyPath) {
-      if (!options._kazama_telegram_video_sent_at && telegramDeliveryAttempts < 5) {
+      if (options._kazama_telegram_video_sent_at || options._kazama_telegram_large_link_sent_at) {
+        await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "succeeded");
+      } else if (telegramDeliveryAttempts < 5) {
         telegramDeliveryAttempts++;
         if (await deliverTelegramVideo(db, job, String(job.result_url))) retried++;
         await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "succeeded");
@@ -269,7 +271,12 @@ export async function POST(req: NextRequest) {
         if (job.status === "succeeded" && job.result_url) {
           if (!options.syln_result_path && smlSylnStorageAttempts >= 1) continue;
           if (!options.syln_result_path) smlSylnStorageAttempts++;
-          await deliverSmlTelegramResultLink(db, job);
+          try {
+            await deliverSmlTelegramResultLink(db, job);
+          } finally {
+            await db.from("generation_jobs").update({ updated_at: new Date().toISOString() })
+              .eq("id", job.id).eq("provider", "kupe_sml").eq("status", "succeeded");
+          }
           continue;
         }
         if (!remoteId && job.status === "submission_unknown") {
