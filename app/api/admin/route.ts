@@ -26,7 +26,7 @@ async function requireAdmin() {
 }
 
 function neutralizeProviderIds(value: any): any {
-  if (typeof value === "string") return value.replace(/\\bsml:/gi, "creator:");
+  if (typeof value === "string") return value.replace(/sml:/gi, "creator:");
   if (Array.isArray(value)) return value.map(neutralizeProviderIds);
   if (value && typeof value === "object") {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, neutralizeProviderIds(item)]));
