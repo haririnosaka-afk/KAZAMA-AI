@@ -116,6 +116,8 @@ export default function AdminMonitoringPage() {
         </article>)}
       </div>
 
+      {data.summary.submission_unknown_jobs > 0 && <p className="notice" role="alert">Ada {data.summary.submission_unknown_jobs} pekerjaan yang hasil pengiriman awalnya belum dapat dipastikan. Jangan kirim ulang otomatis atau mengembalikan saldo sebelum riwayat transaksi diperiksa agar tidak terjadi pekerjaan ganda.</p>}
+
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Status tujuan Telegram</h2>
         <article style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
