@@ -213,7 +213,7 @@ export async function GET(req: NextRequest) {
             "X-Content-Type-Options": "nosniff"
           });
           if (range) {
-            const match = /^bytes=(\\d*)-(\\d*)$/.exec(range.trim());
+            const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
             if (match) {
               const start = match[1] ? Number(match[1]) : Math.max(0, all.length - Number(match[2] || 0));
               const end = match[2] ? Math.min(all.length - 1, Number(match[2])) : all.length - 1;
