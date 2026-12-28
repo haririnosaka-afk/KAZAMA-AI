@@ -1070,17 +1070,21 @@ async function startKupeFlow(chatId:number,telegramId:number,id:string){
 async function showKupeConfirmation(chatId:number,telegramId:number,flow:any) {
  const m=getCreatorModel(String(flow.model_id||""));if(!m)throw new Error("Model tidak tersedia.");
  const account=await telegramAccount(telegramId);
- const cost=account.isAdmin?0:Number(flow.price||0);
+ const quality=String(flow.quality||m.defaultQuality);
+ const latestPrice=await currentSmlPrice(m.id,quality,Number(m.retailPrice[quality]||0));
+ const displayName=await currentDisplayName("sml:"+m.id,m.label||m.label);
+ const cost=account.isAdmin?0:latestPrice;
  const refs=flow.refs||{};
  const prompt=String(flow.prompt||"");
  const promptInfo=!prompt?"\nPrompt: Belum diisi":flow.prompt_from_file
   ?"\nPrompt dari file: "+String(flow.prompt_file_name||"prompt.txt")+" ("+prompt.length.toLocaleString("id-ID")+" karakter)\n\nISI PROMPT\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt)
   :"\n\nPROMPT\n"+(prompt.length>1200?prompt.slice(0,1200)+"…":prompt);
- const message="KONFIRMASI GENERATE VIDEO\n\nModel: "+String(flow.label||m.label)+
+ const message="KONFIRMASI GENERATE VIDEO\n\nModel: "+displayName+
   "\nDurasi: "+Number(flow.duration||0)+" detik\nRasio: "+String(flow.aspect||m.defaultAspect)+
   "\nHarga: "+(account.isAdmin?"Gratis untuk admin":"Rp"+cost.toLocaleString("id-ID"))+
   "\nReferensi: "+((refs.images||[]).length+(refs.videos||[]).length+(refs.audios||[]).length)+" file"+
   promptInfo+"\n\nSaldo hanya dipotong setelah menekan Buat Video.";
+ await saveFlow(telegramId,chatId,{...flow,label:displayName,price:latestPrice,step:"confirm"});
  await sayVideoGenerator(chatId,message,{inline_keyboard:[
   [{text:"Buat Video",callback_data:"kupe_confirm"}],
   [{text:"Ubah Input",callback_data:"kupe_back_prompt"}],
@@ -1727,9 +1731,16 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
     if(!f||f.provider!=="kupe_sml"||f.step!=="confirm")throw new Error("Konfirmasi tidak berlaku.");
     const m=getCreatorModel(String(f.model_id||""));
     if(!m)throw new Error("Model tidak tersedia.");
-    const latestPrice=await currentSmlPrice(m.id,String(f.quality||m.defaultQuality),Number(m.retailPrice[String(f.quality||m.defaultQuality)]||0));
-    if(Number(f.price||0)!==latestPrice){
-      const refreshed={...f,price:latestPrice};
+    if(!(await isModelVisible("sml:"+m.id))){
+      await saveFlow(telegramId,chatId,null);
+      await sayVideoGenerator(chatId,"Model ini sedang tidak tersedia. Pilih model lain untuk melanjutkan.",{inline_keyboard:[[{text:"Pilih Model",callback_data:"open_video"}],[{text:"Menu Utama",callback_data:"open_menu"}]]});
+      return;
+    }
+    const quality=String(f.quality||m.defaultQuality);
+    const latestPrice=await currentSmlPrice(m.id,quality,Number(m.retailPrice[quality]||0));
+    const latestName=await currentDisplayName("sml:"+m.id,f.label||m.label);
+    if(Number(f.price||0)!==latestPrice||String(f.label||"")!==latestName){
+      const refreshed={...f,price:latestPrice,label:latestName};
       await saveFlow(telegramId,chatId,refreshed);
       await showKupeConfirmation(chatId,telegramId,refreshed);
       return;
