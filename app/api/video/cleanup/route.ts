@@ -52,7 +52,7 @@ async function ensureResultStoredInSyln(db: any, job: any, provider: "posbot" | 
   const access = provider === "posbot"
     ? createVideoShareToken(String(job.id), String(job.user_id))
     : createSmlVideoShareToken(String(job.id), String(job.user_id));
-  const route = provider === "posbot" ? "/api/video/result" : "/api/creator/result";
+  const route = "/api/studio/result";
   const resultUrl = "https://kazamaai.my.id" + route + "?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
   // The authenticated result proxy downloads and stores the complete video in
   // Syln before returning this tiny byte range. This keeps result persistence
