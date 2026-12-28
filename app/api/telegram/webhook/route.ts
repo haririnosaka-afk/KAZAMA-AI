@@ -1089,8 +1089,9 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const videoReferenceDuration=(Array.isArray(flow.video_reference_durations)?flow.video_reference_durations:[]).reduce((sum:number,value:any)=>sum+(Number(value)||0),0);
  const videoRefs=Array.isArray(flow.refs?.videos)?flow.refs.videos:[];
  const videoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
- if(m.id==="seedance26_flash_vip"&&videoRefs.length>0&&(videoDurations.length!==videoRefs.length||videoDurations.some((value:number)=>value<=0)))throw new Error("Durasi video referensi belum dapat diverifikasi. Hapus lalu kirim ulang sebagai Video Telegram, bukan Dokumen.");
- if(m.maxVideoReferenceSeconds&&videoReferenceDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
+ if((m.id==="seedance26_flash_vip"||m.maxVideoReferenceSecondsPerFile)&&videoRefs.length>0&&(videoDurations.length!==videoRefs.length||videoDurations.some((value:number)=>value<=0)))throw new Error("Durasi video referensi belum dapat diverifikasi. Hapus lalu kirim ulang sebagai Video Telegram, bukan Dokumen.");
+ if(m.maxVideoReferenceSecondsPerFile&&videoDurations.some((value:number)=>value>m.maxVideoReferenceSecondsPerFile!))throw new Error("Setiap video referensi maksimal "+m.maxVideoReferenceSecondsPerFile+" detik untuk model ini.");
+ if(!m.maxVideoReferenceSecondsPerFile&&m.maxVideoReferenceSeconds&&videoReferenceDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
  const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const idem=String(flow.request_idempotency_key||crypto.randomUUID());
  const headers={"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem};
@@ -1372,10 +1373,13 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const field=kind==="image"?"images":kind==="video"?"videos":"audios";const max=Number(kind==="image"?m.maxImages:kind==="video"?m.maxVideos:m.maxAudios);const list=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
     if(list.length>=max)throw new Error("Batas "+kind+" sudah tercapai untuk model ini.");
     const videoDuration=kind==="video"?Number(message.video?.duration||message.video_note?.duration||message.animation?.duration||message.document?.duration||0):0;
+    const audioDuration=kind==="audio"?Number(message.audio?.duration||message.voice?.duration||message.document?.duration||0):0;
     if(kind==="video"&&m.id==="seedance26_flash_vip"&&!videoDuration)throw new Error("Durasi video referensi belum dapat diverifikasi. Kirim video sebagai Video Telegram, bukan Dokumen.");
+    if(kind==="video"&&m.maxVideoReferenceSecondsPerFile&&(!videoDuration||videoDuration>m.maxVideoReferenceSecondsPerFile))throw new Error("Setiap video referensi maksimal "+m.maxVideoReferenceSecondsPerFile+" detik. Kirim video dengan durasi yang dapat dibaca Telegram.");
+    if(kind==="audio"&&m.maxAudioReferenceSecondsPerFile&&(!audioDuration||audioDuration>m.maxAudioReferenceSecondsPerFile))throw new Error("Setiap audio referensi maksimal "+m.maxAudioReferenceSecondsPerFile+" detik. Kirim audio dengan durasi yang dapat dibaca Telegram.");
     const priorVideoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
     const nextVideoDuration=priorVideoDurations.reduce((sum:number,value:number)=>sum+value,0)+videoDuration;
-    if(kind==="video"&&m.maxVideoReferenceSeconds&&videoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
+    if(kind==="video"&&!m.maxVideoReferenceSecondsPerFile&&m.maxVideoReferenceSeconds&&videoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
     await removeTrackedGeneratorMessage(chatId);
     const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\n"+kind.toUpperCase()+"\n"+telegramProgressBar(5));
     const mid=Number(progress?.result?.message_id||0);let url="";let pct=5;
