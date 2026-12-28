@@ -12,11 +12,11 @@ function extractSmlResultUrl(value: any): string {
 }
 async function fetchSmlStatus(taskId: string) {
   const key = String(process.env.SML_API_KEY || "").trim();
-  if (!key) throw new Error("SML status credentials unavailable");
+  if (!key) throw new Error("Status credentials unavailable");
   const response = await fetchWithRetry(SML_BASE + "/status/" + encodeURIComponent(taskId), {
     headers: { Accept: "application/json", "X-SML-Key": key }, cache: "no-store"
   }, { attempts: 2, timeoutMs: 20000, baseDelayMs: 1000 });
-  if (!response.ok) throw new Error("SML status unavailable");
+  if (!response.ok) throw new Error("Status check unavailable");
   return response.json();
 }
 async function replaySmlSubmission(job: any) {
@@ -30,7 +30,7 @@ async function replaySmlSubmission(job: any) {
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-SML-Key": key, "Idempotency-Key": idempotency },
     body: JSON.stringify(payload), cache: "no-store"
   }, { attempts: 2, timeoutMs: 25000, baseDelayMs: 1200 });
-  if (!response.ok) throw new Error("SML submission reconciliation unavailable");
+  if (!response.ok) throw new Error("Submission reconciliation unavailable");
   return response.json();
 }
 
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
           continue;
         }
       } catch (error) {
-        console.error("[KAZAMA] Provider recovery check deferred", error);
+        console.error("[KAZAMA] Video recovery check deferred");
       }
       continue;
     }
@@ -162,7 +162,7 @@ export async function POST(req: NextRequest) {
     .eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"])
     .order("updated_at", { ascending: true }).limit(3);
   if (smlQueryError) {
-    console.error("[KAZAMA] Background video monitor could not load SML jobs", smlQueryError);
+    console.error("[KAZAMA] Background video monitor could not load jobs");
   } else {
     for (const job of smlJobs || []) {
       try {
@@ -249,7 +249,7 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         await db.from("generation_jobs").update({ updated_at: new Date().toISOString() })
           .eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"]);
-        console.error("[KAZAMA] Background SML job check deferred", { jobId: job.id, error });
+        console.error("[KAZAMA] Background job check deferred", { jobId: job.id, errorName: error instanceof Error ? error.name : "UnknownError" });
       }
     }
   }
