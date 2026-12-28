@@ -1178,13 +1178,13 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
      const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",headers);
      fileDelivered=!delivery?.largeLink;
     }catch(deliveryError){
-     console.error("[KAZAMA TELEGRAM] video file delivery failed",deliveryError);
+     console.error("[KAZAMA TELEGRAM] video file delivery failed",{errorName:deliveryError instanceof Error?deliveryError.name:"UnknownError"});
     }
     try{
      await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
      resultLinkDelivered=true;
     }catch(linkError){
-     console.error("[KAZAMA TELEGRAM] KAZAMA result link delivery deferred",linkError);
+     console.error("[KAZAMA TELEGRAM] KAZAMA result link delivery deferred",{errorName:linkError instanceof Error?linkError.name:"UnknownError"});
     }
    }
    await saveFlow(telegramId,chatId,null);
