@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
+import { CREATOR_MODELS } from "@/lib/creator-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -15,6 +17,12 @@ export async function GET() {
     const disabled = (data || []).filter((row: any) => row.is_enabled === false).map((row: any) => String(row.model_id));
     return NextResponse.json({ ok: true, disabled }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return NextResponse.json({ ok: true, disabled: [] }, { headers: { "Cache-Control": "no-store" } });
+    // Fail closed: if visibility settings cannot be read, hide every catalog item
+    // instead of accidentally exposing models that an administrator disabled.
+    const disabled = [
+      ...POSBOT_MODEL_CATALOG.map((model) => model.id),
+      ...CREATOR_MODELS.map((model) => "sml:" + model.id)
+    ];
+    return NextResponse.json({ ok: false, disabled, error: "Pengaturan model sementara tidak tersedia." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
