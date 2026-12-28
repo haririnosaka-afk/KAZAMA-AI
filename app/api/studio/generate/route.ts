@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     const db = adminDb();
     const { data: job, error } = await db.from("generation_jobs").select("provider").eq("id", id).maybeSingle();
     if (error || !job) return NextResponse.json({ ok: false, error: "Pekerjaan tidak ditemukan." }, { status: 404 });
+    if (job.provider !== "kupe_sml" && job.provider !== "posbot") return NextResponse.json({ ok: false, error: "Pekerjaan tidak ditemukan." }, { status: 404 });
     const response = job.provider === "kupe_sml" ? await getCreatorVideo(req) : await getStudioVideo(req);
     const payload = await response.json().catch(() => ({}));
     if (payload?.job?.url) payload.job.url = "/api/studio/result?id=" + encodeURIComponent(id);
