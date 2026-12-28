@@ -61,7 +61,7 @@ export async function migrateProviderInputUrl(userId: string, namespace: "posbot
     const access = String(url.searchParams.get("access") || "");
     if (kind !== namespace || !key.startsWith("inputs/" + userId + "/" + namespace + "/") ||
         !readUniverseUploadToken(access, key, kind)) throw new Error("Invalid KAZAMA reference URL");
-    const signedUrl = presignSylnGetUrl(key, 3600);
+    const signedUrl = presignSylnGetUrl(key, 21600);
     const check = await fetch(signedUrl, { method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000) });
     if (!check.ok) throw new Error("Syln reference is not downloadable");
     await check.body?.cancel().catch(() => undefined);
@@ -78,7 +78,7 @@ export async function migrateProviderInputUrl(userId: string, namespace: "posbot
   const contentType = String(response.headers.get("content-type") || "application/octet-stream").split(";")[0].toLowerCase();
   const fileName = path.split("/").pop() || (crypto.randomUUID() + ".bin");
   const saved = await storeSylnInput(userId, namespace, fileName, bytes, contentType);
-  const signedUrl = presignSylnGetUrl(saved.path, 3600);
+  const signedUrl = presignSylnGetUrl(saved.path, 21600);
   const check = await fetch(signedUrl, { method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000) });
   if (!check.ok) throw new Error("Syln reference is not downloadable");
   await check.body?.cancel().catch(() => undefined);
