@@ -140,66 +140,6 @@ function readSmlPrice(payload: any, type: string, resolution: string) {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
-function normalizeSmlType(value: unknown) {
-  return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function collectSmlTypeValues(value: any, output: string[] = [], depth = 0): string[] {
-  if (depth > 6 || value == null) return output;
-  if (typeof value === "string") {
-    if (value.trim()) output.push(value.trim());
-    return output;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) collectSmlTypeValues(item, output, depth + 1);
-    return output;
-  }
-  if (typeof value === "object") {
-    for (const [key, item] of Object.entries(value)) {
-      if (["type", "id", "name", "model", "model_type", "slug", "key"].includes(key.toLowerCase()) && typeof item === "string") {
-        output.push(item.trim());
-      } else if (typeof item === "object" && item !== null) {
-        collectSmlTypeValues(item, output, depth + 1);
-      }
-    }
-  }
-  return output;
-}
-
-async function isModelEnabled(type: string) {
-  try {
-    const data = await providerRequest("/types", {}, 12000);
-    const list = data?.types ?? data?.data?.types ?? data?.available_types ?? data?.data?.available_types
-      ?? data?.models ?? data?.data?.models;
-    if (Array.isArray(list)) {
-      const values = collectSmlTypeValues(list);
-      // If the endpoint returned an unfamiliar item shape, do not block a valid
-      // model locally; /render remains the authoritative permission check.
-      if (!values.length) {
-        console.warn("[KAZAMA SML] model list shape is unfamiliar; deferring permission check to render", { modelType: type });
-        return true;
-      }
-      const wanted = normalizeSmlType(type);
-      const enabled = values.some((value) => normalizeSmlType(value) === wanted);
-      console.info("[KAZAMA SML] model availability checked", { modelType: type, available: enabled, listedTypes: values.length });
-      return enabled;
-    }
-    if (list && typeof list === "object") {
-      const keys = Object.keys(list);
-      if (!keys.length) return true;
-      const wanted = normalizeSmlType(type);
-      const enabled = keys.some((key) => normalizeSmlType(key) === wanted && list[key] !== false);
-      console.info("[KAZAMA SML] model availability checked", { modelType: type, available: enabled, listedTypes: keys.length });
-      return enabled;
-    }
-    console.warn("[KAZAMA SML] model list missing from /types response; deferring permission check to render", { modelType: type });
-    return true;
-  } catch (error: any) {
-    console.warn("[KAZAMA SML] model availability check could not be completed; continuing to submission", { modelType: type, status: Number(error?.status || 0), message: String(error?.message || "unknown") });
-    return true;
-  }
-}
-
 export async function POST(req: NextRequest) {
   console.info("[KAZAMA SML] generate request received");
   let user: any;
@@ -275,27 +215,6 @@ export async function POST(req: NextRequest) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
   }
-  const modelListed = await isModelEnabled(model.apiType);
-  if (!modelListed) {
-    // /types is informational and may use aliases or a different response shape.
-    // Do not silently reject here; /render is the authoritative permission check.
-    console.warn("[KAZAMA SML] model not matched in /types; deferring to render permission check", { model: model.id });
-  }
-  const configuredPrice = Number(priceSetting?.price_idr);
-  const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
-  let providerCost = catalogPrice.cost;
-  if (model.id === "seedance26_flash_vip") {
-    try {
-      const pricePayload = await providerRequest("/prices", {}, 12000);
-      providerCost = readSmlPrice(pricePayload, "seedance-2.6-flash", resolution);
-      if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
-    } catch (error: any) {
-      console.error("[KAZAMA SML] Seedance 2.6 Flash price lookup failed", { status: Number(error?.status || 0) });
-      await cleanupInputs(db, { images, videos, audios });
-      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
-    }
-  }
-  const price = { cost: providerCost, retail: retailPrice };
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
