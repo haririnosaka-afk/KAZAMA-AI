@@ -9,7 +9,7 @@ import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type SettingModel = { id: string; name: string; domain: "Universal AI" | "PosBot" | "SML"; default_price_idr: number; visibility_id?: string; display_name_id?: string };
+type SettingModel = { id: string; name: string; domain: "Universal AI" | "Studio Video" | "Creator Video"; default_price_idr: number; visibility_id?: string; display_name_id?: string };
 function settingModels(): SettingModel[] {
   const universal = Object.values(UNIVERSE_VIDEO_MODELS).map((model: any) => ({
     id: "universal:" + model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
@@ -18,7 +18,7 @@ function settingModels(): SettingModel[] {
   }));
   const posbot = POSBOT_MODEL_CATALOG.map(model => ({
     id: model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
-    domain: "PosBot" as const, default_price_idr: model.price_idr
+    domain: "Studio Video" as const, default_price_idr: model.price_idr
   }));
   const sml = CREATOR_MODELS.flatMap(model =>
     model.qualities.map(quality => ({
@@ -28,7 +28,7 @@ function settingModels(): SettingModel[] {
       base_name: model.label,
       quality,
       name: model.label + " · " + quality,
-      domain: "SML" as const,
+      domain: "Creator Video" as const,
       default_price_idr: Number(model.retailPrice[quality] || 0)
     }))
   );
