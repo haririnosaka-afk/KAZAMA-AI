@@ -991,7 +991,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  if(!jobId)throw new Error("Permintaan belum dapat dikonfirmasi. Silakan periksa riwayat sebelum mencoba ulang.");
  const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\nModel: "+String(flow.label||model.name)+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10)+"\n\n⏳ Progres akan diperbarui otomatis.");
  const progressMessageId=Number(progressMessage?.result?.message_id||callbackMessageContext.getStore()?.messageId||0);
- await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,model_label:model.name,progress_message_id:progressMessageId,monitor_started_at:Date.now(),last_progress:10});
+ await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,model_label:String(flow.label||model.name),progress_message_id:progressMessageId,monitor_started_at:Date.now(),last_progress:10});
  if(progressMessageId)await rememberTelegramProgressMessage(telegramId,jobId,progressMessageId);
 }
 
@@ -1118,7 +1118,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const jobId=String(data.job_id||"");
  if(!jobId)throw new Error("Status pekerjaan belum dapat dikonfirmasi. Periksa Riwayat sebelum mencoba lagi.");
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,request_idempotency_key:idem,monitor_started_at:Number(flow.monitor_started_at||Date.now())});
- await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\n"+m.label+"\n1%\n"+telegramProgressBar(1)+"\n\nVideo sedang diproses. Status diperbarui otomatis.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
+ await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\n"+String(flow.label||m.label)+"\n1%\n"+telegramProgressBar(1)+"\n\nVideo sedang diproses. Status diperbarui otomatis.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
 }
 
 async function sendKupeResultLink(chatId:number,origin:string,jobId:string,userId:string){
