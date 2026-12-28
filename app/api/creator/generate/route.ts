@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
 import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
-import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
+import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -215,9 +215,9 @@ export async function POST(req: NextRequest) {
   const duration = Number(body.duration);
   const resolution = String(body.resolution || "");
   const aspect = String(body.aspect_ratio || model.defaultAspect || "9:16");
-  const images = Array.isArray(body.images) ? body.images.map(String) : [];
-  const videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
-  const audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
+  let images = Array.isArray(body.images) ? body.images.map(String) : [];
+  let videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
+  let audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
   const catalogPrice = getCreatorPrice(model, resolution);
   if (!prompt || prompt.length > model.promptMax) return NextResponse.json({ ok: false, error: "Prompt wajib diisi dan harus sesuai batas karakter." }, { status: 400 });
   if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !catalogPrice.cost || !catalogPrice.retail) {
@@ -233,12 +233,27 @@ export async function POST(req: NextRequest) {
       const parsed = new URL(raw);
       const key = String(parsed.searchParams.get("key") || "");
       const access = String(parsed.searchParams.get("access") || "");
-      const valid = parsed.protocol === "https:" && parsed.hostname === "kazamaai.my.id" &&
+      const validSyln = parsed.protocol === "https:" && parsed.hostname === "kazamaai.my.id" &&
         parsed.pathname === "/api/media/input" && parsed.searchParams.get("kind") === "kupe-sml" &&
         key.startsWith("inputs/" + user.id + "/kupe-sml/") &&
         verifyUniverseUploadToken(access, user.id, key, "kupe-sml");
-      if (!valid) throw new Error();
+      const marker = "/storage/v1/object/sign/universeai-inputs/";
+      const storageOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
+      const path = parsed.pathname.includes(marker) ? decodeURIComponent(parsed.pathname.slice(parsed.pathname.indexOf(marker) + marker.length)) : "";
+      const validLegacy = parsed.protocol === "https:" && parsed.origin === storageOrigin &&
+        path.startsWith(user.id + "/kupe-sml/") && !path.split("/").includes("..");
+      if (!validSyln && !validLegacy) throw new Error();
     } catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
+  }
+  try {
+    const allRefs = [...images, ...videos, ...audios];
+    const migrated = await Promise.all(allRefs.map((value) => migrateProviderInputUrl(String(user.id), "kupe-sml", value)));
+    images = migrated.slice(0, images.length);
+    videos = migrated.slice(images.length, images.length + videos.length);
+    audios = migrated.slice(images.length + videos.length);
+  } catch {
+    await cleanupInputs(adminDb(), { images, videos, audios });
+    return NextResponse.json({ ok: false, error: "File referensi belum dapat disiapkan. Silakan unggah ulang." }, { status: 502 });
   }
   const db = adminDb();
   try { apiKey(); } catch (error: any) {
