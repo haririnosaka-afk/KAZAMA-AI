@@ -1771,6 +1771,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
   const supplied = req.headers.get("x-telegram-bot-api-secret-token");
+  console.info("[KAZAMA TELEGRAM] webhook POST received", {
+    secretConfigured: Boolean(expected),
+    secretHeaderPresent: Boolean(supplied)
+  });
   if (!expected || supplied !== expected) {
     console.error("[KAZAMA TELEGRAM] webhook rejected: secret missing or mismatched");
     return NextResponse.json({ ok: false }, { status: 401 });
@@ -1780,6 +1784,11 @@ export async function POST(req: NextRequest) {
   let telegramId = 0;
   try {
     const update = await req.json();
+    console.info("[KAZAMA TELEGRAM] update parsed", {
+      updateId: Number(update?.update_id || 0),
+      updateType: update?.message ? "message" : update?.callback_query ? "callback_query" : "other",
+      messageText: update?.message?.text ? String(update.message.text).slice(0, 32) : undefined
+    });
     // Use the canonical public domain for internal KAZAMA API requests.
     const origin = "https://kazamaai.my.id";
 
