@@ -151,7 +151,7 @@ export function presignSylnGetUrl(key: string, expiresSeconds = 3600) {
   const cfg = config();
   const safeExpires = Math.max(60, Math.min(604800, Math.floor(expiresSeconds)));
   const url = objectUrl(cfg.base, cfg.bucket, key);
-  const amzDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, "");
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
   const date = amzDate.slice(0, 8);
   const scope = date + "/" + cfg.region + "/s3/aws4_request";
   const params: Record<string, string> = {
@@ -178,7 +178,7 @@ export function sylnObjectKeyFromUrl(value: string) {
   try {
     const cfg = config();
     const url = new URL(value);
-    const prefix = cfg.base.pathname.replace(/\\/$/, "") + "/" + encodeURIComponent(cfg.bucket) + "/";
+    const prefix = cfg.base.pathname.replace(/\/$/, "") + "/" + encodeURIComponent(cfg.bucket) + "/";
     if (url.origin !== cfg.base.origin || !url.pathname.startsWith(prefix)) return "";
     const key = decodeURIComponent(url.pathname.slice(prefix.length));
     if (!key || key.startsWith("/") || key.split("/").some((part) => part === "..")) return "";
