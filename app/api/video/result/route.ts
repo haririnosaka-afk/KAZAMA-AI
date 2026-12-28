@@ -177,7 +177,7 @@ export async function GET(req: NextRequest) {
         if (stored.contentRange) responseHeaders.set("Content-Range", stored.contentRange);
         return new NextResponse(stored.body, { status: stored.status, headers: responseHeaders });
       } catch (error) {
-        console.error("[KAZAMA] Legacy result migration to Syln failed", error);
+        console.error("[KAZAMA] Legacy result migration to Syln failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
         return NextResponse.json({ ok: false, error: "Hasil video sedang dipindahkan ke penyimpanan utama. Silakan coba kembali." }, { status: 503 });
       }
     }
@@ -273,7 +273,7 @@ export async function GET(req: NextRequest) {
           headers.set("Content-Length", String(output.byteLength));
           return new NextResponse(output, { status, headers });
         } catch (error) {
-          console.error("[KAZAMA] Required Syln persistence failed", error);
+          console.error("[KAZAMA] Required Syln persistence failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
           return NextResponse.json({ ok: false, error: "Hasil video sedang disimpan ke Syln. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
         }
       }
@@ -282,7 +282,7 @@ export async function GET(req: NextRequest) {
     await upstream.body?.cancel().catch(() => undefined);
     return NextResponse.json({ ok: false, error: "Video belum berhasil disimpan ke Syln. Pengiriman hasil ditahan dan dapat dicoba kembali." }, { status: 503 });
   } catch (error) {
-    console.error("[KAZAMA] Provider video proxy failed", error);
+    console.error("[KAZAMA] Video result proxy failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false, error: "Video belum dapat diputar." }, { status: 503 });
   }
 }
