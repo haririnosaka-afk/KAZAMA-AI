@@ -1377,7 +1377,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const nextVideoDuration=priorVideoDurations.reduce((sum:number,value:number)=>sum+value,0)+videoDuration;
     if(kind==="video"&&m.maxVideoReferenceSeconds&&videoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
     await removeTrackedGeneratorMessage(chatId);
-    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\\n\\n"+kind.toUpperCase()+"\\n"+telegramProgressBar(5));
+    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\n"+kind.toUpperCase()+"\n"+telegramProgressBar(5));
     const mid=Number(progress?.result?.message_id||0);let url="";let pct=5;
     const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(mid)updateTelegramUploadProgress(chatId,mid,pct,kind.toUpperCase());},700);
     try{url=await uploadKupeTelegramMedia(telegramId,fileId,kind);}finally{clearInterval(ticker);}
