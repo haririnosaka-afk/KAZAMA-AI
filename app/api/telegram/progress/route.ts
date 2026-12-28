@@ -93,6 +93,30 @@ export async function GET(req:NextRequest) {
       updated++;
       continue;
     }
+    if(DONE.includes(state)&&!url) {
+      const checks=Number(options.completed_without_output_checks||0)+1;
+      if(checks>=3) {
+        const reason="Hasil video belum tersedia setelah beberapa pemeriksaan. Biaya akan dikembalikan jika sudah terpotong.";
+        const {data:transition,error:transitionError}=await db.from("generation_jobs")
+          .update({status:"failed",error_message:reason,generation_options:{...options,completed_without_output_checks:checks,last_provider_status:state,progress:99},updated_at:new Date().toISOString()})
+          .eq("id",job.id).eq("user_id",job.user_id).not("status","in","(failed,completed,succeeded)")
+          .select("token_reference").maybeSingle();
+        if(transitionError) continue;
+        if(transition?.token_reference) {
+          const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:job.user_id,p_reference_id:transition.token_reference,p_reason:"Pengembalian biaya generate video"});
+          if(refundError) console.error("[KAZAMA] Telegram monitor refund needs review",{errorCode:refundError.code||"DatabaseError"});
+        }
+        await cleanupProviderInputFiles(db,job.reference_files);
+        if(chatId>0&&messageId>0) try{await editTelegram(chatId,messageId,"❌ Hasil video belum tersedia. Biaya akan dikembalikan jika sudah terpotong.\\nID riwayat: "+job.id);}catch{}
+        failed++;
+      } else {
+        await db.from("generation_jobs").update({
+          generation_options:{...options,completed_without_output_checks:checks,last_provider_status:state,progress:99,progress_source:"background_monitor"},
+          updated_at:new Date().toISOString()
+        }).eq("id",job.id).eq("user_id",job.user_id).in("status",["queued","pending","submitted","processing","running"]);
+      }
+      continue;
+    }
     if(FAILED.includes(state)) {
       const reason="Video tidak berhasil diproses. Biaya akan dikembalikan jika sudah terpotong.";
       const {data:transition,error:transitionError}=await db.from("generation_jobs")
