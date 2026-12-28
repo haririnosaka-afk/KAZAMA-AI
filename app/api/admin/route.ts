@@ -36,12 +36,27 @@ export async function GET(req: NextRequest) {
     const { db } = await requireAdmin();
     const action = req.nextUrl.searchParams.get("action") || "overview";
     if (action === "users") {
-      const [{ data: profiles, error: pe }, { data: native, error: ne }, { data: linked, error: le }] = await Promise.all([
-        db.from("profiles").select("id,email,display_name,balance,created_at,is_admin").order("created_at", { ascending: false }).limit(500),
-        db.from("telegram_native_accounts").select("user_id,telegram_username,telegram_user_id"),
-        db.from("telegram_account_links").select("user_id,telegram_username,telegram_user_id")
+      const page = Math.max(1, Math.min(100000, Number.parseInt(req.nextUrl.searchParams.get("page") || "1", 10) || 1));
+      const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.nextUrl.searchParams.get("page_size") || "50", 10) || 50));
+      const search = String(req.nextUrl.searchParams.get("search") || "").trim().slice(0, 120);
+      let profileQuery = db.from("profiles")
+        .select("id,email,display_name,balance,created_at,is_admin", { count: "exact" })
+        .order("created_at", { ascending: false });
+      if (search) {
+        const safeSearch = search.replace(/[,%()]/g, " ").replace(/\\s+/g, " ").trim();
+        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(search);
+        if (uuid) profileQuery = profileQuery.eq("id", search);
+        else profileQuery = profileQuery.or("email.ilike.%"+safeSearch+"%,display_name.ilike.%"+safeSearch+"%");
+      }
+      const from = (page - 1) * pageSize;
+      const { data: profiles, error: pe, count } = await profileQuery.range(from, from + pageSize - 1);
+      if (pe) throw pe;
+      const userIds = (profiles || []).map((p: any) => String(p.id));
+      const [{ data: native, error: ne }, { data: linked, error: le }] = await Promise.all([
+        userIds.length ? db.from("telegram_native_accounts").select("user_id,telegram_username,telegram_user_id").in("user_id", userIds) : Promise.resolve({ data: [], error: null }),
+        userIds.length ? db.from("telegram_account_links").select("user_id,telegram_username,telegram_user_id").in("user_id", userIds) : Promise.resolve({ data: [], error: null })
       ]);
-      if (pe || ne || le) throw pe || ne || le;
+      if (ne || le) throw ne || le;
       const telegram = new Map<string, any>();
       for (const item of [...(native || []), ...(linked || [])]) if (!telegram.has(String(item.user_id))) telegram.set(String(item.user_id), item);
       const users = (profiles || []).map((p: any) => {
@@ -49,7 +64,7 @@ export async function GET(req: NextRequest) {
         const isTelegram = !!tg || String(p.email || "").endsWith("@telegram.kazamaai.my.id");
         return { id: p.id, email: p.email || "", display_name: p.display_name || "", balance: Number(p.balance || 0), created_at: p.created_at, is_admin: p.is_admin === true, account_type: isTelegram ? "Telegram" : "Website", label: tg?.telegram_username ? "@" + String(tg.telegram_username).replace(/^@/, "") : (p.display_name || p.email || "Akun Telegram"), detail: tg?.telegram_user_id ? "Telegram ID " + String(tg.telegram_user_id) : (p.email || "Akun Telegram") };
       });
-      return NextResponse.json({ ok: true, users }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ ok: true, users, total: count || 0, page, page_size: pageSize, total_pages: Math.max(1, Math.ceil((count || 0) / pageSize)) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (action === "activity") {
       const limit = Math.min(200, Math.max(1, Number(req.nextUrl.searchParams.get("limit") || 100)));
