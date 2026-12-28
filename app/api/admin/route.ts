@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
         .select("id,email,display_name,balance,created_at,is_admin", { count: "exact" })
         .order("created_at", { ascending: false });
       if (filter === "admins") profileQuery = profileQuery.eq("is_admin", true);
-      else if (filter === "customers") profileQuery = profileQuery.eq("is_admin", false);
+      else if (filter === "customers") profileQuery = profileQuery.or("is_admin.is.false,is_admin.is.null");
       else if (filter === "has_balance") profileQuery = profileQuery.gt("balance", 0);
       else if (filter === "zero_balance") profileQuery = profileQuery.eq("balance", 0);
       else if (filter !== "all") return NextResponse.json({ ok: false, error: "Filter pelanggan tidak valid." }, { status: 400 });
