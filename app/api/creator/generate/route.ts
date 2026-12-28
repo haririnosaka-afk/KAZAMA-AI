@@ -215,6 +215,21 @@ export async function POST(req: NextRequest) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
   }
+  const configuredPrice = Number(priceSetting?.price_idr);
+  const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
+  let providerCost = catalogPrice.cost;
+  if (model.id === "seedance26_flash_vip") {
+    try {
+      const pricePayload = await providerRequest("/prices", {}, 12000);
+      providerCost = readSmlPrice(pricePayload, "seedance-2.6-flash", resolution);
+      if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
+    } catch (error: any) {
+      console.error("[KAZAMA SML] Seedance 2.6 Flash price lookup failed", { status: Number(error?.status || 0) });
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
+    }
+  }
+  const price = { cost: providerCost, retail: retailPrice };
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
