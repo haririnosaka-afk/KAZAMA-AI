@@ -84,7 +84,7 @@ export default function CustomerVideoGeneratorPage() {
       throw new Error("Pengaturan model belum dapat diverifikasi. Daftar model disembunyikan demi keamanan. Silakan coba lagi.");
     }
     const disabled=new Set<string>(visibility.disabled);
-    if(active)setSmlPrices(pricing.prices);
+    if(active){setSmlPrices(pricing.prices);setError("");}
     if(active){
       const visible=(payload.models||[]).filter((item:Model)=>!disabled.has(item.id)).map((item:Model)=>({
         ...item,
