@@ -8,7 +8,9 @@ import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-const BASE = "https://api.posbot.web.id/api/v1";
+
+const POSBOT_BASE = "https://api.posbot.web.id/api/v1";
+const SML_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
 
 function dbAdmin() {
   const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "");
@@ -19,12 +21,13 @@ function dbAdmin() {
 
 function resultUrl(value: any): string {
   const candidates = [
-    value?.result_url, value?.video_url, value?.output_url, value?.download_url, value?.file_url, value?.url,
-    value?.result?.url, value?.result?.video_url, value?.result?.result_url, value?.output?.url,
-    value?.data?.result_url, value?.data?.video_url, value?.data?.output_url, value?.data?.download_url,
-    value?.data?.url, value?.data?.result?.url, value?.data?.result?.video_url,
+    value?.result_url, value?.video_url, value?.output_url, value?.download_url, value?.file_url, value?.media_url, value?.url,
+    value?.result?.url, value?.result?.video_url, value?.result?.result_url, value?.output?.url, value?.output?.video_url,
+    value?.data?.result_url, value?.data?.video_url, value?.data?.output_url, value?.data?.download_url, value?.data?.url,
+    value?.data?.result?.url, value?.data?.result?.video_url, value?.data?.output?.url,
     value?.job?.result_url, value?.job?.video_url, value?.job?.result?.url,
-    value?.data?.job?.result_url, value?.data?.job?.result?.url
+    value?.data?.job?.result_url, value?.data?.job?.video_url, value?.data?.job?.result?.url,
+    value?.task?.result_url, value?.task?.result?.url
   ];
   return String(candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item)) || "");
 }
@@ -45,26 +48,48 @@ export async function POST(req: NextRequest) {
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas wajib diisi." }, { status: 400 });
 
   const { data: job, error } = await db.from("generation_jobs")
-    .select("id,user_id,source,model,status,provider_job_id,provider_task_id,generation_options,reference_files")
-    .eq("id", id).eq("provider", "posbot").maybeSingle();
-  if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
+    .select("id,user_id,source,model,status,provider,provider_job_id,provider_task_id,generation_options,reference_files")
+    .eq("id", id).maybeSingle();
+  if (error || !job || !["kupe_sml", "posbot"].includes(String(job.provider || ""))) {
+    return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
+  }
 
   const taskId = String(job.provider_job_id || job.provider_task_id || "");
   if (!taskId) return NextResponse.json({ ok: false, error: "ID proses eksternal belum tersedia." }, { status: 409 });
-  const key = String(process.env.POSBOT_API_KEY || "").trim();
-  if (!key) return NextResponse.json({ ok: false, error: "Layanan belum siap." }, { status: 503 });
 
   try {
-    const response = await fetch(BASE + "/status/" + encodeURIComponent(taskId), {
-      headers: { Authorization: "Bearer " + key, Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(30000)
-    });
-    if (!response.ok) return NextResponse.json({ ok: false, error: "Status tugas belum dapat diambil." }, { status: 502 });
-    const remote: any = await response.json();
-    const status = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || "").toLowerCase();
+    let remote: any;
+    if (job.provider === "kupe_sml") {
+      const key = String(process.env.SML_API_KEY || "").trim();
+      if (!key) return NextResponse.json({ ok: false, error: "Layanan belum siap." }, { status: 503 });
+      const response = await fetch(SML_BASE + "/status/" + encodeURIComponent(taskId), {
+        headers: { "X-SML-Key": key, Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!response.ok) return NextResponse.json({ ok: false, error: "Status tugas belum dapat diambil." }, { status: 502 });
+      remote = await response.json();
+      if (remote?.ok === false) return NextResponse.json({ ok: false, error: "Status tugas belum dapat diambil." }, { status: 502 });
+    } else {
+      const key = String(process.env.POSBOT_API_KEY || "").trim();
+      if (!key) return NextResponse.json({ ok: false, error: "Layanan belum siap." }, { status: 503 });
+      const response = await fetch(POSBOT_BASE + "/status/" + encodeURIComponent(taskId), {
+        headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!response.ok) return NextResponse.json({ ok: false, error: "Status tugas belum dapat diambil." }, { status: 502 });
+      remote = await response.json();
+    }
+
+    const status = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || remote?.task?.status || "").toLowerCase();
     const done = ["completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
-    if (!done) return NextResponse.json({ ok: true, status: "processing", provider_status: status || "unknown" }, { status: 202 });
+    const failed = ["failed", "error", "cancelled", "canceled", "rejected"].includes(status);
+    if (!done) {
+      if (failed) return NextResponse.json({ ok: true, status: "provider_failed" }, { status: 200 });
+      return NextResponse.json({ ok: true, status: "processing", provider_status: status || "unknown" }, { status: 202 });
+    }
+
     const url = resultUrl(remote);
     if (!url) return NextResponse.json({ ok: true, status: "waiting_for_result_url" }, { status: 202 });
 
