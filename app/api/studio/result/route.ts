@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
     const db = createClient(url, key, { auth: { persistSession: false } });
     const { data: job, error } = await db.from("generation_jobs").select("provider").eq("id", id).maybeSingle();
     if (error || !job) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
+    if (job.provider !== "kupe_sml" && job.provider !== "posbot") return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
     return job.provider === "kupe_sml" ? getCreatorResult(req) : getStudioResult(req);
   } catch {
     return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 503 });
