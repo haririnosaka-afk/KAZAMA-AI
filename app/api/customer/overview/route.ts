@@ -37,13 +37,21 @@ export async function GET() {
         const creator = job.provider === "kupe_sml";
         const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
         return {
-          ...job,
-          provider: creator ? "creator" : job.provider,
-          generation_options: creator ? { model_id: options.model_id, progress: options.progress } : job.generation_options,
-          result_url: job.provider === "posbot" && job.result_url
-            ? internalVideoResultUrl(job.id)
-            : creator && job.result_url ? "/api/creator/result?id=" + encodeURIComponent(job.id) : job.result_url,
-          progress: job.status === "succeeded" && job.result_url ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10))
+          id: job.id,
+          job_kind: creator ? "creator" : "video",
+          model: job.model,
+          status: job.status,
+          result_url: job.result_url
+            ? creator
+              ? "/api/creator/result?id=" + encodeURIComponent(job.id)
+              : "/api/video/result?id=" + encodeURIComponent(job.id)
+            : null,
+          created_at: job.created_at,
+          customer_price_idr: job.customer_price_idr,
+          duration_seconds: job.duration_seconds,
+          prompt: job.prompt,
+          progress: job.status === "succeeded" && job.result_url ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
+          recovery_available: !creator && Boolean(job.provider_job_id || job.provider_task_id)
         };
       }),
       ledger: ledgerResult.data || [],
