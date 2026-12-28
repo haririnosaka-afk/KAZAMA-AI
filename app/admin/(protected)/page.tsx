@@ -38,6 +38,9 @@ export default function AdminDashboardPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [customerPage, setCustomerPage] = useState(1);
+  const [customerTotal, setCustomerTotal] = useState(0);
+  const customerPageSize = 50;
   const [smlBusy, setSmlBusy] = useState(false);
   const [smlResult, setSmlResult] = useState<any>(null);
   const [smlError, setSmlError] = useState("");
@@ -55,13 +58,14 @@ export default function AdminDashboardPage() {
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const [u, a, t] = await Promise.all([api("/api/admin?action=users"), api("/api/admin?action=activity"), api("/api/admin?action=tickets")]);
-      setUsers(u.users || []); setActivities(a.activities || []); setTickets(t.tickets || []);
+      const params = new URLSearchParams({ action: "users", page: String(customerPage), page_size: String(customerPageSize), search: query.trim() });
+      const [u, a, t] = await Promise.all([api("/api/admin?" + params.toString()), api("/api/admin?action=activity"), api("/api/admin?action=tickets")]);
+      setUsers(u.users || []); setCustomerTotal(Number(u.total || 0)); setActivities(a.activities || []); setTickets(t.tickets || []);
       setReplies(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.admin_reply || ""])));
       setTicketStates(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.status || "open"])));
     } catch (e) { setError(e instanceof Error ? e.message : "Data admin belum dapat dimuat."); }
     finally { setLoading(false); }
-  }, []);
+  }, [customerPage, query]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -81,8 +85,8 @@ export default function AdminDashboardPage() {
 
   const selectedUser = users.find(u => u.id === selected);
   useEffect(() => { if (selectedUser) setTopupSource(selectedUser.account_type === "Telegram" ? "telegram" : "website"); }, [selectedUser?.id, selectedUser?.account_type]);
-  const filteredUsers = useMemo(() => users.filter(u => [u.label, u.email, u.detail].join(" ").toLowerCase().includes(query.toLowerCase())), [users, query]);
-  const totals = useMemo(() => ({ customers: users.length, balance: users.reduce((sum, u) => sum + Number(u.balance || 0), 0), jobs: activities.length, openTickets: tickets.filter(t => t.status !== "resolved").length }), [users, activities, tickets]);
+  const totals = useMemo(() => ({ customers: customerTotal, balance: users.reduce((sum, u) => sum + Number(u.balance || 0), 0), jobs: activities.length, openTickets: tickets.filter(t => t.status !== "resolved").length }), [customerTotal, users, activities, tickets]);
+  const totalCustomerPages = Math.max(1, Math.ceil(customerTotal / customerPageSize));
 
   async function adjust(kind: "credit" | "deduct") {
     if (!selectedUser) { setError("Pilih pelanggan terlebih dahulu."); return; }
@@ -148,7 +152,7 @@ export default function AdminDashboardPage() {
     </section>
     <div id="ringkasan" className="grid admin-metrics" style={{ margin: "24px 0" }}>
       <article className="panel"><div className="eyebrow">PELANGGAN</div><h2>{totals.customers.toLocaleString("id-ID")}</h2></article>
-      <article className="panel"><div className="eyebrow">TOTAL SALDO</div><h2>{money(totals.balance)}</h2></article>
+      <article className="panel"><div className="eyebrow">SALDO HALAMAN INI</div><h2>{money(totals.balance)}</h2></article>
       <article className="panel"><div className="eyebrow">AKTIVITAS TERCATAT</div><h2>{totals.jobs.toLocaleString("id-ID")}</h2></article>
       <article className="panel"><div className="eyebrow">LAPORAN AKTIF</div><h2>{totals.openTickets.toLocaleString("id-ID")}</h2></article>
     </div>
@@ -157,12 +161,18 @@ export default function AdminDashboardPage() {
     {notice && <p className="notice" role="status">{notice}</p>}
     <section id="pelanggan" className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Daftar pelanggan</h2>
-      <label className="form">Cari pelanggan<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Nama, email, atau akun Telegram"/></label>
+      <label className="form">Cari pelanggan<input value={query} onChange={e => { setQuery(e.target.value); setCustomerPage(1); setSelected(""); }} placeholder="Nama, email, atau ID pelanggan"/></label>
+      <p className="notice">Menampilkan {customerTotal === 0 ? 0 : (customerPage - 1) * customerPageSize + 1}–{Math.min(customerPage * customerPageSize, customerTotal)} dari {customerTotal.toLocaleString("id-ID")} pelanggan · 50 akun per halaman.</p>
       <div style={{ display: "grid", gap: 8, maxHeight: 420, overflow: "auto" }}>
-        {filteredUsers.map(user => <button key={user.id} type="button" className="button secondary" onClick={() => { setSelected(user.id); void loadCustomerActivity(user.id); }} style={{ display: "flex", justifyContent: "space-between", textAlign: "left", borderColor: selected === user.id ? "currentColor" : undefined }}>
+        {users.map(user => <button key={user.id} type="button" className="button secondary" onClick={() => { setSelected(user.id); void loadCustomerActivity(user.id); }} style={{ display: "flex", justifyContent: "space-between", textAlign: "left", borderColor: selected === user.id ? "currentColor" : undefined }}>
           <span><strong>{user.label}</strong><br/><small>{user.account_type} · {user.detail} · {date(user.created_at)}</small></span><strong>{money(user.balance)}</strong>
         </button>)}
-        {!loading && filteredUsers.length === 0 && <p className="notice">Pelanggan tidak ditemukan.</p>}
+        {!loading && users.length === 0 && <p className="notice">Pelanggan tidak ditemukan.</p>}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
+        <button type="button" className="button secondary" disabled={loading || customerPage <= 1} onClick={() => { setSelected(""); setCustomerPage(p => Math.max(1, p - 1)); }}>← Sebelumnya</button>
+        <span className="notice">Halaman {customerPage} dari {totalCustomerPages}</span>
+        <button type="button" className="button secondary" disabled={loading || customerPage >= totalCustomerPages} onClick={() => { setSelected(""); setCustomerPage(p => Math.min(totalCustomerPages, p + 1)); }}>Selanjutnya →</button>
       </div>
       {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
     </section>
