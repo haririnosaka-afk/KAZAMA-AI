@@ -541,18 +541,21 @@ async function setCommands() {
   });
 }
 
-async function telegramAccount(telegramId: number) {
+async function telegramAccount(telegramId: number, includeLedger = false) {
   const userId = await telegramUserId(telegramId);
   const db = dbAdmin();
-  const [{ data: profile, error: profileError }, { data: linked, error: linkError }, { data: ledger, error: ledgerError }] = await Promise.all([
-    db.from("profiles").select("id,email,balance,created_at,is_admin").eq("id", userId).single(),
-    db.from("telegram_account_links").select("user_id").eq("telegram_user_id", telegramId).maybeSingle(),
-    db.from("rupiah_ledger").select("amount_idr,note,entry_type,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(5)
-  ]);
+  const { data: profile, error: profileError } = await db.from("profiles")
+    .select("id,email,balance,created_at,is_admin").eq("id", userId).single();
   if (profileError) throw profileError;
-  if (linkError) throw linkError;
-  if (ledgerError) throw ledgerError;
-  return { userId, profile, linked: !!linked?.user_id, ledger: ledger || [], credits: Math.round(Number(profile.balance || 0)), isAdmin: profile.is_admin === true || (!!profile.email && !!process.env.KAZAMA_ADMIN_EMAIL && String(profile.email).toLowerCase() === process.env.KAZAMA_ADMIN_EMAIL.toLowerCase()) };
+  let ledger: any[] = [];
+  if (includeLedger) {
+    const { data, error } = await db.from("rupiah_ledger")
+      .select("amount_idr,note,entry_type,created_at")
+      .eq("user_id", userId).order("created_at", { ascending: false }).limit(5);
+    if (error) throw error;
+    ledger = data || [];
+  }
+  return { userId, profile, ledger, credits: Math.round(Number(profile.balance || 0)), isAdmin: profile.is_admin === true || (!!profile.email && !!process.env.KAZAMA_ADMIN_EMAIL && String(profile.email).toLowerCase() === process.env.KAZAMA_ADMIN_EMAIL.toLowerCase()) };
 }
 
 async function fetchAffiliateTelegram(telegramId: number, origin: string) {
@@ -640,7 +643,7 @@ async function showCredits(chatId: number, telegramId: number) {
 }
 
 async function showAccount(chatId: number, telegramId: number, from: any = {}) {
-  const account = await telegramAccount(telegramId);
+  const account = await telegramAccount(telegramId, true);
   const telegramName = [String(from?.first_name || ""), String(from?.last_name || "")].filter(Boolean).join(" ").trim();
   const telegramUsername = String(from?.username || "").trim();
   const history = account.ledger.length ? account.ledger.map((item: any) => {
