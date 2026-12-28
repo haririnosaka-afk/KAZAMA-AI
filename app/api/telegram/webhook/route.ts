@@ -577,7 +577,18 @@ async function telegramAccount(telegramId: number, includeLedger = false) {
       .select("amount_idr,note,entry_type,created_at")
       .eq("user_id", userId).order("created_at", { ascending: false }).limit(5);
     if (error) throw error;
-    ledger = data || [];
+    ledger = (data || []).map((item: any) => ({
+      ...item,
+      note: item.entry_type === "refund"
+        ? "Pengembalian saldo"
+        : item.entry_type === "topup"
+          ? "Penambahan saldo"
+          : item.entry_type === "admin_adjustment"
+            ? "Penyesuaian saldo"
+            : item.entry_type === "generation"
+              ? "Penggunaan saldo"
+              : "Mutasi saldo"
+    }));
   }
   return { userId, profile, ledger, credits: Math.round(Number(profile.balance || 0)), isAdmin: profile.is_admin === true || (!!profile.email && !!process.env.KAZAMA_ADMIN_EMAIL && String(profile.email).toLowerCase() === process.env.KAZAMA_ADMIN_EMAIL.toLowerCase()) };
 }
