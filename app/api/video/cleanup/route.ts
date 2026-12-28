@@ -60,7 +60,7 @@ async function ensureResultStoredInSyln(db: any, job: any, provider: "posbot" | 
   const response = await fetch(resultUrl, {
     headers: { Range: "bytes=0-0" },
     cache: "no-store",
-    signal: AbortSignal.timeout(180000)
+    signal: AbortSignal.timeout(240000)
   });
   if (!response.ok && response.status !== 206) {
     await response.body?.cancel().catch(() => undefined);
