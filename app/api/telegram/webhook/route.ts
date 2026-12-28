@@ -780,7 +780,7 @@ const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
  id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
  maxVideos:model.max_videos,maxAudio:model.max_audio,aspectRatios:[...((model as any).aspect_ratios||[])],requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
 }));
-type PosbotMenuData = { expiresAt: number; data: any; disabledIds: Set<string>; displayNames: Map<string, string> };
+type PosbotMenuData = { expiresAt: number; ready: boolean; data: any; disabledIds: Set<string>; displayNames: Map<string, string> };
 let posbotMenuDataCache: PosbotMenuData | null = null;
 let posbotMenuRefreshPromise: Promise<PosbotMenuData> | null = null;
 async function refreshPosbotMenuData(origin: string): Promise<PosbotMenuData> {
@@ -791,17 +791,19 @@ async function refreshPosbotMenuData(origin: string): Promise<PosbotMenuData> {
     try {
      const response = await fetch(origin + "/api/posbot/models", { cache: "no-store", signal: AbortSignal.timeout(8000) });
      const value = await response.json().catch(() => ({}));
-     return response.ok && value?.ok && Array.isArray(value.models) ? value : {};
-    } catch { return {}; }
+     return response.ok && value?.ok && Array.isArray(value.models) ? value : null;
+    } catch { return null; }
    })(),
-   (async () => { try { const { data, error } = await dbAdmin().from("model_visibility_settings").select("model_id,is_enabled"); return error ? [] : (data || []); } catch { return []; } })(),
-   (async () => { try { const { data, error } = await dbAdmin().from("model_display_name_settings").select("model_id,display_name"); return error ? [] : (data || []); } catch { return []; } })()
+   (async () => { try { const { data, error } = await dbAdmin().from("model_visibility_settings").select("model_id,is_enabled"); return { ok: !error, rows: data || [] }; } catch { return { ok: false, rows: [] }; } })(),
+   (async () => { try { const { data, error } = await dbAdmin().from("model_display_name_settings").select("model_id,display_name"); return { ok: !error, rows: data || [] }; } catch { return { ok: false, rows: [] }; } })()
   ]);
+  const ready = Boolean(modelResult && visibilityResult.ok && namesResult.ok);
   const next: PosbotMenuData = {
    expiresAt: Date.now() + 15_000,
-   data: modelResult,
-   disabledIds: new Set((visibilityResult || []).filter((row:any) => row.is_enabled === false).map((row:any) => String(row.model_id))),
-   displayNames: new Map((namesResult || []).map((row:any) => [String(row.model_id), String(row.display_name)]))
+   ready,
+   data: modelResult || {},
+   disabledIds: new Set(ready ? (visibilityResult.rows || []).filter((row:any) => row.is_enabled === false).map((row:any) => String(row.model_id)) : POSBOT_MODELS.map(model => model.id)),
+   displayNames: new Map((namesResult.rows || []).map((row:any) => [String(row.model_id), String(row.display_name)]))
   };
   posbotMenuDataCache = next;
   return next;
@@ -825,6 +827,10 @@ async function getPosbotMenuData(origin: string): Promise<PosbotMenuData> {
 async function showPosbotModels(chatId:number, origin:string, category:string) {
  const menuStartedAt = Date.now();
  const menuData = await getPosbotMenuData(origin);
+ if (!menuData.ready) {
+  await sayVideoGenerator(chatId,"Pengaturan model sedang tidak dapat diverifikasi. Daftar model sementara ditutup agar pilihan yang dinonaktifkan tidak bisa digunakan. Silakan coba kembali sebentar lagi.",{inline_keyboard:[[{text:"↻ COBA LAGI",callback_data:"open_video"}],[{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]]});
+  return;
+ }
  const data = menuData.data;
  const rows:any[]=[];
  const disabledIds = menuData.disabledIds;
@@ -897,6 +903,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
 }
 async function startPosbotFlow(chatId:number,telegramId:number,origin:string,modelId:string) {
  const model=POSBOT_MODELS.find(x=>x.id===modelId); if(!model) throw new Error("Model tidak ditemukan.");
+ if (!(await isModelVisible(model.id))) throw new Error("Model ini sedang tidak tersedia. Muat ulang daftar model.");
  const account=await telegramAccount(telegramId);
  const currentPrice=await currentPosbotPrice(model.id,model.price);
  const price=account.isAdmin?0:currentPrice;
