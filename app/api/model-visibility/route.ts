@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS } from "@/lib/creator-catalog";
+import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,6 +21,7 @@ export async function GET() {
     // Fail closed: if visibility settings cannot be read, hide every catalog item
     // instead of accidentally exposing models that an administrator disabled.
     const disabled = [
+      ...Object.keys(UNIVERSE_VIDEO_MODELS).map((id) => "universal:" + id),
       ...POSBOT_MODEL_CATALOG.map((model) => model.id),
       ...CREATOR_MODELS.map((model) => "sml:" + model.id)
     ];
