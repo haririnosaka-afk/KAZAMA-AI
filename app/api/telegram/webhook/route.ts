@@ -2123,7 +2123,7 @@ export async function POST(req: NextRequest) {
         await saveFlow(telegramId, chatId, null);
       }
       if (hasGroupAccess) {
-        if (generationStillRunning) {
+        if (generationStillRunning && activeFlow) {
           const label = String(activeFlow.model_label || activeFlow.label || "Video");
           const percent = Math.max(1, Math.min(99, Number(activeFlow.last_progress || activeFlow.progress) || 10));
           const checkAction = activeFlow.provider === "kupe_sml" ? "kupe_check" : "pb_check";
