@@ -8,6 +8,7 @@ type CustomerMedia = { kind: string; name: string; available: boolean; url: stri
 type CustomerActivity = { id: string; model: string; status: string; source: string; prompt: string; created_at: string; duration_seconds: number; result_url: string | null; media: CustomerMedia[] };
 type Ticket = { id: string; user_id: string; email: string; subject: string; message: string; category: string; status: string; admin_reply?: string | null; created_at: string };
 type LedgerEntry = { id: string; user_id: string; account_label: string; email: string; amount_idr: number; entry_type: string; reference_id: string | null; note: string | null; created_at: string };
+type AdminAudit = { id: string; admin_label: string; action: string; target_type: string; target_id: string | null; description: string | null; before_value: any; after_value: any; created_at: string };
 
 const money = (value: number) => "Rp" + Number(value || 0).toLocaleString("id-ID");
 const date = (value: string) => value ? new Date(value).toLocaleString("id-ID") : "—";
@@ -27,6 +28,10 @@ export default function AdminDashboardPage() {
   const [customerError, setCustomerError] = useState("");
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AdminAudit[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditError, setAuditError] = useState("");
   const [ledgerTotal, setLedgerTotal] = useState(0);
   const [ledgerPage, setLedgerPage] = useState(1);
   const ledgerPageSize = 50;
@@ -70,11 +75,18 @@ export default function AdminDashboardPage() {
       const [u, a, t, l] = await Promise.all([api("/api/admin?" + params.toString()), api("/api/admin?action=activity"), api("/api/admin?action=tickets"), api("/api/admin?" + ledgerParams.toString())]);
       setUsers(u.users || []); setCustomerTotal(Number(u.total || 0)); setActivities(a.activities || []); setTickets(t.tickets || []);
       setLedger(l.transactions || []); setLedgerTotal(Number(l.total || 0));
+      try {
+        const auditParams = new URLSearchParams({ action: "admin-audit", page: String(auditPage), page_size: "50" });
+        const audit = await api("/api/admin?" + auditParams.toString());
+        setAuditEvents(audit.events || []); setAuditTotal(Number(audit.total || 0)); setAuditError("");
+      } catch (auditFailure) {
+        setAuditError(auditFailure instanceof Error ? auditFailure.message : "Riwayat aktivitas admin belum dapat dimuat.");
+      }
       setReplies(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.admin_reply || ""])));
       setTicketStates(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.status || "open"])));
     } catch (e) { setError(e instanceof Error ? e.message : "Data admin belum dapat dimuat."); }
     finally { setLoading(false); }
-  }, [customerPage, query, customerFilter, ledgerPage]);
+  }, [customerPage, query, customerFilter, ledgerPage, auditPage]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -97,6 +109,7 @@ export default function AdminDashboardPage() {
   const totals = useMemo(() => ({ customers: customerTotal, balance: users.reduce((sum, u) => sum + Number(u.balance || 0), 0), jobs: activities.length, openTickets: tickets.filter(t => t.status !== "resolved").length }), [customerTotal, users, activities, tickets]);
   const totalCustomerPages = Math.max(1, Math.ceil(customerTotal / customerPageSize));
   const totalLedgerPages = Math.max(1, Math.ceil(ledgerTotal / ledgerPageSize));
+  const totalAuditPages = Math.max(1, Math.ceil(auditTotal / 50));
 
   async function adjust(kind: "credit" | "deduct") {
     if (!selectedUser) { setError("Pilih pelanggan terlebih dahulu."); return; }
@@ -258,6 +271,29 @@ export default function AdminDashboardPage() {
         <button type="button" className="button secondary" disabled={loading || ledgerPage <= 1} onClick={() => setLedgerPage(p => Math.max(1, p - 1))}>← Sebelumnya</button>
         <span className="notice">Halaman {ledgerPage} dari {totalLedgerPages}</span>
         <button type="button" className="button secondary" disabled={loading || ledgerPage >= totalLedgerPages} onClick={() => setLedgerPage(p => Math.min(totalLedgerPages, p + 1))}>Selanjutnya →</button>
+      </div>
+    </section>
+    <section id="aktivitas-admin" className="panel admin-section" style={{ marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <h2>Riwayat aktivitas admin</h2>
+        <span className="notice">{auditTotal.toLocaleString("id-ID")} aktivitas</span>
+      </div>
+      <p className="notice">Mencatat siapa yang mengubah saldo, harga, nama tampilan, dan status model. Maksimal 50 aktivitas per halaman.</p>
+      {auditError && <p className="notice" role="alert">{auditError}</p>}
+      <div style={{ display: "grid", gap: 10 }}>
+        {auditEvents.map(event => <article key={event.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+          <strong>{event.action.replace(/_/g, " ").toUpperCase()}</strong>
+          <p className="notice">{event.admin_label} · {event.target_type} · {event.target_id || "—"} · {date(event.created_at)}</p>
+          {event.description && <p className="notice">{event.description}</p>}
+          {event.before_value && <details><summary>Sebelum perubahan</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(event.before_value, null, 2)}</pre></details>}
+          {event.after_value && <details><summary>Sesudah perubahan</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(event.after_value, null, 2)}</pre></details>}
+        </article>)}
+        {!auditError && auditEvents.length === 0 && <p className="notice">Belum ada aktivitas admin yang tercatat.</p>}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
+        <button type="button" className="button secondary" disabled={loading || auditPage <= 1} onClick={() => setAuditPage(p => Math.max(1, p - 1))}>← Sebelumnya</button>
+        <span className="notice">Halaman {auditPage} dari {totalAuditPages}</span>
+        <button type="button" className="button secondary" disabled={loading || auditPage >= totalAuditPages} onClick={() => setAuditPage(p => Math.min(totalAuditPages, p + 1))}>Selanjutnya →</button>
       </div>
     </section>
     <section id="notifikasi" className="panel admin-section" style={{ marginBottom: 20 }}>
