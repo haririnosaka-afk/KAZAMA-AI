@@ -14,7 +14,8 @@ const isAllowedResultUrl = (value: string) => {
   try {
     const parsed = new URL(value);
     const host = parsed.hostname.toLowerCase();
-    return parsed.protocol === "https:" && (host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"));
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
+      (host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"));
   } catch {
     return false;
   }
@@ -80,12 +81,22 @@ async function readBoundedMedia(body: ReadableStream<Uint8Array>, maxBytes: numb
 }
 
 async function fetchVideo(source: string, headers: Headers) {
-  return fetchWithRetry(source, {
-    method: "GET",
-    headers,
-    cache: "no-store",
-    redirect: "follow"
-  }, { attempts: 2, timeoutMs: 60000, baseDelayMs: 1000 });
+  let target = new URL(source);
+  for (let redirect = 0; redirect <= 5; redirect++) {
+    if (!isAllowedResultUrl(target.toString())) throw new Error("Untrusted video redirect");
+    const response = await fetchWithRetry(target.toString(), {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      redirect: "manual"
+    }, { attempts: 2, timeoutMs: 60000, baseDelayMs: 1000 });
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    await response.body?.cancel().catch(() => undefined);
+    if (!location || redirect === 5) throw new Error("Video redirect unavailable");
+    target = new URL(location, target);
+  }
+  throw new Error("Video redirect unavailable");
 }
 
 export async function GET(req: NextRequest) {
