@@ -210,11 +210,12 @@ export async function POST(req: NextRequest) {
   }
   const visibilityKey = "sml:" + model.id;
   const settingsKey = visibilityKey + ":" + resolution;
-  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }] = await Promise.all([
+  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }, { data: nameSetting, error: nameError }] = await Promise.all([
     db.from("model_visibility_settings").select("is_enabled").eq("model_id", visibilityKey).maybeSingle(),
-    db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle()
+    db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle(),
+    db.from("model_display_name_settings").select("display_name").eq("model_id", visibilityKey).maybeSingle()
   ]);
-  if (visibilityError || priceSettingError) {
+  if (visibilityError || priceSettingError || nameError) {
     console.error("[KAZAMA] model settings lookup failed", { visibilityError: visibilityError?.message || null, priceSettingError: priceSettingError?.message || null });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
@@ -238,6 +239,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
   }
   const price = { cost: providerCost, retail: retailPrice };
+  const modelDisplayName = String(nameSetting?.display_name || model.label);
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
@@ -254,7 +256,7 @@ export async function POST(req: NextRequest) {
   const now = new Date().toISOString();
   console.info("[KAZAMA] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
-    user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: model.label, model_mode: "video",
+    user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: modelDisplayName, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
     reference_files: { images, videos, audios },
     generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
