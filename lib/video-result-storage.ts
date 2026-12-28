@@ -77,7 +77,7 @@ export async function storeSylnVideo(jobId: string, bytes: ArrayBuffer, contentT
     headers: signedHeaders("PUT", url, sha256(payload), normalized),
     body: payload,
     cache: "no-store",
-    signal: AbortSignal.timeout(180000)
+    signal: AbortSignal.timeout(240000)
   });
   if (!response.ok) throw new Error("Syln storage upload failed");
   return { path: key, contentType: normalized, size: bytes.byteLength };
