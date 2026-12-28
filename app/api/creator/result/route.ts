@@ -62,6 +62,33 @@ async function refreshedSmlUrl(job: any) {
 // Bound the time spent waiting for response headers, but do not attach a
 // timeout signal to the returned body stream. Large videos may take longer
 // than a minute to download on a slow mobile connection.
+
+async function readBoundedMedia(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<ArrayBuffer | null> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) return null;
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output.buffer;
+}
+
 async function fetchMediaHeaders(target: URL, range: string | null) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -172,9 +199,9 @@ export async function GET(req: NextRequest) {
     if (upstream.ok && upstream.body) {
       const sourceType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
       const declaredBytes = Number(upstream.headers.get("content-length") || 0);
-      if ((sourceType.startsWith("video/") || sourceType === "application/octet-stream") && declaredBytes > 0 && declaredBytes <= 300 * 1024 * 1024) {
-        const bytes = await upstream.arrayBuffer();
-        if (bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
+      if ((sourceType.startsWith("video/") || sourceType === "application/octet-stream") && (!declaredBytes || declaredBytes <= 300 * 1024 * 1024)) {
+        const bytes = await readBoundedMedia(upstream.body, 300 * 1024 * 1024);
+        if (bytes && bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
           try {
             const saved = await storeSylnVideo(id, bytes, sourceType);
             const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
