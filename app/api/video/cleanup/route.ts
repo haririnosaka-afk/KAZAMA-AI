@@ -4,6 +4,7 @@ import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { fetchWithRetry, extractProviderResultUrl, normalizeProviderStatus } from "@/lib/universal-provider-engine";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
+import { createVideoShareToken } from "@/lib/video-share-token";
 
 const PROVIDER_BASE = "https://api.posbot.web.id/api/v1";
 const SML_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
@@ -45,7 +46,37 @@ function dbAdmin() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+async function ensureResultStoredInSyln(db: any, job: any, provider: "posbot" | "kupe_sml") {
+  const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+  if (options.syln_result_path) return true;
+  const access = provider === "posbot"
+    ? createVideoShareToken(String(job.id), String(job.user_id))
+    : createSmlVideoShareToken(String(job.id), String(job.user_id));
+  const route = provider === "posbot" ? "/api/video/result" : "/api/creator/result";
+  const resultUrl = "https://kazamaai.my.id" + route + "?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
+  // The authenticated result proxy downloads and stores the complete video in
+  // Syln before returning this tiny byte range. This keeps result persistence
+  // independent of whether the customer opens the result page.
+  const response = await fetch(resultUrl, {
+    headers: { Range: "bytes=0-0" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(180000)
+  });
+  if (!response.ok && response.status !== 206) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("Syln result persistence is not confirmed");
+  }
+  await response.body?.cancel().catch(() => undefined);
+  const { data: latest, error } = await db.from("generation_jobs")
+    .select("generation_options").eq("id", job.id).eq("user_id", job.user_id).eq("provider", provider).maybeSingle();
+  if (error) throw error;
+  const latestOptions = latest?.generation_options && typeof latest.generation_options === "object" ? latest.generation_options : {};
+  if (!latestOptions.syln_result_path) throw new Error("Syln result pointer is missing");
+  return true;
+}
+
 async function deliverSmlTelegramResultLink(db: any, job: any) {
+  await ensureResultStoredInSyln(db, job, "kupe_sml");
   if (String(job.source || "") !== "telegram") return false;
   const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
   if (options._kazama_telegram_result_link_sent_at) return true;
@@ -59,24 +90,11 @@ async function deliverSmlTelegramResultLink(db: any, job: any) {
 
   const access = createSmlVideoShareToken(String(job.id), String(job.user_id));
   const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
-  // A one-byte range request makes the result endpoint persist the complete
-  // provider result into Syln, while avoiding a second full download here.
-  const storedResponse = await fetch(resultUrl, {
-    headers: { Range: "bytes=0-0" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(180000)
-  });
-  if (!storedResponse.ok && storedResponse.status !== 206) {
-    await storedResponse.body?.cancel().catch(() => undefined);
-    throw new Error("Syln result persistence is not confirmed");
-  }
-  await storedResponse.body?.cancel().catch(() => undefined);
-
   const { data: latest, error: latestError } = await db.from("generation_jobs")
     .select("generation_options").eq("id", job.id).eq("user_id", job.user_id).eq("provider", "kupe_sml").maybeSingle();
   if (latestError) throw latestError;
   const latestOptions = latest?.generation_options && typeof latest.generation_options === "object" ? latest.generation_options : {};
-  if (!latestOptions.syln_result_path) throw new Error("Syln result pointer is missing");
+  if (latestOptions._kazama_telegram_result_link_sent_at) return true;
 
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
   if (!token) throw new Error("Telegram delivery is unavailable");
@@ -178,6 +196,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (job.status !== "succeeded" || !job.result_url) continue;
+    try {
+      await ensureResultStoredInSyln(db, job, "posbot");
+    } catch (storageError) {
+      console.error("[KAZAMA] PosBot result persistence deferred", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
+    }
     await cleanupProviderInputFiles(db, job.reference_files);
 
     // New jobs use the provider's URL directly; no result video is stored in Supabase.
