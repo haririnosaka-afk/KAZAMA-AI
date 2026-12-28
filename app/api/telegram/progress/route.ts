@@ -125,5 +125,40 @@ export async function GET(req:NextRequest) {
       updated++;
     } catch {}
   }
+  const {data:smlJobs,error:smlError}=await db.from("generation_jobs")
+    .select("id,user_id,model,status,generation_options,created_at")
+    .eq("provider","kupe_sml").eq("source","telegram")
+    .in("status",["submitted","queued","processing","succeeded","failed"])
+    .order("created_at",{ascending:true}).limit(100);
+  if(smlError) {
+    console.error("[KAZAMA TELEGRAM] SML progress records could not be loaded.");
+  } else {
+    for(const job of smlJobs||[]) {
+      const options=job.generation_options&&typeof job.generation_options==="object"&&!Array.isArray(job.generation_options)?{...job.generation_options}:{};
+      const chatId=Number(options._kazama_telegram_chat_id||0);
+      const messageId=Number(options._kazama_telegram_progress_message_id||0);
+      if(!Number.isSafeInteger(chatId)||chatId<=0||!Number.isSafeInteger(messageId)||messageId<=0) continue;
+      let message="";
+      if(job.status==="succeeded") {
+        message=options._kazama_telegram_result_link_sent_at
+          ?"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo selesai. Link hasil KAZAMA sudah dikirim."
+          :"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo selesai. Hasil sedang disiapkan.";
+      } else if(job.status==="failed") {
+        message="❌ "+String(job.model||"KAZAMA AI")+"\\nVideo belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
+      } else {
+        const progress=Math.max(1,Math.min(99,Number(options.progress)||10));
+        const lastNotified=Number(options._kazama_telegram_last_notified_progress||0);
+        if(progress===lastNotified) continue;
+        message="🎬 PROGRES VIDEO KAZAMA AI\\n\\n"+String(job.model||"Video")+
+          "\\nStatus: "+(progress>=99?"Menunggu hasil video...":"Sedang dibuat")+
+          "\\n"+progress+"%\\n"+progressBar(progress);
+        options._kazama_telegram_last_notified_progress=progress;
+        await db.from("generation_jobs").update({generation_options:options}).eq("id",job.id).eq("user_id",job.user_id);
+      }
+      try { await editTelegram(chatId,messageId,message); updated++; }
+      catch { /* The progress message may have been deleted by the user. */ }
+    }
+  }
+
   return NextResponse.json({ok:true,checked,updated,delivered,failed});
 }
