@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
-import { internalVideoResultUrl } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
