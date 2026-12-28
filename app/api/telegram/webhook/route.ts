@@ -1045,8 +1045,8 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
    await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
    let fileDelivered=false;
    try{
-    await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers,true);
-    fileDelivered=true;
+    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers,true);
+    fileDelivered=!delivery?.largeLink;
    }catch(deliveryError){
     console.error("[KAZAMA TELEGRAM] video file delivery failed; KAZAMA result link remains available",deliveryError);
    }
