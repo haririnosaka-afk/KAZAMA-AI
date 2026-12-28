@@ -158,6 +158,8 @@ export async function POST(req: NextRequest) {
   let images = Array.isArray(body.images) ? body.images.map(String) : [];
   let videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
   let audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
+  const videoReferenceDurations = Array.isArray(body.video_reference_durations) ? body.video_reference_durations.map(Number) : [];
+  const audioReferenceDurations = Array.isArray(body.audio_reference_durations) ? body.audio_reference_durations.map(Number) : [];
   const catalogPrice = getCreatorPrice(model, resolution);
   if (!prompt || prompt.length > model.promptMax) return NextResponse.json({ ok: false, error: "Prompt wajib diisi dan harus sesuai batas karakter." }, { status: 400 });
   if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !catalogPrice.cost || !catalogPrice.retail) {
@@ -168,6 +170,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Jumlah file referensi tidak sesuai ketentuan model." }, { status: 400 });
   }
   if (model.id === "wan30_premium" && images.length < 1) return NextResponse.json({ ok: false, error: "Model ini memerlukan minimal satu foto referensi." }, { status: 400 });
+  if (model.maxVideoReferenceSecondsPerFile && videos.length && (videoReferenceDurations.length !== videos.length || videoReferenceDurations.some((value: number) => !Number.isFinite(value) || value <= 0 || value > Number(model.maxVideoReferenceSecondsPerFile)))) {
+    return NextResponse.json({ ok: false, error: "Setiap video referensi harus sesuai batas durasi per file model." }, { status: 400 });
+  }
+  if (model.maxAudioReferenceSecondsPerFile && audios.length && (audioReferenceDurations.length !== audios.length || audioReferenceDurations.some((value: number) => !Number.isFinite(value) || value <= 0 || value > Number(model.maxAudioReferenceSecondsPerFile)))) {
+    return NextResponse.json({ ok: false, error: "Setiap audio referensi harus sesuai batas durasi per file model." }, { status: 400 });
+  }
   for (const raw of [...images, ...videos, ...audios]) {
     try {
       const parsed = new URL(raw);
