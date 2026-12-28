@@ -37,6 +37,7 @@ This branch contains three database migrations that must be applied before deplo
 - [ ] Balance changes appear in the ledger and admin audit history.
 - [ ] Model price, display-name, and visibility changes create audit entries.
 - [ ] Model settings are shared by website and Telegram, with website refresh while Studio is open and Telegram rechecks at confirmation.
+- [ ] If the retail price changes between display and submit, website and Telegram require reconfirmation before any balance charge.
 - [ ] If model settings cannot be read, the customer-facing model list fails closed.
 - [ ] No paid generation test is performed without separate approval.
 - [ ] No deployment or production configuration change occurs without explicit approval.
