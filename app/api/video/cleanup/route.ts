@@ -159,12 +159,15 @@ export async function POST(req: NextRequest) {
         await cleanupProviderInputFiles(db, job.reference_files);
         options = { ...options, _kazama_input_cleanup_expired_at: new Date().toISOString() };
         await db.from("generation_jobs").update({ generation_options: options, updated_at: new Date().toISOString() }).eq("id", job.id);
+      } else {
+        await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "submission_unknown");
       }
       continue;
     }
 
     if (job.status === "failed" && !job.provider_job_id) {
       await cleanupProviderInputFiles(db, job.reference_files);
+      await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "failed");
       continue;
     }
 
@@ -192,6 +195,7 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         console.error("[KAZAMA] Video recovery check deferred");
       }
+      await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "failed");
       continue;
     }
 
