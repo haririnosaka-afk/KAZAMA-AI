@@ -209,6 +209,8 @@ export async function GET(req: NextRequest) {
             console.warn("[KAZAMA] Syln storage unavailable; continuing with protected KAZAMA proxy.");
             upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
           }
+        } else {
+          upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
         }
       }
     }

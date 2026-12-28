@@ -1,13 +1,114 @@
+import { createHash, createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 
 export const VIDEO_RESULT_BUCKET = "universeai-results";
-export const VIDEO_RESULT_BUCKET = "universeai-results";
 export const VIDEO_RESULT_MAX_BYTES = 300 * 1024 * 1024;
 
-export async function storeProviderVideo(db:any, jobId:string, sourceUrl:string) {
+type SylnObject = { body: ArrayBuffer; contentType: string; contentLength: number; contentRange: string | null; status: number };
+
+function config() {
+  const endpoint = String(process.env.SYLN_S3_ENDPOINT || "").trim();
+  const region = String(process.env.SYLN_S3_REGION || "auto").trim();
+  const bucket = String(process.env.SYLN_S3_BUCKET || "").trim();
+  const accessKey = String(process.env.SYLN_S3_ACCESS_KEY_ID || "").trim();
+  const secretKey = String(process.env.SYLN_S3_SECRET_ACCESS_KEY || "").trim();
+  if (!endpoint || !bucket || !accessKey || !secretKey) throw new Error("Syln storage is not configured");
+  const base = new URL(endpoint);
+  if (base.protocol !== "https:" || base.username || base.password) throw new Error("Invalid storage endpoint");
+  return { base, region, bucket, accessKey, secretKey };
+}
+
+function sha256(value: Uint8Array | string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+function hmac(key: Buffer | string, value: string) {
+  return createHmac("sha256", key).update(value).digest();
+}
+function objectUrl(base: URL, bucket: string, key: string) {
+  const prefix = base.pathname.replace(/\/$/, "");
+  const path = [bucket, ...key.split("/").filter(Boolean)].map(encodeURIComponent).join("/");
+  const url = new URL(base.toString());
+  url.pathname = prefix + "/" + path;
+  url.search = "";
+  return url;
+}
+function signedHeaders(method: string, url: URL, payloadHash: string, contentType?: string, range?: string) {
+  const { region, accessKey, secretKey } = config();
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const date = amzDate.slice(0, 8);
+  const headers: Record<string, string> = {
+    host: url.host,
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate
+  };
+  if (contentType) headers["content-type"] = contentType;
+  if (range) headers.range = range;
+  const names = Object.keys(headers).sort();
+  const canonicalHeaders = names.map((name) => name + ":" + headers[name].trim() + "\n").join("");
+  const signedNames = names.join(";");
+  const canonicalRequest = [method, url.pathname, "", canonicalHeaders, signedNames, payloadHash].join("\n");
+  const scope = date + "/" + region + "/s3/aws4_request";
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
+  const dateKey = hmac("AWS4" + secretKey, date);
+  const regionKey = hmac(dateKey, region);
+  const serviceKey = hmac(regionKey, "s3");
+  const signingKey = hmac(serviceKey, "aws4_request");
+  const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+  const authorization = "AWS4-HMAC-SHA256 Credential=" + accessKey + "/" + scope + ", SignedHeaders=" + signedNames + ", Signature=" + signature;
+  const output = new Headers({ "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate, Authorization: authorization });
+  if (contentType) output.set("Content-Type", contentType);
+  if (range) output.set("Range", range);
+  return output;
+}
+
+export async function storeSylnVideo(jobId: string, bytes: ArrayBuffer, contentType: string) {
+  if (!bytes.byteLength || bytes.byteLength > VIDEO_RESULT_MAX_BYTES) throw new Error("Video exceeds storage limit");
+  const cfg = config();
+  const safeId = String(jobId).replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safeId) throw new Error("Invalid job id");
+  const normalized = contentType.startsWith("video/") ? contentType : "video/mp4";
+  const ext = normalized === "video/webm" ? "webm" : normalized === "video/quicktime" ? "mov" : "mp4";
+  const key = "results/" + safeId + "/result." + ext;
+  const url = objectUrl(cfg.base, cfg.bucket, key);
+  const payload = new Uint8Array(bytes);
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: signedHeaders("PUT", url, sha256(payload), normalized),
+    body: payload,
+    cache: "no-store",
+    signal: AbortSignal.timeout(180000)
+  });
+  if (!response.ok) throw new Error("Syln storage upload failed");
+  return { path: key, contentType: normalized, size: bytes.byteLength };
+}
+
+export async function readSylnVideo(key: string, range?: string | null): Promise<SylnObject | null> {
+  const cfg = config();
+  if (!key || key.startsWith("/") || key.split("/").some((part) => part === "..")) return null;
+  const url = objectUrl(cfg.base, cfg.bucket, key);
+  const response = await fetch(url, {
+    method: "GET",
+    headers: signedHeaders("GET", url, sha256(""), undefined, range || undefined),
+    cache: "no-store",
+    signal: AbortSignal.timeout(180000)
+  });
+  if (response.status === 404) return null;
+  if (!response.ok && response.status !== 206 && response.status !== 416) throw new Error("Syln storage read failed");
+  const body = await response.arrayBuffer();
+  return {
+    body,
+    contentType: String(response.headers.get("content-type") || "video/mp4").split(";")[0],
+    contentLength: body.byteLength,
+    contentRange: response.headers.get("content-range"),
+    status: response.status
+  };
+}
+
+export async function storeProviderVideo(db: any, jobId: string, sourceUrl: string) {
   const parsed = new URL(sourceUrl);
   if (parsed.protocol !== "https:") throw new Error("Unsafe provider video URL");
-  const response = await fetch(parsed.toString(), { cache:"no-store", redirect:"follow", signal:AbortSignal.timeout(180000) });
+  const response = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
   if (!response.ok || !response.body) throw new Error("Provider video could not be downloaded");
   const contentType = String(response.headers.get("content-type") || "").split(";")[0].toLowerCase();
   if (!(contentType.startsWith("video/") || contentType === "application/octet-stream")) throw new Error("Provider result is not a video");
@@ -17,21 +118,18 @@ export async function storeProviderVideo(db:any, jobId:string, sourceUrl:string)
   if (!bytes.byteLength || bytes.byteLength > VIDEO_RESULT_MAX_BYTES) throw new Error("Video exceeds storage limit");
   const ext = contentType === "video/webm" ? "webm" : contentType === "video/quicktime" ? "mov" : "mp4";
   const path = String(jobId) + "/result." + ext;
-  const { error } = await db.storage.from(VIDEO_RESULT_BUCKET).upload(path, bytes, { contentType: contentType.startsWith("video/") ? contentType : "video/mp4", upsert:true, cacheControl:"31536000" });
+  const { error } = await db.storage.from(VIDEO_RESULT_BUCKET).upload(path, bytes, { contentType: contentType.startsWith("video/") ? contentType : "video/mp4", upsert: true, cacheControl: "31536000" });
   if (error) throw error;
-  return { path, contentType: contentType.startsWith("video/") ? contentType : "video/mp4", size:bytes.byteLength };
+  return { path, contentType: contentType.startsWith("video/") ? contentType : "video/mp4", size: bytes.byteLength };
 }
-
-export function internalVideoResultUrl(jobId:string) {
-  return "/api/video/result?id=" + encodeURIComponent(jobId);
-}
-
-export async function signedStoredVideoUrl(db:any, path:string) {
+export async function signedStoredVideoUrl(db: any, path: string) {
   const { data, error } = await db.storage.from(VIDEO_RESULT_BUCKET).createSignedUrl(path, 120);
   if (error || !data?.signedUrl) throw error || new Error("Video URL unavailable");
   return data.signedUrl;
 }
-
+export function internalVideoResultUrl(jobId: string) {
+  return "/api/video/result?id=" + encodeURIComponent(jobId);
+}
 export function unauthorizedVideoResponse() {
-  return NextResponse.json({ ok:false, error:"Video tidak dapat diakses." }, { status:404 });
+  return NextResponse.json({ ok: false, error: "Video tidak dapat diakses." }, { status: 404 });
 }
