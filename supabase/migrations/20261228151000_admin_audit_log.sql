@@ -41,6 +41,7 @@ declare
   v_before jsonb;
   v_after jsonb;
   v_note text;
+  v_balance_after bigint;
 begin
   if tg_table_name = 'rupiah_ledger' then
     v_note := coalesce(new.note, '');
@@ -51,8 +52,10 @@ begin
     v_action := case when new.entry_type = 'topup' then 'balance_topup' else 'balance_deduct' end;
     v_target_type := 'customer';
     v_target_id := new.user_id::text;
-    v_before := null;
+    select round(balance)::bigint into v_balance_after from public.profiles where id = new.user_id;
+    v_before := jsonb_build_object('balance', v_balance_after - new.amount_idr);
     v_after := jsonb_build_object(
+      'balance', v_balance_after,
       'amount_idr', new.amount_idr,
       'entry_type', new.entry_type,
       'reference_id', new.reference_id,
