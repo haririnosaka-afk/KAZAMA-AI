@@ -190,7 +190,7 @@ export async function GET(req: NextRequest) {
             let output = new Uint8Array(bytes);
             let status = 200;
             if (rangeRequest) {
-              const match = /^bytes=(\\d*)-(\\d*)$/.exec(rangeRequest.trim());
+              const match = /^bytes=(\d*)-(\d*)$/.exec(rangeRequest.trim());
               if (match) {
                 const start = match[1] ? Number(match[1]) : Math.max(0, output.length - Number(match[2] || 0));
                 const end = match[2] ? Math.min(output.length - 1, Number(match[2])) : output.length - 1;
