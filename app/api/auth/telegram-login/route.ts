@@ -38,11 +38,27 @@ export async function POST(request: NextRequest) {
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const email = "tg-" + id + "@telegram.kazamaai.my.id";
-    const { data: userData, error: userError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (userError) throw userError;
-    const user = userData.users.find((item) => item.email?.toLowerCase() === email);
-    if (!user) {
+    const { data: profile, error: profileError } = await admin.from("profiles")
+      .select("id").eq("email", email).maybeSingle();
+    if (profileError) throw profileError;
+
+    let accountId = String(profile?.id || "");
+    if (!accountId) {
+      // Fall back to paginated Auth lookup for older accounts without a profile row.
+      for (let page = 1; page <= 1000; page++) {
+        const { data: usersPage, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (usersError) throw usersError;
+        const match = usersPage.users.find((item) => item.email?.toLowerCase() === email);
+        if (match) { accountId = match.id; break; }
+        if (usersPage.users.length < 1000) break;
+      }
+    }
+    if (!accountId) {
       return NextResponse.json({ error: "Akun Telegram belum dibuat. Buka @KazamaAIBot dan tekan /start terlebih dahulu." }, { status: 404 });
+    }
+    const { data: account, error: accountError } = await admin.auth.admin.getUserById(accountId);
+    if (accountError || !account.user || account.user.email?.toLowerCase() !== email) {
+      throw accountError || new Error("Telegram account lookup failed.");
     }
     const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
     if (error || !data?.properties?.hashed_token) throw error || new Error("Login belum dapat dibuat.");
@@ -53,7 +69,7 @@ export async function POST(request: NextRequest) {
     destination.searchParams.set("next", "/studio");
     return NextResponse.json({ url: destination.toString() });
   } catch (error) {
-    console.error("[KAZAMA AUTH] Telegram login failed", error);
+    console.error("[KAZAMA AUTH] Telegram login failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Login Telegram belum berhasil. Silakan coba lagi." }, { status: 500 });
   }
 }
