@@ -225,17 +225,17 @@ export async function POST(req: NextRequest) {
   }
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
-  let providerCost = catalogPrice.cost;
-  if (model.id === "seedance26_flash_vip") {
-    try {
-      const pricePayload = await providerRequest("/prices", {}, 12000);
-      providerCost = readSmlPrice(pricePayload, "seedance-2.6-flash", resolution);
-      if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
-    } catch (error: any) {
-      console.error("[KAZAMA SML] Seedance 2.6 Flash price lookup failed", { status: Number(error?.status || 0) });
-      await cleanupInputs(db, { images, videos, audios });
-      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
-    }
+  let providerCost = 0;
+  try {
+    // The official price endpoint is key-specific. Resolve every model's
+    // internal cost before charging the customer or submitting a job.
+    const pricePayload = await providerRequest("/prices", {}, 12000);
+    providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
+    if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
+  } catch (error: any) {
+    console.error("[KAZAMA] Model cost verification failed", { status: Number(error?.status || 0), modelId: model.id });
+    await cleanupInputs(db, { images, videos, audios });
+    return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
   }
   const price = { cost: providerCost, retail: retailPrice };
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
