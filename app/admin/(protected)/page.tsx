@@ -80,7 +80,7 @@ export default function AdminDashboardPage() {
         const audit = await api("/api/admin?" + auditParams.toString());
         setAuditEvents(audit.events || []); setAuditTotal(Number(audit.total || 0)); setAuditError("");
       } catch (auditFailure) {
-        setAuditError(auditFailure instanceof Error ? auditFailure.message : "Riwayat aktivitas admin belum dapat dimuat.");
+        setAuditError("Riwayat aktivitas admin belum dapat dimuat. Pastikan migrasi audit sudah diterapkan.");
       }
       setReplies(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.admin_reply || ""])));
       setTicketStates(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.status || "open"])));
