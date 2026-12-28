@@ -1040,18 +1040,37 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   if(job.status==="succeeded"&&job.url){
    const resultUrl=origin+"/api/creator/result?id="+encodeURIComponent(String(flow.job_id));
    const userId=await telegramUserId(telegramId);
-   // Send a durable KAZAMA playback/download link first. File delivery is an
-   // additional convenience and must not be able to suppress the result link.
-   await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
+   // Prefer sending a durable KAZAMA playback/download link before the file.
+   // A link failure must not prevent a direct Telegram file-delivery attempt.
+   let resultLinkDelivered=false;
+   try{
+    await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
+    resultLinkDelivered=true;
+   }catch(linkError){
+    console.error("[KAZAMA TELEGRAM] initial KAZAMA result link delivery failed",linkError);
+   }
    let fileDelivered=false;
    try{
-    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers,true);
+    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers,resultLinkDelivered);
     fileDelivered=!delivery?.largeLink;
    }catch(deliveryError){
-    console.error("[KAZAMA TELEGRAM] video file delivery failed; KAZAMA result link remains available",deliveryError);
+    console.error("[KAZAMA TELEGRAM] video file delivery failed",deliveryError);
+    if(!resultLinkDelivered){
+     try{
+      await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
+      resultLinkDelivered=true;
+     }catch(linkError){
+      console.error("[KAZAMA TELEGRAM] fallback KAZAMA result link delivery failed",linkError);
+     }
+    }
    }
    await saveFlow(telegramId,chatId,null);
-   await sayVideoGenerator(chatId,fileDelivered?"VIDEO SELESAI · 100%\nVideo berhasil dikirim. Link putar dan unduh KAZAMA juga sudah dikirim.":"VIDEO SELESAI · 100%\nPengiriman file Telegram belum berhasil. Gunakan link putar atau unduh KAZAMA yang sudah dikirim sebelumnya.",{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+String(flow.model_id)}],[{text:"Pilih Model Lain",callback_data:"open_video"}]]});return;
+   const completionText=fileDelivered
+    ?"VIDEO SELESAI · 100%\nVideo berhasil dikirim. Link putar dan unduh KAZAMA juga sudah dikirim."
+    :resultLinkDelivered
+     ?"VIDEO SELESAI · 100%\nFile video belum berhasil dikirim ke Telegram. Gunakan link putar atau unduh KAZAMA yang sudah dikirim."
+     :"VIDEO SELESAI · 100%\nHasil sudah dibuat, tetapi pengiriman ke Telegram belum berhasil. Silakan buka Riwayat Video KAZAMA AI.";
+   await sayVideoGenerator(chatId,completionText,{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+String(flow.model_id)}],[{text:"Pilih Model Lain",callback_data:"open_video"}]]});return;
   }
   if(job.status==="failed"){
    await saveFlow(telegramId,chatId,null);
