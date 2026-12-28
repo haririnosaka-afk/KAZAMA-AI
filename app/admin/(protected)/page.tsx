@@ -7,6 +7,7 @@ type Activity = { id: string; account_label: string; model: string; status: stri
 type CustomerMedia = { kind: string; name: string; available: boolean; url: string | null };
 type CustomerActivity = { id: string; model: string; status: string; source: string; prompt: string; created_at: string; duration_seconds: number; result_url: string | null; media: CustomerMedia[] };
 type Ticket = { id: string; user_id: string; email: string; subject: string; message: string; category: string; status: string; admin_reply?: string | null; created_at: string };
+type LedgerEntry = { id: string; user_id: string; account_label: string; email: string; amount_idr: number; entry_type: string; reference_id: string | null; note: string | null; created_at: string };
 
 const money = (value: number) => "Rp" + Number(value || 0).toLocaleString("id-ID");
 const date = (value: string) => value ? new Date(value).toLocaleString("id-ID") : "—";
@@ -25,6 +26,10 @@ export default function AdminDashboardPage() {
   const [customerLoading, setCustomerLoading] = useState(false);
   const [customerError, setCustomerError] = useState("");
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [ledgerTotal, setLedgerTotal] = useState(0);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const ledgerPageSize = 50;
   const [selected, setSelected] = useState("");
   const [amount, setAmount] = useState("10000");
   const [topupSource, setTopupSource] = useState("website");
@@ -59,13 +64,15 @@ export default function AdminDashboardPage() {
     setLoading(true); setError("");
     try {
       const params = new URLSearchParams({ action: "users", page: String(customerPage), page_size: String(customerPageSize), search: query.trim() });
-      const [u, a, t] = await Promise.all([api("/api/admin?" + params.toString()), api("/api/admin?action=activity"), api("/api/admin?action=tickets")]);
+      const ledgerParams = new URLSearchParams({ action: "ledger", page: String(ledgerPage), page_size: String(ledgerPageSize) });
+      const [u, a, t, l] = await Promise.all([api("/api/admin?" + params.toString()), api("/api/admin?action=activity"), api("/api/admin?action=tickets"), api("/api/admin?" + ledgerParams.toString())]);
       setUsers(u.users || []); setCustomerTotal(Number(u.total || 0)); setActivities(a.activities || []); setTickets(t.tickets || []);
+      setLedger(l.transactions || []); setLedgerTotal(Number(l.total || 0));
       setReplies(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.admin_reply || ""])));
       setTicketStates(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.status || "open"])));
     } catch (e) { setError(e instanceof Error ? e.message : "Data admin belum dapat dimuat."); }
     finally { setLoading(false); }
-  }, [customerPage, query]);
+  }, [customerPage, query, ledgerPage]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -87,6 +94,7 @@ export default function AdminDashboardPage() {
   useEffect(() => { if (selectedUser) setTopupSource(selectedUser.account_type === "Telegram" ? "telegram" : "website"); }, [selectedUser?.id, selectedUser?.account_type]);
   const totals = useMemo(() => ({ customers: customerTotal, balance: users.reduce((sum, u) => sum + Number(u.balance || 0), 0), jobs: activities.length, openTickets: tickets.filter(t => t.status !== "resolved").length }), [customerTotal, users, activities, tickets]);
   const totalCustomerPages = Math.max(1, Math.ceil(customerTotal / customerPageSize));
+  const totalLedgerPages = Math.max(1, Math.ceil(ledgerTotal / ledgerPageSize));
 
   async function adjust(kind: "credit" | "deduct") {
     if (!selectedUser) { setError("Pilih pelanggan terlebih dahulu."); return; }
@@ -220,6 +228,30 @@ export default function AdminDashboardPage() {
         <p className="notice">Saldo tidak dapat dikurangi hingga minus. Penyesuaian dicatat melalui transaksi yang sudah tersedia.</p>
       </section>
     </div>
+    <section id="transaksi-saldo" className="panel admin-section" style={{ marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <h2>Riwayat transaksi saldo</h2>
+        <span className="notice">{ledgerTotal.toLocaleString("id-ID")} transaksi</span>
+      </div>
+      <p className="notice">Catatan perubahan saldo tersimpan di buku transaksi. Setiap halaman menampilkan 50 transaksi terbaru.</p>
+      <div style={{ display: "grid", gap: 10 }}>
+        {ledger.map(entry => <article key={entry.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <strong>{entry.account_label}</strong>
+            <strong>{entry.amount_idr >= 0 ? "+" : "−"}{money(Math.abs(Number(entry.amount_idr || 0)))}</strong>
+          </div>
+          <p className="notice">{entry.email || entry.user_id} · {entry.entry_type} · {date(entry.created_at)}</p>
+          {entry.note ? <p className="notice">{entry.note}</p> : null}
+          {entry.reference_id ? <p className="notice">Referensi: {entry.reference_id}</p> : null}
+        </article>)}
+        {!loading && ledger.length === 0 ? <p className="notice">Belum ada transaksi saldo.</p> : null}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
+        <button type="button" className="button secondary" disabled={loading || ledgerPage <= 1} onClick={() => setLedgerPage(p => Math.max(1, p - 1))}>← Sebelumnya</button>
+        <span className="notice">Halaman {ledgerPage} dari {totalLedgerPages}</span>
+        <button type="button" className="button secondary" disabled={loading || ledgerPage >= totalLedgerPages} onClick={() => setLedgerPage(p => Math.min(totalLedgerPages, p + 1))}>Selanjutnya →</button>
+      </div>
+    </section>
     <section id="notifikasi" className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Kirim notifikasi pelanggan</h2>
       <p className="notice">{selectedUser ? "Penerima: " + selectedUser.label : "Belum memilih pelanggan: pesan akan dikirim ke semua pelanggan."}</p>
