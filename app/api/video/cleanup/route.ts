@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { fetchWithRetry, extractProviderResultUrl, normalizeProviderStatus } from "@/lib/universal-provider-engine";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
+import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
 
 const PROVIDER_BASE = "https://api.posbot.web.id/api/v1";
 const SML_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
@@ -42,6 +43,63 @@ function dbAdmin() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Storage unavailable");
   return createClient(url, key, { auth: { persistSession: false } });
+}
+
+async function deliverSmlTelegramResultLink(db: any, job: any) {
+  if (String(job.source || "") !== "telegram") return false;
+  const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+  if (options._kazama_telegram_result_link_sent_at) return true;
+
+  const [{ data: linked }, { data: native }] = await Promise.all([
+    db.from("telegram_account_links").select("telegram_user_id").eq("user_id", job.user_id).maybeSingle(),
+    db.from("telegram_native_accounts").select("telegram_user_id").eq("user_id", job.user_id).maybeSingle()
+  ]);
+  const chatId = Number(options._kazama_telegram_chat_id || linked?.telegram_user_id || native?.telegram_user_id || 0);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) return false;
+
+  const access = createSmlVideoShareToken(String(job.id), String(job.user_id));
+  const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
+  // A one-byte range request makes the result endpoint persist the complete
+  // provider result into Syln, while avoiding a second full download here.
+  const storedResponse = await fetch(resultUrl, {
+    headers: { Range: "bytes=0-0" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(180000)
+  });
+  if (!storedResponse.ok && storedResponse.status !== 206) {
+    await storedResponse.body?.cancel().catch(() => undefined);
+    throw new Error("Syln result persistence is not confirmed");
+  }
+  await storedResponse.body?.cancel().catch(() => undefined);
+
+  const { data: latest, error: latestError } = await db.from("generation_jobs")
+    .select("generation_options").eq("id", job.id).eq("user_id", job.user_id).eq("provider", "kupe_sml").maybeSingle();
+  if (latestError) throw latestError;
+  const latestOptions = latest?.generation_options && typeof latest.generation_options === "object" ? latest.generation_options : {};
+  if (!latestOptions.syln_result_path) throw new Error("Syln result pointer is missing");
+
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
+  if (!token) throw new Error("Telegram delivery is unavailable");
+  const sent = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: "✅ Video kamu sudah selesai dibuat. Hasilnya sudah tersimpan dan bisa diputar atau diunduh melalui KAZAMA AI.",
+      disable_web_page_preview: false,
+      reply_markup: { inline_keyboard: [[{ text: "▶ PUTAR VIDEO", url: resultUrl }], [{ text: "⬇ UNDUH VIDEO", url: resultUrl + "&download=1" }]] }
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(30000)
+  });
+  const payload = await sent.json().catch(() => ({}));
+  if (!sent.ok || !payload.ok) throw new Error("Telegram result link delivery failed");
+
+  const nextOptions = { ...latestOptions, _kazama_telegram_result_link_sent_at: new Date().toISOString() };
+  const { error: markerError } = await db.from("generation_jobs").update({ generation_options: nextOptions })
+    .eq("id", job.id).eq("user_id", job.user_id).eq("provider", "kupe_sml");
+  if (markerError) throw markerError;
+  return true;
 }
 
 async function fetchProviderResult(taskId: string) {
@@ -158,7 +216,7 @@ export async function POST(req: NextRequest) {
   // This keeps website-originated generations moving even after the browser closes.
   let smlChecked = 0, smlRecovered = 0, smlFailed = 0;
   const { data: smlJobs, error: smlQueryError } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,provider_task_id,status,model,reference_files,generation_options,request_idempotency_key,token_reference,created_at")
+    .select("id,user_id,source,provider_job_id,provider_task_id,status,model,reference_files,generation_options,request_idempotency_key,token_reference,created_at")
     .eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"])
     .order("updated_at", { ascending: true }).limit(3);
   if (smlQueryError) {
@@ -195,10 +253,14 @@ export async function POST(req: NextRequest) {
           }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"]);
           if (saveError) throw saveError;
           const completedJob = { ...job, status: "succeeded", result_url: resultUrl, generation_options: nextOptions };
-          // SML jobs submitted from Telegram must use the same durable Syln
-          // persistence and delivery path as PosBot jobs. Website-only jobs
-          // remain available through the authenticated result endpoint.
-          await deliverTelegramVideo(db, completedJob, resultUrl);
+          try {
+            await deliverSmlTelegramResultLink(db, completedJob);
+          } catch (deliveryError) {
+            console.error("[KAZAMA] SML Telegram result delivery deferred", {
+              jobId: job.id,
+              errorName: deliveryError instanceof Error ? deliveryError.name : "UnknownError"
+            });
+          }
           await cleanupProviderInputFiles(db, job.reference_files);
           smlRecovered++;
         } else if (["failed", "error", "cancelled", "canceled", "rejected"].includes(state)) {
