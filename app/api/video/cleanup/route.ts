@@ -5,6 +5,35 @@ import { fetchWithRetry, extractProviderResultUrl, normalizeProviderStatus } fro
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 
 const PROVIDER_BASE = "https://api.posbot.web.id/api/v1";
+const SML_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
+function extractSmlResultUrl(value: any): string {
+  const candidates = [value?.output_url, value?.data?.output_url, value?.result?.output_url, value?.data?.result?.output_url];
+  return String(candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item)) || "");
+}
+async function fetchSmlStatus(taskId: string) {
+  const key = String(process.env.SML_API_KEY || "").trim();
+  if (!key) throw new Error("SML status credentials unavailable");
+  const response = await fetchWithRetry(SML_BASE + "/status/" + encodeURIComponent(taskId), {
+    headers: { Accept: "application/json", "X-SML-Key": key }, cache: "no-store"
+  }, { attempts: 2, timeoutMs: 20000, baseDelayMs: 1000 });
+  if (!response.ok) throw new Error("SML status unavailable");
+  return response.json();
+}
+async function replaySmlSubmission(job: any) {
+  const key = String(process.env.SML_API_KEY || "").trim();
+  const options = job.generation_options || {};
+  const payload = options.request_payload;
+  const idempotency = String(job.request_idempotency_key || "").trim();
+  if (!key || !payload || !idempotency) return null;
+  const response = await fetchWithRetry(SML_BASE + "/render", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-SML-Key": key, "Idempotency-Key": idempotency },
+    body: JSON.stringify(payload), cache: "no-store"
+  }, { attempts: 2, timeoutMs: 25000, baseDelayMs: 1200 });
+  if (!response.ok) throw new Error("SML submission reconciliation unavailable");
+  return response.json();
+}
+
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
@@ -124,5 +153,75 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, checked, recovered, retried, removed_legacy_results: removedLegacy });
+
+  // SML jobs are polled server-side by this existing scheduled cleanup task.
+  // This keeps website-originated generations moving even after the browser closes.
+  let smlChecked = 0, smlRecovered = 0, smlFailed = 0;
+  const { data: smlJobs, error: smlQueryError } = await db.from("generation_jobs")
+    .select("id,user_id,provider_job_id,provider_task_id,status,model,reference_files,generation_options,request_idempotency_key,token_reference,created_at")
+    .eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"])
+    .order("updated_at", { ascending: true }).limit(100);
+  if (smlQueryError) {
+    console.error("[KAZAMA] Background video monitor could not load SML jobs", smlQueryError);
+  } else {
+    for (const job of smlJobs || []) {
+      try {
+        let remoteId = String(job.provider_job_id || job.provider_task_id || "");
+        let options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+        if (!remoteId && job.status === "submission_unknown") {
+          const replay = await replaySmlSubmission(job);
+          remoteId = String(replay?.job_id || replay?.data?.job_id || replay?.job?.job_id || "");
+          if (remoteId) {
+            const { error: replaySaveError } = await db.from("generation_jobs")
+              .update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", updated_at: new Date().toISOString() })
+              .eq("id", job.id).eq("provider", "kupe_sml").eq("status", "submission_unknown");
+            if (replaySaveError) throw replaySaveError;
+          }
+        }
+        if (!remoteId) continue;
+        const remote = await fetchSmlStatus(remoteId);
+        smlChecked++;
+        const state = String(remote?.status || remote?.data?.status || remote?.job?.status || "").toLowerCase();
+        const resultUrl = extractSmlResultUrl(remote);
+        if (["done", "completed", "complete", "success", "succeeded", "finished"].includes(state) && resultUrl) {
+          const nowIso = new Date().toISOString();
+          const nextOptions = { ...options, provider_result_url: resultUrl, progress: 100, progress_source: "provider", provider_completed_at: nowIso, last_provider_status: state };
+          const { error: saveError } = await db.from("generation_jobs").update({
+            status: "succeeded", result_url: resultUrl, error_message: null, generation_options: nextOptions, updated_at: nowIso
+          }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"]);
+          if (saveError) throw saveError;
+          await cleanupProviderInputFiles(db, job.reference_files);
+          smlRecovered++;
+        } else if (["failed", "error", "cancelled", "canceled", "rejected"].includes(state)) {
+          const nowIso = new Date().toISOString();
+          const { data: transition, error: transitionError } = await db.from("generation_jobs").update({
+            status: "failed",
+            error_message: "Video belum berhasil diproses. Biaya akan dikembalikan jika sudah terpotong.",
+            updated_at: nowIso
+          }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"])
+            .select("token_reference").maybeSingle();
+          if (transitionError) throw transitionError;
+          if (transition?.token_reference) {
+            const { error: refundError } = await db.rpc("refund_rupiah", {
+              p_user_id: job.user_id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video"
+            });
+            if (refundError) console.error("[KAZAMA] SML refund needs review", refundError.message);
+          }
+          await cleanupProviderInputFiles(db, job.reference_files);
+          smlFailed++;
+        } else {
+          const progress = Math.min(99, Math.max(Number(options.progress || 1), 10));
+          await db.from("generation_jobs").update({
+            status: "processing",
+            generation_options: { ...options, progress, progress_updated_at: new Date().toISOString(), progress_source: "background_monitor", last_provider_status: state || "processing" },
+            updated_at: new Date().toISOString()
+          }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing"]);
+        }
+      } catch (error) {
+        console.error("[KAZAMA] Background SML job check deferred", { jobId: job.id, error });
+      }
+    }
+  }
+
+  return NextResponse.json({ ok: true, checked, recovered, retried, removed_legacy_results: removedLegacy, sml_checked: smlChecked, sml_recovered: smlRecovered, sml_failed: smlFailed });
 }
