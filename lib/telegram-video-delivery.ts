@@ -76,12 +76,14 @@ async function sendLargeVideoLink(db: any, job: any, options: any, chatId: numbe
   if (!token) throw new Error("Telegram bot unavailable");
   const access = createVideoShareToken(String(job.id), String(job.user_id));
   const link = "https://kazamaai.my.id/api/studio/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
+  const downloadLink = link + "&download=1";
   const sent = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       chat_id: chatId,
-      text: "✅ Video kamu sudah selesai dibuat. Kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\n" + link,
+      text: "✅ Video kamu sudah selesai dibuat. File tersimpan di Syln. Pilih untuk memutar atau mengunduh:",
+      reply_markup: { inline_keyboard: [[{ text: "▶ PUTAR VIDEO", url: link }], [{ text: "⬇ UNDUH FILE", url: downloadLink }]] },
       disable_web_page_preview: false
     }),
     cache: "no-store",
@@ -331,6 +333,9 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     form.append("caption", "VIDEO SELESAI · " + String(job.model || "KAZAMA AI"));
     form.append("supports_streaming", "true");
     form.append("video", new Blob([bytes], { type: type.startsWith("video/") ? type : "video/mp4" }), "kazama-video.mp4");
+    const access = createVideoShareToken(String(job.id), String(job.user_id));
+    const resultLink = "https://kazamaai.my.id/api/studio/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
+    form.append("reply_markup", JSON.stringify({ inline_keyboard: [[{ text: "⬇ UNDUH FILE", url: resultLink + "&download=1" }]] }));
     const sent = await fetch("https://api.telegram.org/bot" + token + "/sendVideo", {
       method: "POST", body: form, cache: "no-store", signal: AbortSignal.timeout(180000)
     });
