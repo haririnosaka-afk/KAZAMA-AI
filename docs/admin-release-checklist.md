@@ -38,6 +38,12 @@ The release is not considered ready until the following areas have been reviewed
 - [ ] Monitoring outbox delivery, background job polling, retry behavior, and cleanup schedules.
 - [ ] Supabase security warnings are reviewed. Leaked-password protection and the public-schema extension warning remain separate infrastructure items requiring explicit approval and dependency review.
 
+## Known items requiring owner/provider decision
+
+- The supplied PosBot API documentation does not document an idempotency header or a client-supplied correlation reference for generation submission. A request timeout can therefore leave a local job in `submission_unknown`. The system must not blindly resubmit or match a provider transaction by model/time alone, because that could attach another customer's video. This case requires safe provider-side correlation support or manual reconciliation.
+- Two existing catalog entries, `happywan_ref_480p_30s` and `happywan_ref_720p_30s`, are documented as HappyWan R2V while the current catalog display names identify them as Seedance R2V. Their labels are intentionally unchanged pending owner approval.
+- Complete provider-name concealment is incompatible with the repository remaining public while provider endpoints and integration identifiers are stored in source. Do not change repository visibility or move integrations without owner approval.
+
 ## Verification boundaries
 
 - A successful build and protected-route smoke test do not prove live database transactions or real generation flows.
