@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 export const VIDEO_RESULT_BUCKET = "universeai-results";
+export const VIDEO_RESULT_BUCKET = "universeai-results";
 export const VIDEO_RESULT_MAX_BYTES = 300 * 1024 * 1024;
 
 export async function storeProviderVideo(db:any, jobId:string, sourceUrl:string) {

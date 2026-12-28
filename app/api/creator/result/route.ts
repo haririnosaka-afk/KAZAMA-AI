@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
+import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -125,12 +126,28 @@ export async function GET(req: NextRequest) {
     }
     const db = adminDb();
     const { data: job, error: jobError } = await db.from("generation_jobs")
-      .select("id,result_url,status,provider_job_id,provider_task_id").eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").maybeSingle();
+      .select("id,result_url,status,provider_job_id,provider_task_id,generation_options").eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").maybeSingle();
     if (jobError || !job || job.status !== "succeeded" || !job.result_url) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
 
-    let target = safeHttps(String(job.result_url));
     const rangeRequest = req.headers.get("range");
-    let upstream = await fetchMediaWithRedirects(target, rangeRequest);
+    const storedKey = String(job.generation_options?.syln_result_path || "");
+    if (storedKey) {
+      const stored = await readSylnVideo(storedKey, rangeRequest);
+      if (stored) {
+        const headers = new Headers({
+          "Cache-Control": "private, no-store, max-age=0, no-transform",
+          "Accept-Ranges": "bytes",
+          "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
+          "X-Accel-Buffering": "no",
+          "Content-Type": stored.contentType
+        });
+        if (stored.contentRange) headers.set("Content-Range", stored.contentRange);
+        headers.set("Content-Length", String(stored.contentLength));
+        return new NextResponse(stored.body, { status: stored.status, headers });
+      }
+    }
+    let target = safeHttps(String(job.result_url));
+    let upstream = await fetchMediaWithRedirects(target, null);
 
     // Provider result links can expire. Refresh the URL once from the job
     // status endpoint, then retry the same byte range against the fresh link.
@@ -146,6 +163,51 @@ export async function GET(req: NextRequest) {
             .eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").eq("status", "succeeded");
           if (refreshSaveError) {
             console.warn("[KAZAMA] Refreshed video link could not be saved; current playback will continue.");
+          }
+        }
+      }
+    }
+
+    if (upstream.ok && upstream.body) {
+      const sourceType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
+      const declaredBytes = Number(upstream.headers.get("content-length") || 0);
+      if ((sourceType.startsWith("video/") || sourceType === "application/octet-stream") && declaredBytes > 0 && declaredBytes <= 300 * 1024 * 1024) {
+        const bytes = await upstream.arrayBuffer();
+        if (bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
+          try {
+            const saved = await storeSylnVideo(id, bytes, sourceType);
+            const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
+            const { error: saveError } = await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: new Date().toISOString() })
+              .eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").eq("status", "succeeded");
+            if (saveError) console.warn("[KAZAMA] Stored video metadata could not be saved.");
+            const headers = new Headers({
+              "Cache-Control": "private, no-store, max-age=0, no-transform",
+              "Accept-Ranges": "bytes",
+              "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
+              "X-Accel-Buffering": "no",
+              "Content-Type": saved.contentType
+            });
+            let output = new Uint8Array(bytes);
+            let status = 200;
+            if (rangeRequest) {
+              const match = /^bytes=(\\d*)-(\\d*)$/.exec(rangeRequest.trim());
+              if (match) {
+                const start = match[1] ? Number(match[1]) : Math.max(0, output.length - Number(match[2] || 0));
+                const end = match[2] ? Math.min(output.length - 1, Number(match[2])) : output.length - 1;
+                if (start <= end && start < output.length) {
+                  output = output.slice(start, end + 1);
+                  status = 206;
+                  headers.set("Content-Range", "bytes " + start + "-" + end + "/" + bytes.byteLength);
+                } else {
+                  return new NextResponse(null, { status: 416, headers: { "Content-Range": "bytes */" + bytes.byteLength } });
+                }
+              }
+            }
+            headers.set("Content-Length", String(output.byteLength));
+            return new NextResponse(output, { status, headers });
+          } catch {
+            console.warn("[KAZAMA] Syln storage unavailable; continuing with protected KAZAMA proxy.");
+            upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
           }
         }
       }
