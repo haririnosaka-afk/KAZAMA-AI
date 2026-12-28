@@ -1,6 +1,6 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { internalVideoResultUrl } from "@/lib/video-result-storage";
-import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
+import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
 import {supabaseServer} from "@/lib/supabase-server";
@@ -41,9 +41,9 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  const isTelegramRequest=Boolean(expectedTelegramSecret)&&String(req.headers.get("x-kazama-internal-secret")||"")===expectedTelegramSecret&&Number(req.headers.get("x-kazama-telegram-user-id")||0)>0;
  if(!isTelegramRequest&&!POSBOT_MODEL_CATALOG.some(item=>item.id===model.id))return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});
  const prompt=String(body.prompt||"").trim();
- const images=Array.isArray(body.images)?body.images.map((x:any)=>String(x||"")).filter(Boolean):[];
- const videos=Array.isArray(body.videos)?body.videos.map((x:any)=>String(x||"")).filter(Boolean):[];
- const audioUrl=String(body.audio_url||"");
+ let images=Array.isArray(body.images)?body.images.map((x:any)=>String(x||"")).filter(Boolean):[];
+ let videos=Array.isArray(body.videos)?body.videos.map((x:any)=>String(x||"")).filter(Boolean):[];
+ let audioUrl=String(body.audio_url||"");
  const mode=String(body.mode||"");
  const requestedDuration=Number(body.duration||model.duration);
  const requestedScale=String(body.scale||"2x");
@@ -61,6 +61,15 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
  if(model.id==="wan3_ref_720p_30s"&&(images.length>9||videos.length>5||images.length+videos.length<1||![5,10,15,20,25,30].includes(requestedDuration)||requestedDuration+Number(body.total_video_duration||0)>30))return NextResponse.json({ok:false,error:"Jumlah referensi atau durasi gabungan video tidak sesuai batas 30 detik."},{status:400});
  if(["happywan_ref_480p_30s","happywan_ref_480p_45s","happywan_ref_720p_30s","happywan_ref_720p_45s"].includes(model.id)&&(images.length<1||images.length>50))return NextResponse.json({ok:false,error:"Model ini membutuhkan 1–50 foto referensi."},{status:400});
  if(model.id==="sd26_720p_30s"&&(!["t2v","i2v","r2v"].includes(mode)||images.length>10||(mode==="t2v"&&images.length>0)||(mode!=="t2v"&&images.length<1)))return NextResponse.json({ok:false,error:"Pilih mode Teks ke Video, Foto ke Video, atau Referensi ke Video dengan jumlah foto yang sesuai."},{status:400});
+ try {
+  const allRefs=[...images,...videos,...(audioUrl?[audioUrl]:[])];
+  const migrated=await Promise.all(allRefs.map((value)=>migrateProviderInputUrl(String(user.id),"posbot",value)));
+  images=migrated.slice(0,images.length);
+  videos=migrated.slice(images.length,images.length+videos.length);
+  if(audioUrl)audioUrl=migrated[migrated.length-1]||audioUrl;
+ } catch {
+  return NextResponse.json({ok:false,error:"File referensi belum dapat disiapkan. Silakan unggah ulang."},{status:502});
+ }
  const db=dbAdmin(),admin=user.is_admin===true,idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||crypto.randomUUID()).slice(0,120),ref=admin?null:"posbot-"+user.id+"-"+idem;
  const [{data:priceSetting,error:priceSettingError},{data:visibilitySetting,error:visibilityError}]=await Promise.all([
   db.from("model_price_settings").select("price_idr").eq("model_id",model.id).maybeSingle(),
