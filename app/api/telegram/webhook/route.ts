@@ -346,7 +346,7 @@ async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
   const result=await telegram("sendMessage",{chat_id:chatId,text,...(markup?{reply_markup:markup}:{})});
   const newId=Number(result?.result?.message_id||0);
   if(newId)await rememberMenuMessage(chatId,newId);
-  const context=callbackMessageContext.getStore();if(context&&newId)context.messageId=newId;
+  if(context&&newId)context.messageId=newId;
   return result;
 }
 
