@@ -37,7 +37,7 @@ export async function GET() {
         const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
         return {
           id: job.id,
-          job_kind: creator ? "creator" : "video",
+          job_kind: creator ? "creator" : job.provider === "posbot" ? "video" : "legacy",
           model: job.model,
           status: job.status,
           result_url: job.result_url
@@ -50,7 +50,7 @@ export async function GET() {
           duration_seconds: job.duration_seconds,
           prompt: job.prompt,
           progress: job.status === "succeeded" && job.result_url ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
-          recovery_available: !creator && Boolean(job.provider_job_id || job.provider_task_id)
+          recovery_available: job.provider === "posbot" && Boolean(job.provider_job_id || job.provider_task_id)
         };
       }),
       ledger: ledgerResult.data || [],
