@@ -223,10 +223,10 @@ export default function CustomerVideoGeneratorPage() {
       setStatus("Mengirim permintaan pembuatan video...");
       const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({
         model:id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,
-        aspect_ratio:ratio,fps:Number(fps),duration:(selected.duration_options||[]).length?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration
+        aspect_ratio:ratio,fps:Number(fps),duration:(selected.duration_options||[]).length?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration,expected_price_idr:displayedPrice
       })});
       const payload=await response.json().catch(()=>({}));
-      if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
+      if(!response.ok||!payload.ok){if(response.status===409)await loadModels(true);throw new Error(payload.error||"Video belum dapat dimulai.");}
       setStatus("Video sedang dibuat. Mohon tunggu...");
       for(let attempt=0;attempt<180;attempt++){
         await delay(5000);
