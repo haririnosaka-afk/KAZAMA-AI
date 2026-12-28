@@ -27,7 +27,7 @@ export async function GET() {
     const db = await requireAdmin();
     const [
       jobsResult, paymentsResult, manualTopupsResult, ledgerResult,
-      withdrawalsResult, commissionsResult, configResult, outboxResult, namesResult
+      withdrawalsResult, commissionsResult, configResult, outboxResult, namesResult, unknownJobsResult
     ] = await Promise.all([
       db.from("generation_jobs")
         .select("id,user_id,source,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options")
@@ -53,10 +53,11 @@ export async function GET() {
       db.from("kazama_monitoring_outbox")
         .select("id,event_type,target_topic,source_id,delivery_status,attempt_count,created_at,sent_at,last_error")
         .order("created_at", { ascending: false }).limit(100),
-      db.from("model_display_name_settings").select("model_id,display_name")
+      db.from("model_display_name_settings").select("model_id,display_name"),
+      db.from("generation_jobs").select("id", { count: "exact", head: true }).eq("status", "submission_unknown")
     ]);
     const queryError = jobsResult.error || paymentsResult.error || manualTopupsResult.error || ledgerResult.error ||
-      withdrawalsResult.error || commissionsResult.error || configResult.error || outboxResult.error || namesResult.error;
+      withdrawalsResult.error || commissionsResult.error || configResult.error || outboxResult.error || namesResult.error || unknownJobsResult.error;
     if (queryError) throw queryError;
 
     const rows = [
@@ -140,6 +141,7 @@ export async function GET() {
         affiliate_commissions: safeCommissions.length,
         pending_payments: safePayments.filter((item: any) => item.status === "pending").length,
         failed_jobs: safeJobs.filter((item: any) => ["failed", "blocked"].includes(String(item.status || "").toLowerCase())).length,
+        submission_unknown_jobs: Number(unknownJobsResult.count || 0),
         reports_pending: safeOutbox.filter((item: any) => ["pending", "sending"].includes(item.delivery_status)).length,
         reports_failed: safeOutbox.filter((item: any) => item.delivery_status === "failed").length
       },
