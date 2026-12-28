@@ -726,8 +726,8 @@ async function showAdminPanel(chatId: number, telegramId: number, origin: string
   );
 }
 
-async function showMenu(chatId: number, telegramId: number, from: any = {}) {
-  const userId = await telegramUserId(telegramId);
+async function showMenu(chatId: number, telegramId: number, from: any = {}, knownUserId?: string) {
+  const userId = knownUserId || await telegramUserId(telegramId);
   const { data: profile, error } = await dbAdmin().from("profiles").select("email,balance,is_admin").eq("id", userId).single();
   if (error) throw error;
   const credits = Math.round(Number(profile.balance || 0));
@@ -782,18 +782,55 @@ const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
  id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
  maxVideos:model.max_videos,maxAudio:model.max_audio,aspectRatios:[...((model as any).aspect_ratios||[])],requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
 }));
+type PosbotMenuData = { expiresAt: number; data: any; disabledIds: Set<string>; displayNames: Map<string, string> };
+let posbotMenuDataCache: PosbotMenuData | null = null;
+let posbotMenuRefreshPromise: Promise<PosbotMenuData> | null = null;
+async function refreshPosbotMenuData(origin: string): Promise<PosbotMenuData> {
+ if (posbotMenuRefreshPromise) return posbotMenuRefreshPromise;
+ posbotMenuRefreshPromise = (async () => {
+  const [modelResult, visibilityResult, namesResult] = await Promise.all([
+   (async () => {
+    try {
+     const response = await fetch(origin + "/api/posbot/models", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+     const value = await response.json().catch(() => ({}));
+     return response.ok && value?.ok && Array.isArray(value.models) ? value : {};
+    } catch { return {}; }
+   })(),
+   dbAdmin().from("model_visibility_settings").select("model_id,is_enabled").then((r:any) => r.data || []).catch(() => []),
+   dbAdmin().from("model_display_name_settings").select("model_id,display_name").then((r:any) => r.data || []).catch(() => [])
+  ]);
+  const next: PosbotMenuData = {
+   expiresAt: Date.now() + 15_000,
+   data: modelResult,
+   disabledIds: new Set((visibilityResult || []).filter((row:any) => row.is_enabled === false).map((row:any) => String(row.model_id))),
+   displayNames: new Map((namesResult || []).map((row:any) => [String(row.model_id), String(row.display_name)]))
+  };
+  posbotMenuDataCache = next;
+  return next;
+ })().finally(() => { posbotMenuRefreshPromise = null; });
+ return posbotMenuRefreshPromise;
+}
+function warmPosbotMenuData(origin: string) {
+ void refreshPosbotMenuData(origin).catch(error => {
+  console.warn("[KAZAMA TELEGRAM] Studio Video warm-up skipped:", error instanceof Error ? error.message : "unknown");
+ });
+}
+async function getPosbotMenuData(origin: string): Promise<PosbotMenuData> {
+ const cached = posbotMenuDataCache;
+ if (cached && Date.now() < cached.expiresAt) return cached;
+ if (cached) {
+  warmPosbotMenuData(origin);
+  return cached;
+ }
+ return refreshPosbotMenuData(origin);
+}
 async function showPosbotModels(chatId:number, origin:string, category:string) {
- let data:any={};
- try { const response=await fetch(origin+"/api/posbot/models",{cache:"no-store",signal:AbortSignal.timeout(8000)});data=await response.json().catch(()=>({}));if(!response.ok||!data.ok||!Array.isArray(data.models))data={}; } catch { data={}; }
+ const menuStartedAt = Date.now();
+ const menuData = await getPosbotMenuData(origin);
+ const data = menuData.data;
  const rows:any[]=[];
- let disabledIds=new Set<string>();
- let displayNames=new Map<string,string>();
- try {
-  const db=dbAdmin();
-  const [{data:visibility},{data:names}]=await Promise.all([db.from("model_visibility_settings").select("model_id,is_enabled"),db.from("model_display_name_settings").select("model_id,display_name")]);
-  disabledIds=new Set((visibility||[]).filter((row:any)=>row.is_enabled===false).map((row:any)=>String(row.model_id)));
-  displayNames=new Map((names||[]).map((row:any)=>[String(row.model_id),String(row.display_name)]));
- } catch {}
+ const disabledIds = menuData.disabledIds;
+ const displayNames = menuData.displayNames;
  const allowed=POSBOT_MODELS.filter((model:any)=>!disabledIds.has(model.id)).slice().sort((a:any,b:any)=>a.price-b.price||a.cost-b.cost);
  for(const def of allowed){
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
@@ -807,6 +844,11 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  rows.push([{text:"⌂ MENU UTAMA",callback_data:"open_menu"}]);
  const intro="KAZAMA AI · STUDIO VIDEO\n\nPilih model untuk memulai. Semua model tersedia dalam satu daftar generator.";
  await sayVideoGenerator(chatId,intro,{inline_keyboard:rows});
+ console.info("[KAZAMA TELEGRAM] Studio Video menu ready", {
+  elapsedMs: Date.now() - menuStartedAt,
+  cacheFresh: Date.now() < menuData.expiresAt,
+  modelCount: rows.length - 1
+ });
 }
 async function promptPosbotReferences(chatId:number,flow:any) {
  const images=Array.isArray(flow.refs?.images)?flow.refs.images.length:0;
@@ -2013,13 +2055,16 @@ export async function POST(req: NextRequest) {
       const startStartedAt = Date.now();
       const startPayload = text.replace(/^\/start(?:@KazamaAIBot)?/i, "").trim();
       const startReferral = startPayload.startsWith("ref_") ? startPayload.slice(4).toUpperCase() : undefined;
+      // Warm the Studio Video catalogue while account and access checks run.
+      // This keeps the first button tap from waiting on model and visibility reads.
+      warmPosbotMenuData(origin);
       // Command registration is maintenance work: never let it delay the
       // first menu response. Account, flow reset, and required-group checks
       // still complete before the menu is shown.
       void setCommands().catch(error => {
         console.warn("[KAZAMA TELEGRAM] command registration deferred:", error instanceof Error ? error.message : "unknown");
       });
-      const [, , hasGroupAccess] = await Promise.all([
+      const [resolvedUserId, , hasGroupAccess] = await Promise.all([
         ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
         saveFlow(telegramId, chatId, null),
         isRequiredGroupMember(telegramId)
@@ -2028,7 +2073,7 @@ export async function POST(req: NextRequest) {
         // A fresh /start should bring the menu to the bottom of the chat
         // without leaving multiple stale menu messages behind.
         await deleteTrackedMenu(chatId);
-        await showMenu(chatId, telegramId, message.from || {});
+        await showMenu(chatId, telegramId, message.from || {}, resolvedUserId);
       } else {
         await deleteTrackedMenu(chatId);
         await showJoinRequired(chatId);
