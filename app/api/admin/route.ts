@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
       else if (filter === "zero_balance") profileQuery = profileQuery.eq("balance", 0);
       else if (filter !== "all") return NextResponse.json({ ok: false, error: "Filter pelanggan tidak valid." }, { status: 400 });
       if (search) {
-        const safeSearch = search.replace(/[%,()_*]/g, " ").replace(/ +/g, " ").trim();
+        const safeSearch = search.replace(/[%,()_*"\\]/g, " ").replace(/ +/g, " ").trim();
         const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(search);
         if (uuid) {
           profileQuery = profileQuery.eq("id", search);
