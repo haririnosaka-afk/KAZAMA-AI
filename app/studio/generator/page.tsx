@@ -8,7 +8,7 @@ import { CREATOR_MODELS, getCreatorModel, qualityLabel } from "@/lib/creator-cat
 type Model = {
   id: string; name: string; max_images: number; max_videos: number; max_audio: number;
   max_prompt_length: number; modes: string[]; duration: number; price_idr: number; status?: string;
-  min_images?: number; min_videos?: number; aspect_ratios?: string[]; duration_options?: number[]; fps_options?: number[]; scale_options?: string[];
+  min_images?: number; min_videos?: number; aspect_ratios?: string[]; duration_options?: number[]; fps_options?: number[];
   creator?: boolean; qualities?: Array<"480p" | "720p" | "1080p">; default_quality?: "480p" | "720p" | "1080p"; retail_price?: Record<string, number>;
 };
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
