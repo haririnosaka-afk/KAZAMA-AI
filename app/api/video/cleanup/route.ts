@@ -209,7 +209,7 @@ export async function POST(req: NextRequest) {
             const { error: refundError } = await db.rpc("refund_rupiah", {
               p_user_id: job.user_id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video"
             });
-            if (refundError) console.error("[KAZAMA] SML refund needs review", refundError.message);
+            if (refundError) console.error("[KAZAMA] Background refund needs review", { errorName: refundError.code || "DatabaseError" });
           }
           await cleanupProviderInputFiles(db, job.reference_files);
           smlFailed++;
@@ -228,7 +228,7 @@ export async function POST(req: NextRequest) {
               const { error: refundError } = await db.rpc("refund_rupiah", {
                 p_user_id: job.user_id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video"
               });
-              if (refundError) console.error("[KAZAMA] SML refund needs review", refundError.message);
+              if (refundError) console.error("[KAZAMA] Background refund needs review", { errorName: refundError.code || "DatabaseError" });
             }
             await cleanupProviderInputFiles(db, job.reference_files);
             smlFailed++;
