@@ -2106,18 +2106,44 @@ export async function POST(req: NextRequest) {
       void setCommands().catch(error => {
         console.warn("[KAZAMA TELEGRAM] command registration deferred.", { errorName: error instanceof Error ? error.name : "UnknownError" });
       });
-      const [resolvedUserId, , hasGroupAccess] = await Promise.all([
+      const [resolvedUserId, activeFlow, hasGroupAccess] = await Promise.all([
         ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
-        saveFlow(telegramId, chatId, null),
+        readFlow(telegramId),
         isRequiredGroupMember(telegramId)
       ]);
+      // /start is a navigation command, not a cancellation command. Keep an
+      // active generation session and its tracked progress message intact.
+      const generationStillRunning = Boolean(
+        activeFlow &&
+        ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
+        activeFlow.step === "generating" &&
+        activeFlow.job_id
+      );
+      if (!generationStillRunning) {
+        await saveFlow(telegramId, chatId, null);
+      }
       if (hasGroupAccess) {
-        // A fresh /start should bring the menu to the bottom of the chat
-        // without leaving multiple stale menu messages behind.
-        await deleteTrackedMenu(chatId);
-        await showMenu(chatId, telegramId, message.from || {}, resolvedUserId);
+        if (generationStillRunning && activeFlow) {
+          const label = String(activeFlow.model_label || activeFlow.label || "Video");
+          const percent = Math.max(1, Math.min(99, Number(activeFlow.last_progress || activeFlow.progress) || 10));
+          const checkAction = activeFlow.provider === "kupe_sml" ? "kupe_check" : "pb_check";
+          // sayVideoGenerator edits the existing tracked message, preserving
+          // its message_id so the background monitor can keep updating it.
+          await sayVideoGenerator(
+            chatId,
+            "🎬 VIDEO SEDANG DIPROSES\\n\\n" + label + "\\n" + percent + "%\\n" +
+              telegramProgressBar(percent) +
+              "\\n\\nPerintah /start tidak menghentikan pekerjaan. Progres akan terus diperbarui otomatis.",
+            { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: checkAction }]] }
+          );
+        } else {
+          // A fresh /start should bring the menu to the bottom of the chat
+          // without leaving multiple stale menu messages behind.
+          await deleteTrackedMenu(chatId);
+          await showMenu(chatId, telegramId, message.from || {}, resolvedUserId);
+        }
       } else {
-        await deleteTrackedMenu(chatId);
+        if (!generationStillRunning) await deleteTrackedMenu(chatId);
         await showJoinRequired(chatId);
       }
       console.info("[KAZAMA TELEGRAM] /start menu ready", {
