@@ -147,7 +147,7 @@ export async function POST(req: NextRequest) {
     .order("updated_at", { ascending: true }).limit(200);
   if (error) return NextResponse.json({ ok: false }, { status: 500 });
 
-  let checked = 0, retried = 0, recovered = 0, removedLegacy = 0, sylnStorageAttempts = 0;
+  let checked = 0, retried = 0, recovered = 0, removedLegacy = 0, sylnStorageAttempts = 0, telegramDeliveryAttempts = 0;
   const now = Date.now();
 
   for (const job of jobs || []) {
@@ -220,8 +220,10 @@ export async function POST(req: NextRequest) {
     // New jobs use the provider's URL directly; no result video is stored in Supabase.
     const legacyPath = String(options.result_storage_path || "");
     if (!legacyPath) {
-      if (!options._kazama_telegram_video_sent_at) {
+      if (!options._kazama_telegram_video_sent_at && telegramDeliveryAttempts < 5) {
+        telegramDeliveryAttempts++;
         if (await deliverTelegramVideo(db, job, String(job.result_url))) retried++;
+        await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "succeeded");
       }
       continue;
     }
