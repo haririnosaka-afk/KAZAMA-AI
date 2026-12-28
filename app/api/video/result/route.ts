@@ -122,17 +122,37 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Backward compatibility for older jobs whose result was stored before direct-provider delivery.
-    const storedPath = String(job.generation_options?.result_storage_path || "");
-    if (storedPath) {
-      const { data: stored, error: storedError } = await db.storage.from("universeai-results").download(storedPath);
-      if (storedError || !stored) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
-      return new NextResponse(stored, { headers: {
-        "Content-Type": stored.type || "video/mp4",
-        "Cache-Control": "private, no-store, max-age=0",
-        "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
-        "X-Content-Type-Options": "nosniff"
-      } });
+    // Migrate legacy result objects into the canonical Syln store before serving.
+    const legacyPath = String(job.generation_options?.result_storage_path || "");
+    if (legacyPath) {
+      const { data: legacy, error: legacyError } = await db.storage.from("universeai-results").download(legacyPath);
+      if (legacyError || !legacy) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+      const bytes = await legacy.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) {
+        return NextResponse.json({ ok: false, error: "Hasil video belum dapat dipindahkan ke penyimpanan utama." }, { status: 503 });
+      }
+      try {
+        const saved = await storeSylnVideo(id, bytes, legacy.type || "video/mp4");
+        const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
+        const { error: saveError } = await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: new Date().toISOString() })
+          .eq("id", id).eq("user_id", userId).eq("status", "succeeded");
+        if (saveError) throw saveError;
+        const stored = await readSylnVideo(saved.path, rangeRequest);
+        if (!stored) throw new Error("Stored result unavailable");
+        const responseHeaders = new Headers({
+          "Content-Type": stored.contentType,
+          "Content-Length": String(stored.contentLength),
+          "Cache-Control": "private, no-store, max-age=0, no-transform",
+          "Accept-Ranges": "bytes",
+          "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
+          "X-Content-Type-Options": "nosniff"
+        });
+        if (stored.contentRange) responseHeaders.set("Content-Range", stored.contentRange);
+        return new NextResponse(stored.body, { status: stored.status, headers: responseHeaders });
+      } catch (error) {
+        console.error("[KAZAMA] Legacy result migration to Syln failed", error);
+        return NextResponse.json({ ok: false, error: "Hasil video sedang dipindahkan ke penyimpanan utama. Silakan coba kembali." }, { status: 503 });
+      }
     }
 
     let source = String(job.result_url || job.generation_options?.provider_result_url || "");
