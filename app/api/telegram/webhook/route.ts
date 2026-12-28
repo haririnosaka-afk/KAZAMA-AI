@@ -938,6 +938,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
  const admin=account.isAdmin===true;
  const balance=Math.max(0,Number(account.credits||0));
  const currentPrice=await currentPosbotPrice(model.id,Number(flow.credits||model.price));
+ const displayName=await currentDisplayName(model.id,model.name);
  const cost=admin?0:Math.max(0,currentPrice);
  const remaining=admin?balance:Math.max(0,balance-cost);
  const enough=admin||balance>=cost;
@@ -953,7 +954,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
   const optionsInfo=flow.model_id==="upscale_video"?"\nSkala: Otomatis\nFPS: "+Number(flow.fps||60):"";
  const durationInfo=flow.model_id==="wan3_ref_720p_30s"?"\nDurasi video referensi: "+Number(flow.total_video_duration||0)+" detik":"";
  const message="KAZAMA AI · KONFIRMASI VIDEO\n\n"+
-  "MODEL\n"+String(flow.label||"Video Generator")+
+  "MODEL\n"+displayName+
   "\n\nBIAYA\n"+(admin?"Gratis untuk admin":"Rp"+cost.toLocaleString("id-ID"))+
   "\nSaldo saat ini: Rp"+balance.toLocaleString("id-ID")+
   "\nSisa setelah proses: Rp"+remaining.toLocaleString("id-ID")+(enough?"":"\nKekurangan: Rp"+(cost-balance).toLocaleString("id-ID"))+
@@ -963,7 +964,7 @@ async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) 
   (audioCount?"\nAudio: "+audioCount+" file":"")+
   promptInfo+
   "\n\n"+(enough?"Periksa kembali detailnya. Saldo hanya dipotong setelah kamu menekan Buat Video.":"Saldo belum mencukupi. Input tetap disimpan; isi saldo untuk melanjutkan.");
- await saveFlow(telegramId,chatId,{...flow,step:"confirm"});
+ await saveFlow(telegramId,chatId,{...flow,label:displayName,credits:currentPrice,step:"confirm"});
  const buttons:any[]=[];
  if(enough)buttons.push([{text:"Buat Video",callback_data:"pb_confirm"}]);
  else buttons.push([{text:"Isi Saldo",callback_data:"menu_credits"}],[{text:"Cek Saldo & Lanjut",callback_data:"pb_check_balance"}]);
