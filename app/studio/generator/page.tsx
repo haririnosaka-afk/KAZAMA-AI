@@ -74,11 +74,17 @@ export default function CustomerVideoGeneratorPage() {
       fetch("/api/model-pricing",{cache:"no-store"}).catch(()=>null),
       fetch("/api/model-display-names",{cache:"no-store"}).catch(()=>null)
     ]);
-    const visibility=visibilityResponse?await visibilityResponse.json().catch(()=>({})):({});
-    const pricing=priceResponse?await priceResponse.json().catch(()=>({})):({});
-    const displayNames=nameResponse?await nameResponse.json().catch(()=>({})):({});
-    const disabled=new Set<string>(Array.isArray(visibility.disabled)?visibility.disabled:[]);
-    if(active)setSmlPrices(pricing.prices||{});
+    if(!visibilityResponse||!priceResponse||!nameResponse||!visibilityResponse.ok||!priceResponse.ok||!nameResponse.ok){
+      throw new Error("Pengaturan model sementara tidak tersedia. Daftar model disembunyikan demi keamanan. Silakan coba lagi.");
+    }
+    const visibility=await visibilityResponse.json().catch(()=>({}));
+    const pricing=await priceResponse.json().catch(()=>({}));
+    const displayNames=await nameResponse.json().catch(()=>({}));
+    if(visibility.ok!==true||pricing.ok!==true||displayNames.ok!==true||!Array.isArray(visibility.disabled)||!pricing.prices||!displayNames.names){
+      throw new Error("Pengaturan model belum dapat diverifikasi. Daftar model disembunyikan demi keamanan. Silakan coba lagi.");
+    }
+    const disabled=new Set<string>(visibility.disabled);
+    if(active)setSmlPrices(pricing.prices);
     if(active){
       const visible=(payload.models||[]).filter((item:Model)=>!disabled.has(item.id)).map((item:Model)=>({
         ...item,
