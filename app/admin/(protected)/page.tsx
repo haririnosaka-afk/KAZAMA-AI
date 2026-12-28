@@ -33,6 +33,7 @@ export default function AdminDashboardPage() {
   const [selected, setSelected] = useState("");
   const [amount, setAmount] = useState("10000");
   const [topupSource, setTopupSource] = useState("website");
+  const [topupRequest, setTopupRequest] = useState<{ signature: string; id: string } | null>(null);
   const [reason, setReason] = useState("");
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -106,10 +107,16 @@ export default function AdminDashboardPage() {
     if (kind === "deduct" && after < 0) { setError("Saldo pelanggan tidak cukup."); return; }
     const confirmation = window.confirm((kind === "credit" ? "Tambah saldo" : "Kurangi saldo") + " " + money(value) + " untuk " + selectedUser.label + "?");
     if (!confirmation) return;
+    const signature = selected + ":" + value + ":" + topupSource;
+    const requestId = kind === "credit"
+      ? (topupRequest?.signature === signature ? topupRequest.id : crypto.randomUUID())
+      : "";
+    if (kind === "credit") setTopupRequest({ signature, id: requestId });
     setBusy(kind); setError(""); setNotice("");
     try {
-      const result = await api("/api/admin", { action: kind, user_id: selected, amount_idr: value, reason: reason.trim(), source: kind === "credit" ? topupSource : undefined });
+      const result = await api("/api/admin", { action: kind, user_id: selected, amount_idr: value, reason: reason.trim(), source: kind === "credit" ? topupSource : undefined, reference_id: kind === "credit" ? "admin-topup-" + requestId : undefined });
       setNotice("Berhasil. Saldo terbaru " + money(result.balance) + ".");
+      if (kind === "credit") setTopupRequest(null);
       setReason(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Penyesuaian saldo gagal."); }
     finally { setBusy(""); }
