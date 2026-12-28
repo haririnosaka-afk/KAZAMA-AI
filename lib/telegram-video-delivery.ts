@@ -4,6 +4,7 @@ import { storeSylnVideo } from "@/lib/video-result-storage";
 
 const TELEGRAM_TEMP_BUCKET = "universeai-results";
 const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const SYLN_MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 
 async function removeTelegramTempFile(db: any, job: any, options: any) {
   const path = String(options._kazama_telegram_temp_storage_path || "");
@@ -210,22 +211,22 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
         await media.body?.cancel().catch(() => undefined);
         return await sendLargeVideoLink(db, job, options, chatId);
       }
-      const bounded = await readBoundedVideo(media.body, TELEGRAM_MAX_VIDEO_BYTES);
-      if (bounded.tooLarge) return await sendLargeVideoLink(db, job, options, chatId);
+      const bounded = await readBoundedVideo(media.body, SYLN_MAX_VIDEO_BYTES);
+      if (bounded.tooLarge) throw new Error("Video melebihi batas penyimpanan Syln 300 MB.");
       const bytes = bounded.bytes;
       if (!bytes.byteLength) throw new Error("Empty video file");
 
-      // Persist the completed result in KAZAMA's Syln bucket before Telegram delivery.
-      try {
-        const saved = await storeSylnVideo(String(job.id), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), type);
-        options = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
-        const { error: sylnMetaError } = await db.from("generation_jobs").update({ generation_options: options })
-          .eq("id", job.id).eq("user_id", job.user_id);
-        if (sylnMetaError) throw sylnMetaError;
-        job.generation_options = options;
-      } catch {
-        console.warn("[KAZAMA] Syln result copy was not confirmed; Telegram delivery will continue.");
-      }
+      // Syln is the required canonical store. Never deliver a result before
+      // both the object upload and its database pointer are confirmed.
+      const saved = await storeSylnVideo(String(job.id), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), type);
+      options = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: new Date().toISOString() };
+      const { error: sylnMetaError } = await db.from("generation_jobs").update({ generation_options: options })
+        .eq("id", job.id).eq("user_id", job.user_id);
+      if (sylnMetaError) throw sylnMetaError;
+      job.generation_options = options;
+
+      // Large Telegram videos use the secure KAZAMA link, which now reads Syln.
+      if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
 
       const extension = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
       tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + "." + extension;
@@ -301,14 +302,6 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     await removeTelegramTempFile(db, job, sentOptions);
     return true;
   } catch (error) {
-    if (sourceHttpStatus === 404) {
-      try {
-        const linked = await sendLargeVideoLink(db, job, options, chatId);
-        if (linked) return true;
-      } catch (linkError) {
-        console.warn("[KAZAMA] Secure result-link fallback failed", linkError);
-      }
-    }
     const failureCount = Math.max(0, Number(options._kazama_telegram_delivery_failures || 0)) + 1;
     const baseDelayMs = sourceHttpStatus === 404 ? 15 * 60 * 1000 : 5 * 60 * 1000;
     const retryDelayMs = Math.min(6 * 60 * 60 * 1000, baseDelayMs * (2 ** Math.min(5, failureCount - 1)));
