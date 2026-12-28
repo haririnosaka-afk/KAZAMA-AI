@@ -43,6 +43,7 @@ export default function AdminDashboardPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [customerFilter, setCustomerFilter] = useState("all");
   const [customerPage, setCustomerPage] = useState(1);
   const [customerTotal, setCustomerTotal] = useState(0);
   const customerPageSize = 50;
@@ -63,7 +64,7 @@ export default function AdminDashboardPage() {
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const params = new URLSearchParams({ action: "users", page: String(customerPage), page_size: String(customerPageSize), search: query.trim() });
+      const params = new URLSearchParams({ action: "users", page: String(customerPage), page_size: String(customerPageSize), search: query.trim(), filter: customerFilter });
       const ledgerParams = new URLSearchParams({ action: "ledger", page: String(ledgerPage), page_size: String(ledgerPageSize) });
       const [u, a, t, l] = await Promise.all([api("/api/admin?" + params.toString()), api("/api/admin?action=activity"), api("/api/admin?action=tickets"), api("/api/admin?" + ledgerParams.toString())]);
       setUsers(u.users || []); setCustomerTotal(Number(u.total || 0)); setActivities(a.activities || []); setTickets(t.tickets || []);
@@ -72,7 +73,7 @@ export default function AdminDashboardPage() {
       setTicketStates(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.status || "open"])));
     } catch (e) { setError(e instanceof Error ? e.message : "Data admin belum dapat dimuat."); }
     finally { setLoading(false); }
-  }, [customerPage, query, ledgerPage]);
+  }, [customerPage, query, customerFilter, ledgerPage]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -170,7 +171,8 @@ export default function AdminDashboardPage() {
     {notice && <p className="notice" role="status">{notice}</p>}
     <section id="pelanggan" className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Daftar pelanggan</h2>
-      <label className="form">Cari pelanggan<input value={query} onChange={e => { setQuery(e.target.value); setCustomerPage(1); setSelected(""); }} placeholder="Nama, email, atau ID pelanggan"/></label>
+      <label className="form">Cari pelanggan<input value={query} onChange={e => { setQuery(e.target.value); setCustomerPage(1); setSelected(""); }} placeholder="Nama, email, ID, atau username Telegram"/></label>
+      <label className="form">Filter pelanggan<select value={customerFilter} onChange={e => { setCustomerFilter(e.target.value); setCustomerPage(1); setSelected(""); }}><option value="all">Semua akun</option><option value="customers">Pelanggan biasa</option><option value="admins">Admin</option><option value="has_balance">Saldo di atas Rp0</option><option value="zero_balance">Saldo Rp0</option></select></label>
       <p className="notice">Menampilkan {customerTotal === 0 ? 0 : (customerPage - 1) * customerPageSize + 1}–{Math.min(customerPage * customerPageSize, customerTotal)} dari {customerTotal.toLocaleString("id-ID")} pelanggan · 50 akun per halaman.</p>
       <div style={{ display: "grid", gap: 8, maxHeight: 420, overflow: "auto" }}>
         {users.map(user => <button key={user.id} type="button" className="button secondary" onClick={() => { setSelected(user.id); void loadCustomerActivity(user.id); }} style={{ display: "flex", justifyContent: "space-between", textAlign: "left", borderColor: selected === user.id ? "currentColor" : undefined }}>
