@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
+import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
+import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -93,8 +95,7 @@ function cleanInputPaths(references: any) {
   }))];
 }
 async function cleanupInputs(db: any, references: any) {
-  const paths = cleanInputPaths(references);
-  if (paths.length) await db.storage.from("universeai-inputs").remove(paths);
+  await cleanupProviderInputFiles(db, references);
 }
 function estimateProgress(job: any) {
   const start = Date.parse(String(job.generation_options?.started_at || job.created_at || ""));
@@ -227,12 +228,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Jumlah file referensi tidak sesuai ketentuan model." }, { status: 400 });
   }
   if (model.id === "wan30_premium" && images.length < 1) return NextResponse.json({ ok: false, error: "Model ini memerlukan minimal satu foto referensi." }, { status: 400 });
-  const ownPrefix = "/storage/v1/object/sign/universeai-inputs/" + user.id + "/kupe-sml/";
   for (const raw of [...images, ...videos, ...audios]) {
     try {
       const parsed = new URL(raw);
-      const storageOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
-      if (parsed.protocol !== "https:" || parsed.origin !== storageOrigin || !parsed.pathname.includes(ownPrefix)) throw new Error();
+      const key = String(parsed.searchParams.get("key") || "");
+      const access = String(parsed.searchParams.get("access") || "");
+      const valid = parsed.protocol === "https:" && parsed.hostname === "kazamaai.my.id" &&
+        parsed.pathname === "/api/media/input" && parsed.searchParams.get("kind") === "kupe-sml" &&
+        key.startsWith("inputs/" + user.id + "/kupe-sml/") &&
+        verifyUniverseUploadToken(access, user.id, key, "kupe-sml");
+      if (!valid) throw new Error();
     } catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
   }
   const db = adminDb();
