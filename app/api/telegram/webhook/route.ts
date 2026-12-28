@@ -533,12 +533,22 @@ async function readFlow(telegramId: number): Promise<Flow | null> {
   }
 }
 
+let telegramCommandsConfiguredUntil = 0;
+let telegramCommandsSetupPromise: Promise<void> | null = null;
 async function setCommands() {
-  await telegram("setMyCommands", {
-    commands: [
-      { command: "start", description: "Buka menu utama KAZAMA AI" }
-    ]
-  });
+  if (Date.now() < telegramCommandsConfiguredUntil) return;
+  if (!telegramCommandsSetupPromise) {
+    telegramCommandsSetupPromise = telegram("setMyCommands", {
+      commands: [
+        { command: "start", description: "Buka menu utama KAZAMA AI" }
+      ]
+    }).then(() => {
+      telegramCommandsConfiguredUntil = Date.now() + 6 * 60 * 60 * 1000;
+    }).finally(() => {
+      telegramCommandsSetupPromise = null;
+    });
+  }
+  await telegramCommandsSetupPromise;
 }
 
 async function telegramAccount(telegramId: number, includeLedger = false) {
@@ -1975,14 +1985,24 @@ export async function POST(req: NextRequest) {
     }
 
     if (/^\/(start|menu)(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
-      await deleteTrackedMenu(chatId);
+      const startStartedAt = Date.now();
       const startPayload = text.replace(/^\/start(?:@KazamaAIBot)?/i, "").trim();
       const startReferral = startPayload.startsWith("ref_") ? startPayload.slice(4).toUpperCase() : undefined;
-      await Promise.all([ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral), saveFlow(telegramId, chatId, null)]);
-      await setCommands();
-      if (await isRequiredGroupMember(telegramId)) await showMenu(chatId, telegramId, message.from || {});
+      // Account resolution, session reset, access verification, and one-time
+      // Telegram command registration do not depend on one another.
+      // Run them together; the menu itself is still withheld until access passes.
+      const [, , hasGroupAccess] = await Promise.all([
+        ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
+        saveFlow(telegramId, chatId, null),
+        isRequiredGroupMember(telegramId),
+        setCommands()
+      ]);
+      if (hasGroupAccess) await showMenu(chatId, telegramId, message.from || {});
       else await showJoinRequired(chatId);
-      console.info("[KAZAMA TELEGRAM] /start menu ready");
+      console.info("[KAZAMA TELEGRAM] /start menu ready", {
+        elapsedMs: Date.now() - startStartedAt,
+        accessGranted: hasGroupAccess
+      });
       return NextResponse.json({ ok: true });
     }
     await ensureTelegramAccount(telegramId, message.from || {}, chatId);
