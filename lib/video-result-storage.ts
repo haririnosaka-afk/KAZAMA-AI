@@ -188,10 +188,26 @@ export function sylnObjectKeyFromUrl(value: string) {
 
 /** Download a completed provider result and persist it in the canonical Syln bucket. */
 export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
-  const parsed = new URL(sourceUrl);
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("Unsafe provider video URL");
-  const response = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
-  if (!response.ok || !response.body) throw new Error("Provider video could not be downloaded");
+  let target = new URL(sourceUrl);
+  const isSafeTarget = (url: URL) => {
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const ip = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
+    return url.protocol === "https:" && !url.username && !url.password && !ip &&
+      host !== "localhost" && !host.endsWith(".localhost") && !host.endsWith(".local") &&
+      !host.endsWith(".internal") && host !== "metadata.google.internal";
+  };
+  if (!isSafeTarget(target)) throw new Error("Unsafe provider video URL");
+  let response: Response | null = null;
+  for (let redirects = 0; redirects <= 5; redirects++) {
+    response = await fetch(target, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(180000) });
+    if (response.status < 300 || response.status >= 400) break;
+    const location = response.headers.get("location");
+    await response.body?.cancel().catch(() => undefined);
+    if (!location || redirects === 5) throw new Error("Provider video redirect unavailable");
+    target = new URL(location, target);
+    if (!isSafeTarget(target)) throw new Error("Unsafe provider video redirect");
+  }
+  if (!response || !response.ok || !response.body) throw new Error("Provider video could not be downloaded");
   const contentType = String(response.headers.get("content-type") || "").split(";")[0].toLowerCase();
   if (!(contentType.startsWith("video/") || contentType === "application/octet-stream")) {
     await response.body.cancel().catch(() => undefined);
@@ -222,7 +238,7 @@ export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return storeSylnVideo(jobId, bytes.buffer, contentType);
+  return storeSylnVideo(jobId, bytes.buffer as ArrayBuffer, contentType);
 }
 
 export async function storeProviderVideo(db: any, jobId: string, sourceUrl: string) {
