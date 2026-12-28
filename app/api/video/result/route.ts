@@ -114,7 +114,7 @@ export async function GET(req: NextRequest) {
           "Content-Length": String(stored.contentLength),
           "Cache-Control": "private, no-store, max-age=0, no-transform",
           "Accept-Ranges": "bytes",
-          "Content-Disposition": 'inline; filename="kazama-video.mp4"',
+          "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
           "X-Content-Type-Options": "nosniff"
         });
         if (stored.contentRange) headers.set("Content-Range", stored.contentRange);
@@ -130,7 +130,7 @@ export async function GET(req: NextRequest) {
       return new NextResponse(stored, { headers: {
         "Content-Type": stored.type || "video/mp4",
         "Cache-Control": "private, no-store, max-age=0",
-        "Content-Disposition": 'inline; filename="kazama-video.mp4"',
+        "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
         "X-Content-Type-Options": "nosniff"
       } });
     }
@@ -209,7 +209,7 @@ export async function GET(req: NextRequest) {
             "Content-Type": saved.contentType,
             "Cache-Control": "private, no-store, max-age=0, no-transform",
             "Accept-Ranges": "bytes",
-            "Content-Disposition": 'inline; filename="kazama-video.mp4"',
+            "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
             "X-Content-Type-Options": "nosniff"
           });
           if (range) {
@@ -236,7 +236,7 @@ export async function GET(req: NextRequest) {
       "Content-Type": upstream.headers.get("content-type") || "video/mp4",
       "Cache-Control": "private, no-store, max-age=0",
       "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": 'inline; filename="kazama-video.mp4"',
+      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
       "X-Content-Type-Options": "nosniff"
     });
     for (const name of ["content-length", "content-range", "last-modified", "etag"]) {
