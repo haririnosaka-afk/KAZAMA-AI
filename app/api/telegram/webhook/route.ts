@@ -1878,7 +1878,7 @@ export async function POST(req: NextRequest) {
       }
       const callbackMessageId = Number(callback.message?.message_id || 0);
       const isGroupChat = ["group", "supergroup"].includes(String(callback.message?.chat?.type || ""));
-      const needsPosbotFlowValidation = /^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_fps:|pb_scale:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_check|pb_refs_list)/.test(action);
+      const needsPosbotFlowValidation = /^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_fps:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_check|pb_refs_list)/.test(action);
       const flowValidationPromise = needsPosbotFlowValidation ? readFlow(callbackTelegramId) : Promise.resolve(null);
       const accessCheckPromise = isGroupChat
         ? isTelegramAdmin(callbackTelegramId)
