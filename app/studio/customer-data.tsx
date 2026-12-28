@@ -58,6 +58,16 @@ export function useCustomerOverview() {
   return { data, loading, error };
 }
 
+export function customerResultUrl(job: { id: string; provider?: string | null; result_url?: string | null }) {
+  if (job.provider === "kupe_sml") return "/api/creator/result?id=" + encodeURIComponent(job.id);
+  return String(job.result_url || "");
+}
+export function customerDownloadUrl(job: { id: string; provider?: string | null; result_url?: string | null }) {
+  const url = customerResultUrl(job);
+  if (!url) return "";
+  return job.provider === "kupe_sml" || job.provider === "creator" ? url + "&download=1" : url;
+}
+
 export function formatRupiah(value: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(value || 0));
 }
