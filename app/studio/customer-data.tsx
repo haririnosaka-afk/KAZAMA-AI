@@ -27,7 +27,7 @@ export function useCustomerOverview() {
         const value = payload as CustomerOverview;
         if (active) setData(value);
         const activeJobs = value.jobs.filter(job => job.provider === "posbot" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
-        const activeCreatorJobs = value.jobs.filter(job => job.provider === "creator" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
+        const activeCreatorJobs = value.jobs.filter(job => ["creator","kupe_sml"].includes(String(job.provider||"")) && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
         const now = Date.now();
         const recoverableJobs = value.jobs.filter(job => job.provider === "posbot" && String(job.status||"").toLowerCase() === "failed" && Boolean(job.provider_job_id || job.provider_task_id) && now - (recoveryChecks.get(job.id) || 0) >= 60000).slice(0, 10);
         for (const job of recoverableJobs) recoveryChecks.set(job.id, now);
