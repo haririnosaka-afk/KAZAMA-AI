@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { POST as generateCreatorVideo, GET as getCreatorVideo } from "@/app/api/creator/generate/route";
 import { POST as generateStudioVideo, GET as getStudioVideo } from "@/app/api/posbot/generate/route";
 import { CREATOR_MODELS } from "@/lib/kupe/sml-catalog";
+import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,6 +20,8 @@ export async function POST(req: NextRequest) {
   const body = await req.clone().json().catch(() => ({}));
   const modelId = String(body?.model || body?.model_id || "");
   const isCreatorModel = CREATOR_MODELS.some((model) => model.id === modelId);
+  const isStudioModel = POSBOT_MODEL_CATALOG.some((model) => model.id === modelId);
+  if (!isCreatorModel && !isStudioModel) return NextResponse.json({ ok: false, error: "Model tidak valid." }, { status: 400 });
   return isCreatorModel ? generateCreatorVideo(req) : generateStudioVideo(req);
 }
 
