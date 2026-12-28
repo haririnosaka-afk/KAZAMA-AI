@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 export type CustomerOverview = {
   profile: { id: string; email: string; balance: number; created_at: string };
-  jobs: Array<{ id: string; job_kind?: "video" | "creator" | "legacy"; recovery_available?: boolean; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number }>;
+  jobs: Array<{ id: string; job_kind?: "video" | "creator" | "legacy" | "legacy"; recovery_available?: boolean; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number }>;
   ledger: Array<{ amount_idr: number; note: string | null; entry_type: string | null; created_at: string }>;
   totals: { jobs: number; ledger: number };
 };
@@ -58,11 +58,11 @@ export function useCustomerOverview() {
   return { data, loading, error };
 }
 
-export function customerResultUrl(job: { id: string; job_kind?: "video" | "creator"; result_url?: string | null }) {
+export function customerResultUrl(job: { id: string; job_kind?: "video" | "creator" | "legacy"; result_url?: string | null }) {
   if (job.job_kind === "creator") return "/api/creator/result?id=" + encodeURIComponent(job.id);
   return String(job.result_url || "");
 }
-export function customerDownloadUrl(job: { id: string; job_kind?: "video" | "creator"; result_url?: string | null }) {
+export function customerDownloadUrl(job: { id: string; job_kind?: "video" | "creator" | "legacy"; result_url?: string | null }) {
   const url = customerResultUrl(job);
   if (!url) return "";
   return job.job_kind === "creator" ? url + "&download=1" : url;
