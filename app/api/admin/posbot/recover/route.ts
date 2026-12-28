@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
+import { isKazamaAdmin } from "@/lib/admin-access";
 import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
@@ -34,8 +35,9 @@ export async function POST(req: NextRequest) {
   if (authError || !authData.user) return NextResponse.json({ ok: false, error: "Silakan masuk sebagai admin." }, { status: 401 });
 
   const db = dbAdmin();
-  const { data: profile } = await db.from("profiles").select("is_admin").eq("id", authData.user.id).maybeSingle();
-  if (profile?.is_admin !== true) return NextResponse.json({ ok: false, error: "Akses ditolak." }, { status: 403 });
+  const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", authData.user.id).maybeSingle();
+  if (profileError) return NextResponse.json({ ok: false, error: "Akses admin belum dapat diperiksa." }, { status: 503 });
+  if (!isKazamaAdmin(authData.user, profile)) return NextResponse.json({ ok: false, error: "Akses ditolak." }, { status: 403 });
 
   let body: any = {};
   try { body = await req.json(); } catch {}
