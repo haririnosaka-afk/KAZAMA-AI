@@ -25,6 +25,15 @@ async function requireAdmin() {
   return { user, db };
 }
 
+function neutralizeProviderIds(value: any): any {
+  if (typeof value === "string") return value.replace(/\\bsml:/gi, "creator:");
+  if (Array.isArray(value)) return value.map(neutralizeProviderIds);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, neutralizeProviderIds(item)]));
+  }
+  return value;
+}
+
 function responseError(error: unknown) {
   const status = Number((error as any)?.status) || 500;
   const message = error instanceof Error ? error.message : "Permintaan belum dapat diproses.";
@@ -105,7 +114,7 @@ export async function GET(req: NextRequest) {
       const profileMap = new Map((profiles || []).map((profile: any) => [String(profile.id), profile]));
       const events = (rows || []).map((row: any) => {
         const profile: any = profileMap.get(String(row.admin_user_id || ""));
-        return { ...row, admin_label: profile?.display_name || profile?.email || "Admin tidak diketahui" };
+        return { ...neutralizeProviderIds(row), admin_label: profile?.display_name || profile?.email || "Admin tidak diketahui" };
       });
       return NextResponse.json({ ok: true, events, total: count || 0, page, page_size: pageSize, total_pages: Math.max(1, Math.ceil((count || 0) / pageSize)) }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -172,7 +181,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ ok: false, error: "Pilih pelanggan yang valid." }, { status: 400 });
       }
       const { data: jobs, error } = await db.from("generation_jobs")
-        .select("id,user_id,model,status,source,prompt,reference_files,created_at,duration_seconds,result_url")
+        .select("id,user_id,provider,model,status,source,prompt,reference_files,created_at,duration_seconds,result_url")
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(100);
@@ -211,7 +220,7 @@ export async function GET(req: NextRequest) {
           prompt: String(job.prompt || ""),
           created_at: String(job.created_at || ""),
           duration_seconds: Number(job.duration_seconds || 0),
-          result_url: typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null,
+          result_url: ["posbot", "kupe_sml"].includes(String(job.provider || "")) ? "/api/studio/result?id=" + encodeURIComponent(String(job.id)) : (typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null),
           media
         };
       }));
