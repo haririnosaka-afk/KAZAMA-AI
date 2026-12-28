@@ -219,8 +219,8 @@ export async function POST(req: NextRequest) {
       if (!userId || !Number.isSafeInteger(amount) || amount < 1000 || amount > 100000000) return NextResponse.json({ ok: false, error: "Pilih pelanggan dan nominal Rupiah minimal Rp1.000." }, { status: 400 });
       if (action === "deduct" && (reason.length < 5 || reason.length > 160)) return NextResponse.json({ ok: false, error: "Alasan koreksi wajib diisi (5–160 karakter)." }, { status: 400 });
       const requestedReference = String(body.reference_id || "").trim();
-      if (action === "credit" && requestedReference && !/^admin-topup-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedReference)) {
-        return NextResponse.json({ ok: false, error: "Referensi top-up tidak valid." }, { status: 400 });
+      if (requestedReference && !/^admin-(?:topup|adjust)-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedReference)) {
+        return NextResponse.json({ ok: false, error: "Referensi transaksi tidak valid." }, { status: 400 });
       }
       const { data: profile, error: profileError } = await db.from("profiles").select("id").eq("id", userId).maybeSingle();
       if (profileError || !profile) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
@@ -254,9 +254,22 @@ export async function POST(req: NextRequest) {
         }
         balance = data;
       } else {
-        const { data, error } = await db.rpc("admin_adjust_rupiah", { p_user_id: userId, p_amount_idr: -amount, p_description: description });
+        const referenceId = requestedReference || ("admin-adjust-" + randomUUID());
+        const { data, error } = await db.rpc("admin_adjust_rupiah_idempotent", { p_user_id: userId, p_amount_idr: -amount, p_description: description, p_reference_id: referenceId });
         if (error) {
-          if (String(error.message || "").includes("insufficient_balance")) return NextResponse.json({ ok: false, error: "Saldo pelanggan tidak cukup untuk dikurangi sebesar itu." }, { status: 409 });
+          const message = String(error.message || "");
+          if (message.includes("insufficient_balance")) return NextResponse.json({ ok: false, error: "Saldo pelanggan tidak cukup untuk dikurangi sebesar itu." }, { status: 409 });
+          if (message.includes("duplicate_admin_adjustment_reference")) {
+            const { data: existing, error: ledgerError } = await db.from("rupiah_ledger").select("amount_idr").eq("user_id", userId).eq("entry_type", "admin_adjustment").eq("reference_id", referenceId).maybeSingle();
+            if (ledgerError) throw ledgerError;
+            if (existing && Number(existing.amount_idr) === -amount) {
+              const { data: current, error: balanceError } = await db.from("profiles").select("balance").eq("id", userId).single();
+              if (balanceError) throw balanceError;
+              return NextResponse.json({ ok: true, balance: Number(current.balance || 0), duplicate: true }, { headers: { "Cache-Control": "no-store" } });
+            }
+            return NextResponse.json({ ok: false, error: "Referensi koreksi saldo sudah pernah digunakan untuk transaksi berbeda." }, { status: 409 });
+          }
+          if (message.includes("admin_adjustment_reference_conflict")) return NextResponse.json({ ok: false, error: "Referensi koreksi saldo sudah digunakan." }, { status: 409 });
           throw error;
         }
         balance = data;
