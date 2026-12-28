@@ -2024,8 +2024,15 @@ export async function POST(req: NextRequest) {
         saveFlow(telegramId, chatId, null),
         isRequiredGroupMember(telegramId)
       ]);
-      if (hasGroupAccess) await showMenu(chatId, telegramId, message.from || {});
-      else await showJoinRequired(chatId);
+      if (hasGroupAccess) {
+        // A fresh /start should bring the menu to the bottom of the chat
+        // without leaving multiple stale menu messages behind.
+        await deleteTrackedMenu(chatId);
+        await showMenu(chatId, telegramId, message.from || {});
+      } else {
+        await deleteTrackedMenu(chatId);
+        await showJoinRequired(chatId);
+      }
       console.info("[KAZAMA TELEGRAM] /start menu ready", {
         elapsedMs: Date.now() - startStartedAt,
         accessGranted: hasGroupAccess
