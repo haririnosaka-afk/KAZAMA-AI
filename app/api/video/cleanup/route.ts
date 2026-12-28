@@ -18,7 +18,7 @@ function dbAdmin() {
 async function fetchProviderResult(taskId: string) {
   const key = String(process.env.POSBOT_API_KEY || "").trim();
   if (!key) throw new Error("Provider unavailable");
-  for (const path of ["/jobs/" + encodeURIComponent(taskId), "/status/" + encodeURIComponent(taskId)]) {
+  for (const path of ["/status/" + encodeURIComponent(taskId)]) {
     const response = await fetchWithRetry(PROVIDER_BASE + path, {
       headers: { Authorization: "Bearer " + key, Accept: "application/json" },
       cache: "no-store"
