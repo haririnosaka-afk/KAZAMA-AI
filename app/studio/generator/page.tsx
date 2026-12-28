@@ -30,7 +30,7 @@ const MODEL_GUIDES: Record<string,string> = {
 export default function CustomerVideoGeneratorPage() {
   const router = useRouter();
   const [models,setModels]=useState<Model[]>([]);
-  const [creatorPrices,setSmlPrices]=useState<Record<string,number>>({});
+  const [creatorPrices,setCreatorPrices]=useState<Record<string,number>>({});
   const creatorRequestKey=useRef("");
   const [modelId,setModelId]=useState("");
   const [prompt,setPrompt]=useState("");
@@ -84,7 +84,7 @@ export default function CustomerVideoGeneratorPage() {
       throw new Error("Pengaturan model belum dapat diverifikasi. Daftar model disembunyikan demi keamanan. Silakan coba lagi.");
     }
     const disabled=new Set<string>(visibility.disabled);
-    if(active){setSmlPrices(pricing.prices);setError("");}
+    if(active){setCreatorPrices(pricing.prices);setError("");}
     if(active){
       const visible=(payload.models||[]).filter((item:Model)=>!disabled.has(item.id)).map((item:Model)=>({
         ...item,
@@ -106,7 +106,7 @@ export default function CustomerVideoGeneratorPage() {
     const syncSettings=()=>{
       if(!active||document.visibilityState!=="visible")return;
       void loadModels(active).catch(()=>{
-        if(active){setModels([]);setSmlPrices({});setError("Pengaturan model belum dapat diverifikasi. Daftar model disembunyikan demi keamanan.");}
+        if(active){setModels([]);setCreatorPrices({});setError("Pengaturan model belum dapat diverifikasi. Daftar model disembunyikan demi keamanan.");}
       });
     };
     const timer=window.setInterval(syncSettings,30000);
