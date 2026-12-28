@@ -166,7 +166,8 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
         const bytes = new Uint8Array(stored.body);
         if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
         type = String(stored.contentType || "video/mp4").split(";")[0].toLowerCase();
-        tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + ".mp4";
+        const extension = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
+        tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + "." + extension;
         const { error: uploadError } = await db.storage.from(TELEGRAM_TEMP_BUCKET).upload(tempPath, Buffer.from(bytes), {
           contentType: type.startsWith("video/") ? type : "video/mp4",
           upsert: false,
