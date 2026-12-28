@@ -16,7 +16,7 @@ function validModelIds(): Set<string> {
   return new Set([
     ...Object.keys(UNIVERSE_VIDEO_MODELS).map(id => "universal:" + id),
     ...POSBOT_MODEL_CATALOG.map(model => model.id),
-    ...CREATOR_MODELS.map(model => "sml:" + model.id)
+    ...CREATOR_MODELS.map(model => "creator:" + model.id)
   ]);
 }
 async function adminDb() {
