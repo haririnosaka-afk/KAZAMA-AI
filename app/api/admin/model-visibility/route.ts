@@ -25,7 +25,7 @@ async function adminDb() {
   const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
   if (profileError) throw Object.assign(new Error("Akses admin belum dapat diperiksa."), { status: 503 });
   if (!isKazamaAdmin(user, profile)) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
-  return db;
+  return { db, user };
 }
 function fail(error: unknown) {
   const status = Number((error as any)?.status) || 500;
@@ -33,7 +33,7 @@ function fail(error: unknown) {
 }
 export async function GET() {
   try {
-    const db = await adminDb();
+    const { db } = await adminDb();
     const { data, error } = await db.from("model_visibility_settings").select("model_id,is_enabled,updated_at");
     if (error) throw error;
     const saved = new Map((data || []).map((row:any)=>[String(row.model_id),row]));
@@ -46,13 +46,13 @@ export async function GET() {
 }
 export async function POST(req: NextRequest) {
   try {
-    const db = await adminDb();
+    const { db, user } = await adminDb();
     const body = await req.json().catch(()=>null);
     const modelId=String(body?.model_id||""), enabled=body?.is_enabled;
     if(!settingModels().some(model=>model.id===modelId)||typeof enabled!=="boolean"){
       return NextResponse.json({ok:false,error:"Pilihan model atau status tidak valid."},{status:400});
     }
-    const {error}=await db.from("model_visibility_settings").upsert({model_id:modelId,is_enabled:enabled,updated_at:new Date().toISOString()},{onConflict:"model_id"});
+    const {error}=await db.from("model_visibility_settings").upsert({model_id:modelId,is_enabled:enabled,updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:"model_id"});
     if(error)throw error;
     return NextResponse.json({ok:true,model_id:modelId,is_enabled:enabled},{headers:{"Cache-Control":"no-store"}});
   }catch(error){return fail(error);}
