@@ -43,40 +43,6 @@ async function providerJob(jobId: string) {
   throw new Error("Status tugas belum tersedia.");
 }
 
-async function sendTelegramVideo(chatId: number, url: string, progressMessageId?: number, model?: string) {
-  const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
-  if (!token || !chatId) return false;
-  const parsed = new URL(url);
-  if (parsed.protocol !== "https:") throw new Error("Unsafe result URL");
-  const media = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
-  if (!media.ok || !media.body) throw new Error("Video download failed");
-  const type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
-  if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
-  const length = Number(media.headers.get("content-length") || 0);
-  if (length > 50 * 1024 * 1024) throw new Error("Video too large");
-  const bytes = await media.arrayBuffer();
-  if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) throw new Error("Video too large");
-  const form = new FormData();
-  form.append("chat_id", String(chatId));
-  form.append("caption", "VIDEO SELESAI · " + String(model || "KAZAMA AI"));
-  form.append("supports_streaming", "true");
-  form.append("video", new Blob([bytes], { type: type.startsWith("video/") ? type : "video/mp4" }), "kazama-video.mp4");
-  const sent = await fetch("https://api.telegram.org/bot" + token + "/sendVideo", {
-    method: "POST", body: form, cache: "no-store", signal: AbortSignal.timeout(180000)
-  });
-  const sentData = await sent.json().catch(() => ({}));
-  if (!sent.ok || !sentData.ok) throw new Error("Telegram delivery failed");
-  if (progressMessageId) {
-    await fetch("https://api.telegram.org/bot" + token + "/editMessageText", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, message_id: progressMessageId, text: "✅ " + String(model || "KAZAMA AI") + " · 100%\nVideo berhasil dikirim." }),
-      cache: "no-store"
-    }).catch(() => null);
-  }
-  return true;
-}
-
 export async function POST(req: NextRequest) {
   const expected = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
   const supplied = String(req.nextUrl.searchParams.get("key") || "");
