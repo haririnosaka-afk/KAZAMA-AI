@@ -1,6 +1,8 @@
+import { deleteSylnObject } from "@/lib/video-result-storage";
+import { readUniverseUploadToken } from "@/lib/universeai-upload-token";
+
 /**
- * Temporary reference cleanup for provider jobs.
- * Only removes files owned by the provider-upload path in universeai-inputs.
+ * Removes only temporary reference objects owned by KAZAMA's upload endpoints.
  */
 export async function cleanupProviderInputFiles(db: any, references: any): Promise<number> {
   const urls = [
@@ -8,22 +10,37 @@ export async function cleanupProviderInputFiles(db: any, references: any): Promi
     ...(Array.isArray(references?.videos) ? references.videos : []),
     ...(Array.isArray(references?.audios) ? references.audios : [])
   ];
-  const paths = new Set<string>();
+  const supabasePaths = new Set<string>();
+  const sylnPaths = new Set<string>();
   for (const raw of urls) {
     try {
       const url = new URL(String(raw));
       const marker = "/storage/v1/object/sign/universeai-inputs/";
       const index = url.pathname.indexOf(marker);
-      if (index < 0) continue;
-      const path = decodeURIComponent(url.pathname.slice(index + marker.length));
-      if (path.includes("/posbot/") && !path.split("/").includes("..")) paths.add(path);
+      if (index >= 0) {
+        const path = decodeURIComponent(url.pathname.slice(index + marker.length));
+        if ((path.includes("/posbot/") || path.includes("/kupe-sml/")) && !path.split("/").includes("..")) supabasePaths.add(path);
+        continue;
+      }
+      if (url.protocol !== "https:" || url.hostname !== "kazamaai.my.id" || url.pathname !== "/api/media/input") continue;
+      const key = String(url.searchParams.get("key") || "");
+      const kind = String(url.searchParams.get("kind") || "");
+      const access = String(url.searchParams.get("access") || "");
+      if (!["posbot", "kupe-sml"].includes(kind)) continue;
+      const userId = readUniverseUploadToken(access, key, kind);
+      const folder = kind === "posbot" ? "posbot" : "kupe-sml";
+      if (userId && key.startsWith("inputs/" + userId + "/" + folder + "/") && !key.split("/").includes("..")) sylnPaths.add(key);
     } catch {}
   }
-  if (!paths.size) return 0;
-  const { error } = await db.storage.from("universeai-inputs").remove([...paths]);
-  if (error) {
-    console.warn("[KAZAMA] Temporary provider reference cleanup deferred", error.message);
-    return 0;
+  let removed = 0;
+  if (supabasePaths.size) {
+    const { error } = await db.storage.from("universeai-inputs").remove([...supabasePaths]);
+    if (error) console.warn("[KAZAMA] Temporary reference cleanup deferred", error.message);
+    else removed += supabasePaths.size;
   }
-  return paths.size;
+  for (const path of sylnPaths) {
+    try { if (await deleteSylnObject(path)) removed += 1; }
+    catch { console.warn("[KAZAMA] Temporary Syln reference cleanup deferred."); }
+  }
+  return removed;
 }
