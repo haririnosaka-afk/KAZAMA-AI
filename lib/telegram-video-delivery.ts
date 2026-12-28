@@ -103,6 +103,10 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     return true;
   }
 
+  // Avoid hammering an unavailable source file from both the progress monitor and cleanup worker.
+  const retryAfter = Date.parse(String(options._kazama_telegram_delivery_retry_after || ""));
+  if (Number.isFinite(retryAfter) && retryAfter > Date.now()) return false;
+
   let chatId = Number(options._kazama_telegram_chat_id || 0);
   if (!chatId) {
     const [{ data: linked }, { data: native }] = await Promise.all([
@@ -122,6 +126,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     .select("id").maybeSingle();
   if (!claim.data?.id) return false;
 
+  let sourceHttpStatus = 0;
   try {
     let tempPath = String(options._kazama_telegram_temp_storage_path || "");
     let type = "video/mp4";
@@ -135,6 +140,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       let media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
         attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
       });
+      sourceHttpStatus = media.status;
 
       // A completed task may publish its downloadable file a little later.
       // Recheck the task status several times and refresh the URL before giving up.
@@ -173,6 +179,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
                 media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
                   attempts: 3, timeoutMs: 60000, baseDelayMs: 1500
                 });
+                sourceHttpStatus = media.status;
                 if (media.status !== 404) break;
                 await media.body?.cancel().catch(() => undefined);
               } catch {
@@ -281,10 +288,15 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     await removeTelegramTempFile(db, job, sentOptions);
     return true;
   } catch (error) {
+    const failureCount = Math.max(0, Number(options._kazama_telegram_delivery_failures || 0)) + 1;
+    const baseDelayMs = sourceHttpStatus === 404 ? 15 * 60 * 1000 : 5 * 60 * 1000;
+    const retryDelayMs = Math.min(6 * 60 * 60 * 1000, baseDelayMs * (2 ** Math.min(5, failureCount - 1)));
     const failedOptions = {
       ...options,
       _kazama_telegram_delivery_claimed_at: null,
-      _kazama_telegram_delivery_error_at: new Date().toISOString()
+      _kazama_telegram_delivery_error_at: new Date().toISOString(),
+      _kazama_telegram_delivery_failures: failureCount,
+      _kazama_telegram_delivery_retry_after: new Date(Date.now() + retryDelayMs).toISOString()
     };
     await db.from("generation_jobs").update({ generation_options: failedOptions })
       .eq("id", job.id).eq("user_id", job.user_id);
