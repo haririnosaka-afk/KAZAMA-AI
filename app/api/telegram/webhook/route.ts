@@ -135,11 +135,7 @@ async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:stri
  if(!(contentType.startsWith("video/")||contentType==="application/octet-stream")){await response.body.cancel().catch(()=>{});throw new Error("Hasil video belum tersedia.");}
  const sendLargeLink=async()=>{
   await response.body?.cancel().catch(()=>{});
-  if(linkAlreadySent)return {largeLink:true};
-  const token=createSmlVideoShareToken(jobId,userId);
-  const base=origin+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
-  const download=base+"&download=1";
-  await telegram("sendMessage",{chat_id:chatId,text:"Video berhasil dibuat. Ukuran file terlalu besar untuk dikirim langsung ke Telegram.\n\nPutar atau unduh video melalui KAZAMA AI.",reply_markup:{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:download}]]}});
+  return {largeLink:true};
  };
  const declared=Number(response.headers.get("content-length")||0);
  if(declared>maxBytes){await sendLargeLink();return {largeLink:true};}
@@ -1113,6 +1109,7 @@ async function sendKupeResultLink(chatId:number,origin:string,jobId:string,userI
  const {data:job,error}=await db.from("generation_jobs").select("generation_options").eq("id",jobId).eq("user_id",userId).eq("provider","kupe_sml").maybeSingle();
  if(error||!job)throw new Error("Hasil video belum dapat disiapkan.");
  const options=job.generation_options&&typeof job.generation_options==="object"&&!Array.isArray(job.generation_options)?{...job.generation_options}:{};
+ if(!options.syln_result_path)throw new Error("Hasil video belum tersimpan di penyimpanan utama.");
  if(options._kazama_telegram_result_link_sent_at)return;
  const token=createSmlVideoShareToken(jobId,userId);
  const base=origin+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
@@ -1139,29 +1136,21 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   if(job.status==="succeeded"&&job.url){
    const resultUrl=origin+"/api/creator/result?id="+encodeURIComponent(String(flow.job_id));
    const userId=await telegramUserId(telegramId);
-   // Prefer sending a durable KAZAMA playback/download link before the file.
-   // A link failure must not prevent a direct Telegram file-delivery attempt.
+   // The result proxy persists the file to Syln before it returns bytes.
+   // Only after that succeeds may Telegram receive the file or playback link.
    let resultLinkDelivered=false;
+   let fileDelivered=false;
+   try{
+    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers);
+    fileDelivered=!delivery?.largeLink;
+   }catch(deliveryError){
+    console.error("[KAZAMA TELEGRAM] video file delivery failed",deliveryError);
+   }
    try{
     await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
     resultLinkDelivered=true;
    }catch(linkError){
-    console.error("[KAZAMA TELEGRAM] initial KAZAMA result link delivery failed",linkError);
-   }
-   let fileDelivered=false;
-   try{
-    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers,resultLinkDelivered);
-    fileDelivered=!delivery?.largeLink;
-   }catch(deliveryError){
-    console.error("[KAZAMA TELEGRAM] video file delivery failed",deliveryError);
-    if(!resultLinkDelivered){
-     try{
-      await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
-      resultLinkDelivered=true;
-     }catch(linkError){
-      console.error("[KAZAMA TELEGRAM] fallback KAZAMA result link delivery failed",linkError);
-     }
-    }
+    console.error("[KAZAMA TELEGRAM] KAZAMA result link delivery deferred",linkError);
    }
    await saveFlow(telegramId,chatId,null);
    const completionText=fileDelivered
