@@ -108,3 +108,4 @@ for each row execute function public.kazama_log_admin_change();
 revoke all on function public.kazama_log_admin_change() from public;
 revoke all on function public.kazama_log_admin_change() from anon;
 revoke all on function public.kazama_log_admin_change() from authenticated;
+grant execute on function public.kazama_log_admin_change() to service_role;
