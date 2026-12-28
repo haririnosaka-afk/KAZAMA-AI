@@ -258,26 +258,54 @@ function styleTelegramReplyMarkup(markup: any) {
 async function say(chatId: number, text: string, replyMarkup?: any) {
   replyMarkup = styleTelegramReplyMarkup(replyMarkup);
   const context = callbackMessageContext.getStore();
-  const callbackMessageId = Number(context?.messageId || 0);
+  let trackedMessageId = Number(context?.messageId || 0);
 
-  // Keep exactly one tracked bot message per private chat. This only deletes
-  // the previous bot menu/reply; messages written by the user are untouched.
-  await deleteTrackedMenu(chatId);
-  if (callbackMessageId) {
-    context!.messageId = 0;
-    // A callback can refer to a bot message that is no longer the tracked one.
+  // Reuse the current callback message first. Editing avoids the old
+  // select -> delete -> send -> upsert round-trip on every menu tap.
+  if (!trackedMessageId) {
     try {
-      await telegram("deleteMessage", { chat_id: chatId, message_id: callbackMessageId });
+      const { data } = await dbAdmin().from("telegram_menu_messages")
+        .select("message_id").eq("chat_id", chatId).maybeSingle();
+      trackedMessageId = Number(data?.message_id || 0);
     } catch (error) {
-      console.warn("[KAZAMA TELEGRAM] callback message cleanup skipped:", error);
+      console.warn("[KAZAMA TELEGRAM] menu lookup skipped:", error);
     }
   }
 
-  const result = await telegram("sendMessage", { chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
+  if (trackedMessageId) {
+    try {
+      const edited = await telegram("editMessageText", {
+        chat_id: chatId,
+        message_id: trackedMessageId,
+        text,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+      });
+      if (context) context.messageId = trackedMessageId;
+      return edited;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (/message is not modified/i.test(message)) {
+        if (context) context.messageId = trackedMessageId;
+        return { ok: true, result: { message_id: trackedMessageId } };
+      }
+      // Media messages and old messages may not support text editing.
+      // Send the replacement first, then clean up the old message.
+      console.warn("[KAZAMA TELEGRAM] menu edit fallback:", message);
+    }
+  }
+
+  const result = await telegram("sendMessage", {
+    chat_id: chatId,
+    text,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+  });
   const messageId = Number(result?.result?.message_id || 0);
   if (messageId) {
     await rememberMenuMessage(chatId, messageId);
     if (context) context.messageId = messageId;
+    if (trackedMessageId && trackedMessageId !== messageId) {
+      void telegram("deleteMessage", { chat_id: chatId, message_id: trackedMessageId }).catch(() => undefined);
+    }
   }
   return result;
 }
@@ -298,9 +326,12 @@ async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
       }
     }catch{}
   }
-  const db=dbAdmin();
-  const {data}=await db.from("telegram_menu_messages").select("message_id").eq("chat_id",chatId).maybeSingle();
-  const messageId=Number(data?.message_id||0);
+  const context=callbackMessageContext.getStore();
+  let messageId=Number(context?.messageId||0);
+  if(!messageId){
+    const {data}=await dbAdmin().from("telegram_menu_messages").select("message_id").eq("chat_id",chatId).maybeSingle();
+    messageId=Number(data?.message_id||0);
+  }
   if(messageId){
     try{
       const result=await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text,...(markup?{reply_markup:markup}:{})});
