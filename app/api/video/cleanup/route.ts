@@ -209,6 +209,8 @@ export async function POST(req: NextRequest) {
         }
         sylnReady = true;
       } catch (storageError) {
+        await db.from("generation_jobs").update({ updated_at: new Date().toISOString() })
+          .eq("id", job.id).eq("status", "succeeded");
         console.error("[KAZAMA] PosBot result persistence deferred", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
       }
     }
