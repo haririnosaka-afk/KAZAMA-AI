@@ -1,6 +1,35 @@
-import {NextRequest,NextResponse} from "next/server";
-import {createClient} from "@supabase/supabase-js";
-import {supabaseServer} from "@/lib/supabase-server";
-export const dynamic="force-dynamic";
-function adminDb(){const u=process.env.NEXT_PUBLIC_SUPABASE_URL,k=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!u||!k)throw new Error("Layanan akun belum siap.");return createClient(u,k,{auth:{persistSession:false}})}
-export async function POST(req:NextRequest){try{const auth=await supabaseServer();const {data,error}=await auth.auth.getUser();if(error||!data.user)return NextResponse.json({ok:false,error:"Silakan masuk terlebih dahulu."},{status:401});const db=adminDb();const form=await req.formData();const file=form.get("file");if(!(file instanceof File)||!file.size||file.size>50*1024*1024)return NextResponse.json({ok:false,error:"File referensi kosong atau melebihi 50 MB."},{status:400});const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};const ext=extByType[String(file.type||"").toLowerCase()];if(!ext)return NextResponse.json({ok:false,error:"Format file referensi tidak didukung."},{status:400});const path=data.user.id+"/posbot/"+crypto.randomUUID()+"."+ext;const {error:up}=await db.storage.from("universeai-inputs").upload(path,Buffer.from(await file.arrayBuffer()),{contentType:file.type,upsert:false});if(up)throw up;const {data:signed,error:se}=await db.storage.from("universeai-inputs").createSignedUrl(path,86400);if(se||!signed?.signedUrl)throw se||new Error("File belum dapat disiapkan.");return NextResponse.json({ok:true,url:signed.signedUrl})}catch(error){console.error("[KAZAMA] PosBot reference upload failed",error);return NextResponse.json({ok:false,error:"Foto referensi belum dapat diunggah. Silakan coba lagi."},{status:502})}}
+import { NextRequest, NextResponse } from "next/server";
+import { supabaseServer } from "@/lib/supabase-server";
+import { storeSylnInput } from "@/lib/video-result-storage";
+import { issueUniverseUploadToken } from "@/lib/universeai-upload-token";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function POST(req: NextRequest) {
+  try {
+    const auth = await supabaseServer();
+    const { data, error } = await auth.auth.getUser();
+    if (error || !data.user) return NextResponse.json({ ok: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 });
+    const form = await req.formData();
+    const file = form.get("file");
+    if (!(file instanceof File) || !file.size || file.size > 50 * 1024 * 1024) {
+      return NextResponse.json({ ok: false, error: "File kosong atau melebihi batas 50 MB." }, { status: 400 });
+    }
+    const extensions: Record<string, string> = {
+      "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+      "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
+      "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/wav": "wav"
+    };
+    const ext = extensions[String(file.type || "").toLowerCase()];
+    if (!ext) return NextResponse.json({ ok: false, error: "Format file tidak didukung." }, { status: 400 });
+    const fileName = crypto.randomUUID() + "." + ext;
+    const saved = await storeSylnInput(data.user.id, "posbot", fileName, await file.arrayBuffer(), file.type);
+    const access = issueUniverseUploadToken(data.user.id, saved.path, "posbot");
+    const origin = "https://kazamaai.my.id";
+    const url = origin + "/api/media/input?kind=posbot&key=" + encodeURIComponent(saved.path) + "&access=" + encodeURIComponent(access);
+    return NextResponse.json({ ok: true, url });
+  } catch {
+    return NextResponse.json({ ok: false, error: "File referensi belum dapat diunggah. Silakan coba kembali." }, { status: 502 });
+  }
+}
