@@ -147,7 +147,7 @@ export async function GET(req: NextRequest) {
       }
     }
     let target = safeHttps(String(job.result_url));
-    let upstream = await fetchMediaWithRedirects(target, null);
+    let upstream = await fetchMediaWithRedirects(target, rangeRequest);
 
     // Provider result links can expire. Refresh the URL once from the job
     // status endpoint, then retry the same byte range against the fresh link.
@@ -179,7 +179,7 @@ export async function GET(req: NextRequest) {
             const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
             const { error: saveError } = await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: new Date().toISOString() })
               .eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").eq("status", "succeeded");
-            if (saveError) console.warn("[KAZAMA] Stored video metadata could not be saved.");
+            if (saveError) throw saveError;
             const headers = new Headers({
               "Cache-Control": "private, no-store, max-age=0, no-transform",
               "Accept-Ranges": "bytes",
@@ -215,33 +215,8 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    await upstream.body?.cancel().catch(() => undefined);
     return NextResponse.json({ ok: false, error: "Video belum berhasil disimpan ke Syln. Hasil belum dapat dikirim." }, { status: 503 });
-
-    if (!upstream.ok && upstream.status !== 206 && upstream.status !== 416) {
-      await upstream.body?.cancel().catch(() => undefined);
-      return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
-    }
-    const contentType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    if (upstream.status !== 416 && !(contentType.startsWith("video/") || contentType === "application/octet-stream")) {
-      await upstream.body?.cancel().catch(() => undefined);
-      return NextResponse.json({ ok: false, error: "Hasil video belum dapat diputar." }, { status: 502 });
-    }
-    const headers = new Headers({
-      "Cache-Control": "private, no-store, max-age=0, no-transform",
-      "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
-      "X-Accel-Buffering": "no"
-    });
-    if (contentType && upstream.status !== 416) headers.set("Content-Type", contentType);
-    const length = upstream.headers.get("content-length");
-    const contentRange = upstream.headers.get("content-range");
-    const etag = upstream.headers.get("etag");
-    const lastModified = upstream.headers.get("last-modified");
-    if (length) headers.set("Content-Length", length);
-    if (contentRange) headers.set("Content-Range", contentRange);
-    if (etag) headers.set("ETag", etag);
-    if (lastModified) headers.set("Last-Modified", lastModified);
-    return new NextResponse(upstream.body, { status: upstream.status, headers });
   } catch {
     return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
   }
