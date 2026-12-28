@@ -160,7 +160,7 @@ export default function AdminDashboardPage() {
     <h1 style={{ fontSize: "clamp(34px,6vw,52px)", margin: "12px 0" }}>Dashboard Admin</h1>
     <p className="notice">Kelola pelanggan, penyesuaian saldo, aktivitas generasi, dan laporan bantuan.</p>
     <section className="panel admin-section" style={{ marginBottom: 20 }}>
-      <h2>Pemeriksaan Akses SML</h2>
+      <h2>Pemeriksaan Akses Model</h2>
       <p className="notice">Periksa koneksi dan izin model tanpa membuat video atau menggunakan saldo.</p>
       <button className="button" type="button" onClick={() => void checkSmlAccess()} disabled={smlBusy}>
         {smlBusy ? "Memeriksa..." : "Periksa Akses SML"}
