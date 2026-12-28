@@ -163,7 +163,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
           };
           for (let refreshAttempt = 0; refreshAttempt < 3 && media.status === 404; refreshAttempt++) {
             if (refreshAttempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500 * refreshAttempt));
-            for (const endpoint of ["/jobs/", "/status/"]) {
+            for (const endpoint of ["/status/"]) {
               try {
                 const refreshed = await fetchWithRetry(
                   "https://api.posbot.web.id/api/v1" + endpoint + encodeURIComponent(String(job.provider_job_id)),
