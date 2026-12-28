@@ -127,7 +127,7 @@ async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:strin
   if (!response.ok || !data.ok) throw new Error("Telegram belum dapat menerima file video. Hasil tetap tersimpan di riwayat KAZAMA.");
   return data;
 }
-async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, origin:string, jobId:string, userId:string, internalHeaders?:Record<string,string>, linkAlreadySent=false) {
+async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, internalHeaders?:Record<string,string>) {
  const maxBytes=50*1024*1024;
  const response=await fetch(videoUrl,{headers:internalHeaders,cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(180000)});
  if(!response.ok||!response.body||response.status>=300)throw new Error("Video belum dapat diambil dari KAZAMA.");
@@ -1141,7 +1141,7 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
    let resultLinkDelivered=false;
    let fileDelivered=false;
    try{
-    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",origin,String(flow.job_id),userId,headers);
+    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",headers);
     fileDelivered=!delivery?.largeLink;
    }catch(deliveryError){
     console.error("[KAZAMA TELEGRAM] video file delivery failed",deliveryError);
