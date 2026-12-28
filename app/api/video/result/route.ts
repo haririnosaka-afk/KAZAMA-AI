@@ -232,20 +232,8 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    await upstream.body?.cancel().catch(() => undefined);
     return NextResponse.json({ ok: false, error: "Video belum berhasil disimpan ke Syln. Pengiriman hasil ditahan dan dapat dicoba kembali." }, { status: 503 });
-
-    const responseHeaders = new Headers({
-      "Content-Type": upstream.headers.get("content-type") || "video/mp4",
-      "Cache-Control": "private, no-store, max-age=0",
-      "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
-      "X-Content-Type-Options": "nosniff"
-    });
-    for (const name of ["content-length", "content-range", "last-modified", "etag"]) {
-      const value = upstream.headers.get(name);
-      if (value) responseHeaders.set(name, value);
-    }
-    return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
   } catch (error) {
     console.error("[KAZAMA] Provider video proxy failed", error);
     return NextResponse.json({ ok: false, error: "Video belum dapat diputar." }, { status: 503 });
