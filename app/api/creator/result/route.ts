@@ -162,7 +162,8 @@ export async function GET(req: NextRequest) {
             .update({ result_url: target.toString(), updated_at: new Date().toISOString() })
             .eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").eq("status", "succeeded");
           if (refreshSaveError) {
-            console.warn("[KAZAMA] Refreshed video link could not be saved; current playback will continue.");
+            await upstream.body?.cancel().catch(() => undefined);
+            throw refreshSaveError;
           }
         }
       }
