@@ -209,6 +209,31 @@ export async function POST(req: NextRequest) {
           }
           await cleanupProviderInputFiles(db, job.reference_files);
           smlFailed++;
+        } else if (["done", "completed", "complete", "success", "succeeded", "finished"].includes(state) && !resultUrl) {
+          const checks = Number(options.completed_without_output_checks || 0) + 1;
+          if (checks >= 3) {
+            const nowIso = new Date().toISOString();
+            const { data: transition, error: transitionError } = await db.from("generation_jobs").update({
+              status: "failed",
+              error_message: "Video belum berhasil disiapkan. Hasil belum tersedia. Biaya akan dikembalikan jika sudah terpotong.",
+              updated_at: nowIso
+            }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"])
+              .select("token_reference").maybeSingle();
+            if (transitionError) throw transitionError;
+            if (transition?.token_reference) {
+              const { error: refundError } = await db.rpc("refund_rupiah", {
+                p_user_id: job.user_id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video"
+              });
+              if (refundError) console.error("[KAZAMA] SML refund needs review", refundError.message);
+            }
+            await cleanupProviderInputFiles(db, job.reference_files);
+            smlFailed++;
+          } else {
+            await db.from("generation_jobs").update({
+              generation_options: { ...options, completed_without_output_checks: checks, last_provider_status: state, progress: 99, progress_source: "background_monitor" },
+              updated_at: new Date().toISOString()
+            }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing"]);
+          }
         } else {
           const progress = Math.min(99, Math.max(Number(options.progress || 1), 10));
           await db.from("generation_jobs").update({
