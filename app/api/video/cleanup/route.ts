@@ -160,7 +160,7 @@ export async function POST(req: NextRequest) {
   const { data: smlJobs, error: smlQueryError } = await db.from("generation_jobs")
     .select("id,user_id,provider_job_id,provider_task_id,status,model,reference_files,generation_options,request_idempotency_key,token_reference,created_at")
     .eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"])
-    .order("updated_at", { ascending: true }).limit(100);
+    .order("updated_at", { ascending: true }).limit(5);
   if (smlQueryError) {
     console.error("[KAZAMA] Background video monitor could not load SML jobs", smlQueryError);
   } else {
