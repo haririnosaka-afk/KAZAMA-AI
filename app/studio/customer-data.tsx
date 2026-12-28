@@ -17,8 +17,9 @@ export function useCustomerOverview() {
     let active = true;
     let running = false;
     const recoveryChecks = new Map<string, number>();
+    const statusChecks = new Map<string, number>();
     const refresh = async () => {
-      if (running) return;
+      if (running || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
       running = true;
       try {
         const response = await fetch("/api/customer/overview", { cache: "no-store" });
@@ -26,23 +27,19 @@ export function useCustomerOverview() {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Data akun belum dapat dimuat.");
         const value = payload as CustomerOverview;
         if (active) setData(value);
-        const activeJobs = value.jobs.filter(job => job.job_kind === "video" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
-        const activeCreatorJobs = value.jobs.filter(job => job.job_kind === "creator" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
         const now = Date.now();
+        const isPending = (job: CustomerOverview["jobs"][number]) =>
+          ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && Boolean(job.id);
+        const activeJobs = value.jobs.filter(job => job.job_kind === "video" && isPending(job) && now - (statusChecks.get(job.id) || 0) >= 15000).slice(0, 10);
+        const activeCreatorJobs = value.jobs.filter(job => job.job_kind === "creator" && isPending(job) && now - (statusChecks.get(job.id) || 0) >= 15000).slice(0, 10);
         const recoverableJobs = value.jobs.filter(job => job.job_kind === "video" && String(job.status||"").toLowerCase() === "failed" && job.recovery_available === true && now - (recoveryChecks.get(job.id) || 0) >= 60000).slice(0, 10);
+        for (const job of [...activeJobs, ...activeCreatorJobs]) statusChecks.set(job.id, now);
         for (const job of recoverableJobs) recoveryChecks.set(job.id, now);
-        const creatorPending = activeCreatorJobs.filter(job => now - (recoveryChecks.get(job.id) || 0) >= 30000).slice(0, 10);
-        for (const job of creatorPending) recoveryChecks.set(job.id, now);
-        const pending = [...activeJobs, ...recoverableJobs];
         await Promise.all([
-          ...pending.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
-          ...creatorPending.map(job => fetch("/api/creator/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null))
+          ...activeJobs.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
+          ...recoverableJobs.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
+          ...activeCreatorJobs.map(job => fetch("/api/creator/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null))
         ]);
-        if (pending.length || creatorPending.length) {
-          const latest = await fetch("/api/customer/overview", { cache: "no-store" });
-          const updated = await latest.json().catch(() => ({}));
-          if (active && latest.ok && updated.ok) setData(updated as CustomerOverview);
-        }
         if (active) setError("");
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : "Data akun belum dapat dimuat.");
@@ -52,8 +49,10 @@ export function useCustomerOverview() {
       }
     };
     void refresh();
-    const timer = setInterval(() => { void refresh(); }, 5000);
-    return () => { active = false; clearInterval(timer); };
+    const timer = setInterval(() => { void refresh(); }, 15000);
+    const onVisibilityChange = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", onVisibilityChange); };
   }, []);
   return { data, loading, error };
 }
