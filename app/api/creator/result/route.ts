@@ -147,7 +147,7 @@ export async function GET(req: NextRequest) {
       }
     }
     let target = safeHttps(String(job.result_url));
-    let upstream = await fetchMediaWithRedirects(target, rangeRequest);
+    let upstream = await fetchMediaWithRedirects(target, null);
 
     // Provider result links can expire. Refresh the URL once from the job
     // status endpoint, then retry the same byte range against the fresh link.
