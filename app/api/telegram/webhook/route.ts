@@ -796,8 +796,8 @@ async function refreshPosbotMenuData(origin: string): Promise<PosbotMenuData> {
      return response.ok && value?.ok && Array.isArray(value.models) ? value : {};
     } catch { return {}; }
    })(),
-   dbAdmin().from("model_visibility_settings").select("model_id,is_enabled").then((r:any) => r.data || []).catch(() => []),
-   dbAdmin().from("model_display_name_settings").select("model_id,display_name").then((r:any) => r.data || []).catch(() => [])
+   (async () => { try { const { data, error } = await dbAdmin().from("model_visibility_settings").select("model_id,is_enabled"); return error ? [] : (data || []); } catch { return []; } })(),
+   (async () => { try { const { data, error } = await dbAdmin().from("model_display_name_settings").select("model_id,display_name"); return error ? [] : (data || []); } catch { return []; } })()
   ]);
   const next: PosbotMenuData = {
    expiresAt: Date.now() + 15_000,
