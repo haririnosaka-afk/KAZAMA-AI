@@ -20,6 +20,7 @@ type MonitoringData = {
     affiliate_commissions: number;
     pending_payments: number;
     failed_jobs: number;
+    submission_unknown_jobs: number;
     reports_pending: number;
     reports_failed: number;
   };
@@ -106,6 +107,7 @@ export default function AdminMonitoringPage() {
           ["KOMISI AFFILIATE", data.summary.affiliate_commissions],
           ["TOPUP MENUNGGU", data.summary.pending_payments],
           ["GENERASI GAGAL", data.summary.failed_jobs],
+          ["MENUNGGU VERIFIKASI", data.summary.submission_unknown_jobs],
           ["LAPORAN TERTUNDA", data.summary.reports_pending],
           ["LAPORAN GAGAL", data.summary.reports_failed]
         ].map(([label, value]) => <article className="panel" key={String(label)}>
