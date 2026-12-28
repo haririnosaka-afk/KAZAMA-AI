@@ -315,16 +315,8 @@ async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
   const flowButtons=Array.isArray(markup?.inline_keyboard)&&markup.inline_keyboard.flat().some((button:any)=>/^pb_(?!select:|start:|again:|offline$)/.test(String(button?.callback_data||"")));
   if(flowButtons){
     if(markup?.inline_keyboard&&!markup.inline_keyboard.flat().some((button:any)=>button?.callback_data==="pb_restart"))markup.inline_keyboard.push([{text:"Ulangi dari Awal",callback_data:"pb_restart"}]);
-    const {data:session}=await dbAdmin().from("telegram_video_sessions").select("pending_action").eq("telegram_chat_id",chatId).maybeSingle();
-    try{
-      const flow=JSON.parse(String(session?.pending_action||""));
-      if(flow?.provider==="posbot"&&flow.step!=="submitting"&&flow.step!=="generating"){
-        const steps=getVideoInputSteps(String(flow.model_id||""),String(flow.mode||""),Number(flow.total_video_duration||0));
-        const index=getVideoStepIndex(steps,String(flow.step||""));
-        const title=String(steps[index]?.title||"Input");
-        text="Langkah "+(index+1)+"/"+Math.max(1,steps.length)+" - "+title+"\n\n"+text;
-      }
-    }catch{}
+    // Avoid an extra database round trip for decorative step labels on every button tap.
+
   }
   const context=callbackMessageContext.getStore();
   let messageId=Number(context?.messageId||0);
