@@ -144,7 +144,7 @@ export async function GET(req:NextRequest){
    const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status},updated_at:new Date(now).toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("token_reference").maybeSingle();
    if(transitionError)throw transitionError;
    const ref=String(transition?.token_reference||"");
-   if(ref){const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(refundError)console.error("[KAZAMA] PosBot refund needs review",refundError.message);}
+   if(ref){const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(refundError)console.error("[KAZAMA] Background refund needs review", { errorName: refundError.code || "DatabaseError" });}
    await cleanupPosbotReferences(db,job.reference_files);
    return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:reason}});
   }
