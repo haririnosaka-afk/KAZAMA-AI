@@ -45,8 +45,23 @@ export async function GET(req: NextRequest) {
       if (search) {
         const safeSearch = search.replace(/[%,()_*]/g, " ").replace(/ +/g, " ").trim();
         const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(search);
-        if (uuid) profileQuery = profileQuery.eq("id", search);
-        else profileQuery = profileQuery.or("email.ilike.%"+safeSearch+"%,display_name.ilike.%"+safeSearch+"%");
+        if (uuid) {
+          profileQuery = profileQuery.eq("id", search);
+        } else {
+          const telegramSearch = safeSearch.replace(/^@/, "");
+          const telegramFilter = /^\\d+$/.test(search)
+            ? "telegram_username.ilike.%"+telegramSearch+"%,telegram_user_id.eq."+search
+            : "telegram_username.ilike.%"+telegramSearch+"%";
+          const [{ data: nativeMatches, error: nativeSearchError }, { data: linkedMatches, error: linkedSearchError }] = await Promise.all([
+            db.from("telegram_native_accounts").select("user_id").or(telegramFilter).limit(1000),
+            db.from("telegram_account_links").select("user_id").or(telegramFilter).limit(1000)
+          ]);
+          if (nativeSearchError || linkedSearchError) throw nativeSearchError || linkedSearchError;
+          const telegramIds = [...new Set([...(nativeMatches || []), ...(linkedMatches || [])].map((item: any) => String(item.user_id)))];
+          const filters = ["email.ilike.%"+safeSearch+"%", "display_name.ilike.%"+safeSearch+"%"];
+          if (telegramIds.length) filters.push("id.in.("+telegramIds.join(",")+")");
+          profileQuery = profileQuery.or(filters.join(","));
+        }
       }
       const from = (page - 1) * pageSize;
       const { data: profiles, error: pe, count } = await profileQuery.range(from, from + pageSize - 1);
