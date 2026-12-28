@@ -7,6 +7,8 @@ import { CREATOR_MODELS, getCreatorModel } from "@/lib/creator-catalog";
 import { getVideoInputSteps, getVideoStepIndex, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
 import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
 import { createVideoShareToken } from "@/lib/video-share-token";
+import { storeSylnInput } from "@/lib/video-result-storage";
+import { issueUniverseUploadToken } from "@/lib/universeai-upload-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -823,13 +825,12 @@ async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"i
  if(file.bytes.length>20*1024*1024) throw new Error("Ukuran referensi maksimal 20 MB.");
  const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
  const ext=extByType[file.contentType]||(kind==="image"?"jpg":kind==="video"?"mp4":"mp3");
- const path=String(telegramId)+"/posbot/"+crypto.randomUUID()+"."+ext;
- const db=dbAdmin();
- const {error}=await db.storage.from("universeai-inputs").upload(path,file.bytes,{contentType:file.contentType,upsert:false});
- if(error) throw new Error("File referensi belum dapat disiapkan.");
- const {data,error:signError}=await db.storage.from("universeai-inputs").createSignedUrl(path,86400);
- if(signError||!data?.signedUrl) throw new Error("File referensi belum dapat disiapkan.");
- return data.signedUrl;
+ const userId=await telegramUserId(telegramId);
+ const fileName=crypto.randomUUID()+"."+ext;
+ const bytes=file.bytes.buffer.slice(file.bytes.byteOffset,file.bytes.byteOffset+file.bytes.byteLength) as ArrayBuffer;
+ const saved=await storeSylnInput(userId,"posbot",fileName,bytes,file.contentType);
+ const access=issueUniverseUploadToken(userId,saved.path,"posbot");
+ return "https://kazamaai.my.id/api/media/input?kind=posbot&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access);
 }
 async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) {
  const model=POSBOT_MODELS.find(x=>x.id===String(flow.model_id||""));
@@ -937,13 +938,11 @@ async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"ima
  const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
  const ext=extByType[file.contentType];if(!ext)throw new Error("Format file tidak didukung model.");
  const userId=await telegramUserId(telegramId);
- const path=userId+"/kupe-sml/"+crypto.randomUUID()+"."+ext;
- const db=dbAdmin();
- const {error}=await db.storage.from("universeai-inputs").upload(path,file.bytes,{contentType:file.contentType,upsert:false});
- if(error)throw new Error("File referensi belum dapat disiapkan.");
- const {data,error:signError}=await db.storage.from("universeai-inputs").createSignedUrl(path,86400);
- if(signError||!data?.signedUrl)throw new Error("File referensi belum dapat disiapkan.");
- return data.signedUrl;
+ const fileName=crypto.randomUUID()+"."+ext;
+ const bytes=file.bytes.buffer.slice(file.bytes.byteOffset,file.bytes.byteOffset+file.bytes.byteLength) as ArrayBuffer;
+ const saved=await storeSylnInput(userId,"kupe-sml",fileName,bytes,file.contentType);
+ const access=issueUniverseUploadToken(userId,saved.path,"kupe-sml");
+ return "https://kazamaai.my.id/api/media/input?kind=kupe-sml&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access);
 }
 async function showKupeModelCard(chatId:number,id:string){
  const m=getCreatorModel(id);if(!m)throw new Error("Model tidak ditemukan.");
