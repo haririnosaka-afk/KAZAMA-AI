@@ -39,9 +39,15 @@ export async function GET(req: NextRequest) {
       const page = Math.max(1, Math.min(100000, Number.parseInt(req.nextUrl.searchParams.get("page") || "1", 10) || 1));
       const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.nextUrl.searchParams.get("page_size") || "50", 10) || 50));
       const search = String(req.nextUrl.searchParams.get("search") || "").trim().slice(0, 120);
+      const filter = String(req.nextUrl.searchParams.get("filter") || "all");
       let profileQuery = db.from("profiles")
         .select("id,email,display_name,balance,created_at,is_admin", { count: "exact" })
         .order("created_at", { ascending: false });
+      if (filter === "admins") profileQuery = profileQuery.eq("is_admin", true);
+      else if (filter === "customers") profileQuery = profileQuery.eq("is_admin", false);
+      else if (filter === "has_balance") profileQuery = profileQuery.gt("balance", 0);
+      else if (filter === "zero_balance") profileQuery = profileQuery.eq("balance", 0);
+      else if (filter !== "all") return NextResponse.json({ ok: false, error: "Filter pelanggan tidak valid." }, { status: 400 });
       if (search) {
         const safeSearch = search.replace(/[%,()_*]/g, " ").replace(/ +/g, " ").trim();
         const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(search);
