@@ -226,11 +226,13 @@ export async function GET(req: NextRequest) {
           headers.set("Content-Length", String(output.byteLength));
           return new NextResponse(output, { status, headers });
         } catch (error) {
-          console.warn("[KAZAMA] Syln result storage could not be confirmed; protected proxy fallback is active.");
-          upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
+          console.error("[KAZAMA] Required Syln persistence failed", error);
+          return NextResponse.json({ ok: false, error: "Hasil video sedang disimpan ke Syln. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
         }
       }
     }
+
+    return NextResponse.json({ ok: false, error: "Video belum berhasil disimpan ke Syln. Pengiriman hasil ditahan dan dapat dicoba kembali." }, { status: 503 });
 
     const responseHeaders = new Headers({
       "Content-Type": upstream.headers.get("content-type") || "video/mp4",
