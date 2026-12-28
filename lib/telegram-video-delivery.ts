@@ -322,7 +322,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     };
     await db.from("generation_jobs").update({ generation_options: failedOptions })
       .eq("id", job.id).eq("user_id", job.user_id);
-    console.error("[KAZAMA] Telegram video delivery failed", error);
+    console.error("[KAZAMA] Telegram video delivery failed", { errorName: error instanceof Error ? error.name : "UnknownError", status: Number((error as any)?.status || 0) });
     return false;
   }
 }
