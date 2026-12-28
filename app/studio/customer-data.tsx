@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 export type CustomerOverview = {
   profile: { id: string; email: string; balance: number; created_at: string };
-  jobs: Array<{ id: string; provider?: string | null; provider_job_id?: string | null; provider_task_id?: string | null; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number; error_message?: string | null }>;
+  jobs: Array<{ id: string; job_kind?: "video" | "creator"; recovery_available?: boolean; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number }>;
   ledger: Array<{ amount_idr: number; note: string | null; entry_type: string | null; created_at: string }>;
   totals: { jobs: number; ledger: number };
 };
@@ -26,10 +26,10 @@ export function useCustomerOverview() {
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Data akun belum dapat dimuat.");
         const value = payload as CustomerOverview;
         if (active) setData(value);
-        const activeJobs = value.jobs.filter(job => job.provider === "posbot" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
-        const activeCreatorJobs = value.jobs.filter(job => ["creator","kupe_sml"].includes(String(job.provider||"")) && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
+        const activeJobs = value.jobs.filter(job => job.job_kind === "video" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
+        const activeCreatorJobs = value.jobs.filter(job => job.job_kind === "creator" && ["submitted","queued","processing","submission_unknown"].includes(String(job.status||"").toLowerCase()) && job.id);
         const now = Date.now();
-        const recoverableJobs = value.jobs.filter(job => job.provider === "posbot" && String(job.status||"").toLowerCase() === "failed" && Boolean(job.provider_job_id || job.provider_task_id) && now - (recoveryChecks.get(job.id) || 0) >= 60000).slice(0, 10);
+        const recoverableJobs = value.jobs.filter(job => job.provider === "posbot" && String(job.status||"").toLowerCase() === "failed" && job.recovery_available === true && now - (recoveryChecks.get(job.id) || 0) >= 60000).slice(0, 10);
         for (const job of recoverableJobs) recoveryChecks.set(job.id, now);
         const creatorPending = activeCreatorJobs.filter(job => now - (recoveryChecks.get(job.id) || 0) >= 30000).slice(0, 10);
         for (const job of creatorPending) recoveryChecks.set(job.id, now);
@@ -59,13 +59,13 @@ export function useCustomerOverview() {
 }
 
 export function customerResultUrl(job: { id: string; provider?: string | null; result_url?: string | null }) {
-  if (job.provider === "kupe_sml") return "/api/creator/result?id=" + encodeURIComponent(job.id);
+  if (job.job_kind === "creator") return "/api/creator/result?id=" + encodeURIComponent(job.id);
   return String(job.result_url || "");
 }
 export function customerDownloadUrl(job: { id: string; provider?: string | null; result_url?: string | null }) {
   const url = customerResultUrl(job);
   if (!url) return "";
-  return job.provider === "kupe_sml" || job.provider === "creator" ? url + "&download=1" : url;
+  return job.job_kind === "creator" ? url + "&download=1" : url;
 }
 
 export function formatRupiah(value: number) {
