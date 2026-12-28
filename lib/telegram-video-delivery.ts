@@ -22,6 +22,26 @@ async function removeTelegramTempFile(db: any, job: any, options: any) {
   return next;
 }
 
+async function fetchAllowedPosbotVideo(initialUrl: URL) {
+  let target = initialUrl;
+  for (let redirect = 0; redirect <= 5; redirect++) {
+    const host = target.hostname.toLowerCase();
+    if (target.protocol !== "https:" || target.username || target.password ||
+        !(host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"))) {
+      throw new Error("Unsafe result URL");
+    }
+    const response = await fetchWithRetry(target.toString(), { cache: "no-store", redirect: "manual" }, {
+      attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
+    });
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    await response.body?.cancel().catch(() => undefined);
+    if (!location || redirect === 5) throw new Error("Video redirect unavailable");
+    target = new URL(location, target);
+  }
+  throw new Error("Video redirect unavailable");
+}
+
 async function readBoundedVideo(body: ReadableStream<Uint8Array>, maxBytes: number) {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -139,9 +159,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       const allowedHost = (host: string) => host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id");
       if (parsed.protocol !== "https:" || !allowedHost(parsed.hostname.toLowerCase())) throw new Error("Unsafe result URL");
       let effectiveVideoUrl = parsed.toString();
-      let media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
-        attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
-      });
+      let media = await fetchAllowedPosbotVideo(parsed);
       sourceHttpStatus = media.status;
 
       // A completed task may publish its downloadable file a little later.
@@ -178,9 +196,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
                 const freshParsed = new URL(freshUrl);
                 if (freshParsed.protocol !== "https:" || !allowedHost(freshParsed.hostname.toLowerCase())) continue;
                 effectiveVideoUrl = freshParsed.toString();
-                media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
-                  attempts: 3, timeoutMs: 60000, baseDelayMs: 1500
-                });
+                media = await fetchAllowedPosbotVideo(freshParsed);
                 sourceHttpStatus = media.status;
                 if (media.status !== 404) break;
                 await media.body?.cancel().catch(() => undefined);
