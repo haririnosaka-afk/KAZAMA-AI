@@ -83,6 +83,41 @@ export async function storeSylnVideo(jobId: string, bytes: ArrayBuffer, contentT
   return { path: key, contentType: normalized, size: bytes.byteLength };
 }
 
+export async function storeSylnInput(userId: string, namespace: string, fileId: string, bytes: ArrayBuffer, contentType: string) {
+  if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) throw new Error("Reference file exceeds storage limit");
+  const cfg = config();
+  const safeUser = String(userId).replace(/[^a-zA-Z0-9_-]/g, "");
+  const safeNamespace = namespace === "posbot" ? "posbot" : "kupe-sml";
+  const safeFile = String(fileId).replace(/[^a-zA-Z0-9_.-]/g, "");
+  if (!safeUser || !safeFile) throw new Error("Invalid reference path");
+  const key = "inputs/" + safeUser + "/" + safeNamespace + "/" + safeFile;
+  const url = objectUrl(cfg.base, cfg.bucket, key);
+  const payload = new Uint8Array(bytes);
+  const normalized = String(contentType || "application/octet-stream").split(";")[0].toLowerCase();
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: signedHeaders("PUT", url, sha256(payload), normalized),
+    body: payload,
+    cache: "no-store",
+    signal: AbortSignal.timeout(120000)
+  });
+  if (!response.ok) throw new Error("Syln reference upload failed");
+  return { path: key, contentType: normalized, size: bytes.byteLength };
+}
+
+export async function deleteSylnObject(key: string) {
+  const cfg = config();
+  if (!key || key.startsWith("/") || key.split("/").some((part) => part === "..")) return false;
+  const url = objectUrl(cfg.base, cfg.bucket, key);
+  const response = await fetch(url, {
+    method: "DELETE",
+    headers: signedHeaders("DELETE", url, sha256("")),
+    cache: "no-store",
+    signal: AbortSignal.timeout(30000)
+  });
+  return response.ok || response.status === 404;
+}
+
 export async function readSylnVideo(key: string, range?: string | null): Promise<SylnObject | null> {
   const cfg = config();
   if (!key || key.startsWith("/") || key.split("/").some((part) => part === "..")) return null;
