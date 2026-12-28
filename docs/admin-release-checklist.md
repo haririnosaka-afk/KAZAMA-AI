@@ -32,7 +32,7 @@ This branch contains two database migrations that must be applied before deployi
 - [ ] Insufficient balance is rejected without creating a ledger entry.
 - [ ] Balance changes appear in the ledger and admin audit history.
 - [ ] Model price, display-name, and visibility changes create audit entries.
-- [ ] Model settings are shared by website and Telegram.
+- [ ] Model settings are shared by website and Telegram, with website refresh while Studio is open and Telegram rechecks at confirmation.
 - [ ] If model settings cannot be read, the customer-facing model list fails closed.
 - [ ] No paid generation test is performed without separate approval.
 - [ ] No deployment or production configuration change occurs without explicit approval.
