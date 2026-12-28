@@ -75,7 +75,7 @@ async function sendLargeVideoLink(db: any, job: any, options: any, chatId: numbe
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
   if (!token) throw new Error("Telegram bot unavailable");
   const access = createVideoShareToken(String(job.id), String(job.user_id));
-  const link = "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
+  const link = "https://kazamaai.my.id/api/studio/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
   const sent = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
