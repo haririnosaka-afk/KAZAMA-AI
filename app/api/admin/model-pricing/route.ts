@@ -45,7 +45,7 @@ async function adminDb() {
   const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
   if (profileError) throw Object.assign(new Error("Akses admin belum dapat diperiksa."), { status: 503 });
   if (!isKazamaAdmin(user, profile)) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
-  return db;
+  return { db, user };
 }
 function fail(error: unknown) {
   const status = Number((error as any)?.status) || 500;
@@ -53,7 +53,7 @@ function fail(error: unknown) {
 }
 export async function GET() {
   try {
-    const db = await adminDb();
+    const { db } = await adminDb();
     const { data, error } = await db.from("model_price_settings").select("model_id,price_idr,updated_at");
     if (error) throw error;
     const saved = new Map((data || []).map((row: any) => [String(row.model_id), row]));
@@ -66,14 +66,14 @@ export async function GET() {
 }
 export async function POST(req: NextRequest) {
   try {
-    const db = await adminDb();
+    const { db, user } = await adminDb();
     const body = await req.json().catch(() => null);
     const modelId = String(body?.model_id || "");
     const price = body?.price_idr;
     if (!settingModels().some(model => model.id === modelId) || !Number.isSafeInteger(price) || price < 0 || price > 1000000000) {
       return NextResponse.json({ ok: false, error: "Model atau harga tidak valid. Masukkan nominal Rupiah bulat antara Rp0 dan Rp1.000.000.000." }, { status: 400 });
     }
-    const { error } = await db.from("model_price_settings").upsert({ model_id: modelId, price_idr: price, updated_at: new Date().toISOString() }, { onConflict: "model_id" });
+    const { error } = await db.from("model_price_settings").upsert({ model_id: modelId, price_idr: price, updated_at: new Date().toISOString(), updated_by: user.id }, { onConflict: "model_id" });
     if (error) throw error;
     return NextResponse.json({ ok: true, model_id: modelId, price_idr: price }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }
