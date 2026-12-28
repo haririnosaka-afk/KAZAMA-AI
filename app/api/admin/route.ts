@@ -245,7 +245,7 @@ export async function POST(req: NextRequest) {
       const { data: profile, error: profileError } = await db.from("profiles").select("id").eq("id", userId).maybeSingle();
       if (profileError || !profile) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
       const adminAuditTag = " [admin:" + user.id + "]";
-      const description = (action === "credit" ? "Penambahan saldo manual oleh admin setelah pembayaran diterima" : "Koreksi saldo admin: " + reason) + adminAuditTag;
+      const description = adminAuditTag + " " + (action === "credit" ? "Penambahan saldo manual oleh admin setelah pembayaran diterima" : "Koreksi saldo admin: " + reason);
       let balance: number | string | null;
       if (action === "credit") {
         const source = String(body.source || "");
