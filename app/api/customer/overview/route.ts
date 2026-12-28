@@ -25,7 +25,7 @@ export async function GET() {
     ]);
 
     if (profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error) {
-      console.error("[KAZAMA] Customer overview read failed", profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error);
+      console.error("[KAZAMA] Customer overview read failed", { errorCode: (profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error)?.code || "DatabaseError" });
       return NextResponse.json({ ok: false, error: "Informasi akun belum dapat dimuat. Silakan coba kembali." }, { status: 503 });
     }
 
@@ -57,7 +57,7 @@ export async function GET() {
       totals: { jobs: jobsCount.count || 0, ledger: ledgerCount.count || 0 }
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("[KAZAMA] Customer overview unavailable", error);
+    console.error("[KAZAMA] Customer overview unavailable", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false, error: "Informasi akun belum dapat dimuat. Silakan coba kembali." }, { status: 503 });
   }
 }
