@@ -26,7 +26,7 @@ async function adminDb() {
   const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
   if (profileError) throw Object.assign(new Error("Akses admin belum dapat diperiksa."), { status: 503 });
   if (!isKazamaAdmin(user, profile)) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
-  return db;
+  return { db, user };
 }
 function fail(error: unknown) {
   const status = Number((error as any)?.status) || 500;
@@ -34,7 +34,7 @@ function fail(error: unknown) {
 }
 export async function GET() {
   try {
-    const db = await adminDb();
+    const { db } = await adminDb();
     const { data, error } = await db.from("model_display_name_settings").select("model_id,display_name,updated_at");
     if (error) throw error;
     const saved = new Map((data || []).map((row: any) => [String(row.model_id), String(row.display_name)]));
@@ -44,14 +44,14 @@ export async function GET() {
 }
 export async function POST(req: NextRequest) {
   try {
-    const db = await adminDb();
+    const { db, user } = await adminDb();
     const body = await req.json().catch(() => null);
     const modelId = String(body?.model_id || "");
     const displayName = String(body?.display_name || "").trim();
     if (!validModelIds().has(modelId) || displayName.length < 1 || displayName.length > 80) {
       return NextResponse.json({ ok: false, error: "Nama model tidak valid. Gunakan 1–80 karakter." }, { status: 400 });
     }
-    const { error } = await db.from("model_display_name_settings").upsert({ model_id: modelId, display_name: displayName, updated_at: new Date().toISOString() }, { onConflict: "model_id" });
+    const { error } = await db.from("model_display_name_settings").upsert({ model_id: modelId, display_name: displayName, updated_at: new Date().toISOString(), updated_by: user.id }, { onConflict: "model_id" });
     if (error) throw error;
     return NextResponse.json({ ok: true, model_id: modelId, display_name: displayName }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }
