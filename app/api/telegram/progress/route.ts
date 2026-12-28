@@ -139,6 +139,7 @@ export async function GET(req:NextRequest) {
       const messageId=Number(options._kazama_telegram_progress_message_id||0);
       if(!Number.isSafeInteger(chatId)||chatId<=0||!Number.isSafeInteger(messageId)||messageId<=0) continue;
       let message="";
+      let updateProgressMarker=false;
       if(job.status==="succeeded") {
         message=options._kazama_telegram_result_link_sent_at
           ?"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo selesai. Link hasil KAZAMA sudah dikirim."
@@ -153,10 +154,13 @@ export async function GET(req:NextRequest) {
           "\\nStatus: "+(progress>=99?"Menunggu hasil video...":"Sedang dibuat")+
           "\\n"+progress+"%\\n"+progressBar(progress);
         options._kazama_telegram_last_notified_progress=progress;
-        await db.from("generation_jobs").update({generation_options:options}).eq("id",job.id).eq("user_id",job.user_id);
+        updateProgressMarker=true;
       }
-      try { await editTelegram(chatId,messageId,message); updated++; }
-      catch { /* The progress message may have been deleted by the user. */ }
+      try {
+        await editTelegram(chatId,messageId,message);
+        updated++;
+        if(updateProgressMarker) await db.from("generation_jobs").update({generation_options:options}).eq("id",job.id).eq("user_id",job.user_id);
+      } catch { /* The progress message may have been deleted by the user. */ }
     }
   }
 
