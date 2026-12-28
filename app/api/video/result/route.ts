@@ -7,7 +7,7 @@ import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 const PROVIDER_BASE = "https://api.posbot.web.id/api/v1";
 const isAllowedResultUrl = (value: string) => {
