@@ -1,6 +1,6 @@
 # Admin hardening release checklist
 
-This branch contains three database migrations that must be applied before deploying the matching application code:
+This branch contains four database migrations that must be applied before deploying the matching application code:
 
 1. `20261228150000_admin_adjust_idempotency.sql`
    - Adds the idempotent admin balance-deduction RPC.
@@ -17,10 +17,13 @@ This branch contains three database migrations that must be applied before deplo
    - Removes only two scheduled requests whose routes no longer exist and currently return 404.
    - Leaves the active video monitor, Telegram progress, and activity dispatch schedules untouched.
 
+4. `20261228154000_harden_trigger_search_path.sql`
+   - Sets a fixed empty search path on the existing aspect-ratio fallback trigger function.
+
 ## Required release order
 
 1. Back up and review the production database.
-2. Apply all three migrations in timestamp order only after explicit production approval.
+2. Apply all four migrations in timestamp order only after explicit production approval.
 3. Verify the new RPC, audit table, columns, triggers, grants, and RLS.
 4. Deploy the application branch only after the migrations are confirmed.
 5. Verify admin pagination, filters, balance idempotency, audit history, model settings, and website/Telegram synchronization.
