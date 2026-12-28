@@ -8,6 +8,10 @@ import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+function containsProviderIdentifier(value: string): boolean {
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return normalized.includes("posbot") || normalized.includes("sml");
+}
 function validModelIds(): Set<string> {
   return new Set([
     ...Object.keys(UNIVERSE_VIDEO_MODELS).map(id => "universal:" + id),
@@ -38,7 +42,7 @@ export async function GET() {
     const { data, error } = await db.from("model_display_name_settings").select("model_id,display_name,updated_at");
     if (error) throw error;
     const saved = new Map((data || []).map((row: any) => [String(row.model_id), String(row.display_name)]));
-    const models = [...validModelIds()].map(id => ({ id, display_name: saved.get(id) || "" }));
+    const models = [...validModelIds()].map(id => ({ id, display_name: containsProviderIdentifier(saved.get(id) || "") ? "" : (saved.get(id) || "") }));
     return NextResponse.json({ ok: true, models }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }
 }
@@ -50,6 +54,9 @@ export async function POST(req: NextRequest) {
     const displayName = String(body?.display_name || "").trim();
     if (!validModelIds().has(modelId) || displayName.length < 1 || displayName.length > 80) {
       return NextResponse.json({ ok: false, error: "Nama model tidak valid. Gunakan 1–80 karakter." }, { status: 400 });
+    }
+    if (containsProviderIdentifier(displayName)) {
+      return NextResponse.json({ ok: false, error: "Nama tampilan tidak boleh memuat identitas layanan internal." }, { status: 400 });
     }
     const { error } = await db.from("model_display_name_settings").upsert({ model_id: modelId, display_name: displayName, updated_at: new Date().toISOString(), updated_by: user.id }, { onConflict: "model_id" });
     if (error) throw error;
