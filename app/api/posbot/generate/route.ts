@@ -70,11 +70,13 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
   return NextResponse.json({ok:false,error:"File referensi belum dapat disiapkan. Silakan unggah ulang."},{status:502});
  }
  const db=dbAdmin(),admin=user.is_admin===true,idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||crypto.randomUUID()).slice(0,120),ref=admin?null:"posbot-"+user.id+"-"+idem;
- const [{data:priceSetting,error:priceSettingError},{data:visibilitySetting,error:visibilityError}]=await Promise.all([
+ const [{data:priceSetting,error:priceSettingError},{data:visibilitySetting,error:visibilityError},{data:nameSetting,error:nameError}]=await Promise.all([
   db.from("model_price_settings").select("price_idr").eq("model_id",model.id).maybeSingle(),
-  db.from("model_visibility_settings").select("is_enabled").eq("model_id",model.id).maybeSingle()
+  db.from("model_visibility_settings").select("is_enabled").eq("model_id",model.id).maybeSingle(),
+  db.from("model_display_name_settings").select("display_name").eq("model_id",model.id).maybeSingle()
  ]);
- if(priceSettingError||visibilityError)return NextResponse.json({ok:false,error:"Pengaturan model belum dapat diverifikasi. Coba kembali."},{status:503});
+ if(priceSettingError||visibilityError||nameError)return NextResponse.json({ok:false,error:"Pengaturan model belum dapat diverifikasi. Coba kembali."},{status:503});
+ const modelDisplayName=String(nameSetting?.display_name||model.name);
  if(visibilitySetting?.is_enabled===false)return NextResponse.json({ok:false,error:"Model ini sedang tidak tersedia."},{status:404});
  const configuredPrice=Number(priceSetting?.price_idr);
  const price=priceSetting&&Number.isSafeInteger(configuredPrice)&&configuredPrice>=0?configuredPrice:model.price_idr;
@@ -82,10 +84,10 @@ export async function POST(req:NextRequest){let user:any;try{user=await userFrom
   // Do not block every generation on a separate balance request.
   // The provider validates its own balance atomically when /generate is submitted.
   const {data:old}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,status,token_reference,customer_price_idr").eq("user_id",user.id).eq("provider","posbot").eq("request_idempotency_key",idem).maybeSingle();
-  if(old)return NextResponse.json({ok:true,job_id:old.id,status:old.status==="submission_unknown"?"processing":old.status,model_label:model.name,price_idr:admin?0:price,duplicate:true,pending_confirmation:old.status==="submission_unknown"},{status:old.status==="submission_unknown"?202:200});
+  if(old)return NextResponse.json({ok:true,job_id:old.id,status:old.status==="submission_unknown"?"processing":old.status,model_label:modelDisplayName,price_idr:admin?0:price,duplicate:true,pending_confirmation:old.status==="submission_unknown"},{status:old.status==="submission_unknown"?202:200});
   const expectedPrice=body.expected_price_idr===undefined?null:Number(body.expected_price_idr);
   if(expectedPrice!==null&&(!Number.isSafeInteger(expectedPrice)||expectedPrice!==price))return NextResponse.json({ok:false,error:"Harga model berubah. Periksa harga terbaru lalu konfirmasi kembali sebelum membuat video."},{status:409});
-  const {data:job,error:ie}=await db.from("generation_jobs").insert({user_id:user.id,source:String(req.headers.get("x-kazama-telegram-user-id")||"")?"telegram":"website",provider:"posbot",model:model.name,model_mode:model.id==="upscale_video"?"upscale":(mode||model.modes[0]||"r2v"),status:"submitted",prompt, duration_seconds:model.id==="wan3_ref_720p_30s"?requestedDuration:model.id.includes("45s")?45:model.id.includes("30s")?30:model.id.includes("25s")?25:15,aspect_ratio:Array.isArray(model.optional_inputs)&&model.optional_inputs.includes("aspect_ratio")?String(body.aspect_ratio||"9:16"):null,resolution:model.id.includes("720p")?"720p":"480p",reference_files:{images,videos,audios:audioUrl?[audioUrl]:[]},generation_options:{model_id:model.id,mode,aspect_ratio:Array.isArray(model.optional_inputs)&&model.optional_inputs.includes("aspect_ratio")?String(body.aspect_ratio||"9:16"):null,fps:Number(body.fps||60),duration:requestedDuration,total_video_duration:Number(body.total_video_duration||0),progress:10,started_at:new Date().toISOString(),progress_updated_at:new Date().toISOString(),progress_source:"estimated"},request_idempotency_key:idem,customer_price_idr:price,provider_cost_idr:model.cost_idr}).select("id").single();
+  const {data:job,error:ie}=await db.from("generation_jobs").insert({user_id:user.id,source:String(req.headers.get("x-kazama-telegram-user-id")||"")?"telegram":"website",provider:"posbot",model:modelDisplayName,model_mode:model.id==="upscale_video"?"upscale":(mode||model.modes[0]||"r2v"),status:"submitted",prompt, duration_seconds:model.id==="wan3_ref_720p_30s"?requestedDuration:model.id.includes("45s")?45:model.id.includes("30s")?30:model.id.includes("25s")?25:15,aspect_ratio:Array.isArray(model.optional_inputs)&&model.optional_inputs.includes("aspect_ratio")?String(body.aspect_ratio||"9:16"):null,resolution:model.id.includes("720p")?"720p":"480p",reference_files:{images,videos,audios:audioUrl?[audioUrl]:[]},generation_options:{model_id:model.id,mode,aspect_ratio:Array.isArray(model.optional_inputs)&&model.optional_inputs.includes("aspect_ratio")?String(body.aspect_ratio||"9:16"):null,fps:Number(body.fps||60),duration:requestedDuration,total_video_duration:Number(body.total_video_duration||0),progress:10,started_at:new Date().toISOString(),progress_updated_at:new Date().toISOString(),progress_source:"estimated"},request_idempotency_key:idem,customer_price_idr:price,provider_cost_idr:model.cost_idr}).select("id").single();
   if(ie||!job)throw ie||new Error("Job gagal disimpan.");
   let charged=false;
   try{
