@@ -36,7 +36,7 @@ function extractResultUrl(value: any): string {
 async function fetchProviderStatus(taskId: string) {
   const apiKey = String(process.env.POSBOT_API_KEY || "").trim();
   if (!apiKey || !taskId) return null;
-  for (const endpoint of ["/jobs/", "/status/"]) {
+  for (const endpoint of ["/status/"]) {
     try {
       const response = await fetchWithRetry(PROVIDER_BASE + endpoint + encodeURIComponent(taskId), {
         headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
