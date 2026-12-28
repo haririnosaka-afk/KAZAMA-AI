@@ -24,7 +24,7 @@ const MODEL_GUIDES: Record<string,string> = {
   happywan_480p_25s: "Isi prompt dan unggah 1–10 foto. Pilih rasio video yang tersedia.",
   sd26_720p_30s: "Pilih Teks ke Video, Foto ke Video, atau Referensi ke Video. Isi prompt; dua mode terakhir memerlukan 1–10 foto.",
   kling_30_std: "Unggah tepat 1 foto karakter dan 1 video gerakan. Video gerakan maksimal 30 detik. Prompt tidak diperlukan.",
-  upscale_video: "Unggah 1 video sumber maksimal 30 detik. Pilih skala 2x atau 4x dan FPS 30 atau 60."
+  upscale_video: "Unggah 1 video sumber maksimal 30 detik. Provider mengatur skala peningkatan otomatis. Pilih FPS 30 atau 60."
 };
 
 export default function CustomerVideoGeneratorPage() {
@@ -41,7 +41,6 @@ export default function CustomerVideoGeneratorPage() {
   const [mode,setMode]=useState("t2v");
   const [ratio,setRatio]=useState("9:16");
   const [fps,setFps]=useState("60");
-  const [scale,setScale]=useState("2x");
   const [outputDuration,setOutputDuration]=useState("30");
   const [creatorQuality,setCreatorQuality]=useState<"480p"|"720p"|"1080p">("720p");
   const [busy,setBusy]=useState(false);
@@ -108,7 +107,7 @@ export default function CustomerVideoGeneratorPage() {
   const displayedPrice=creatorModel?Number(smlPrices["sml:"+creatorModel.id+":"+creatorQuality]??creatorModel.retailPrice[creatorQuality]??0):Number(selected?.price_idr||0);
   function resetForm(){
     setImages([]);setVideos([]);setAudios([]);setPrompt("");setResultUrl("");setError("");setProgress(0);setStatus("");
-    setMode("t2v");setRatio("9:16");setFps("60");setScale("2x");setOutputDuration("30");
+    setMode("t2v");setRatio("9:16");setFps("60");setOutputDuration("30");
   }
   async function upload(file:File,creator=false){
     const form=new FormData();form.append("file",file);
@@ -157,7 +156,7 @@ export default function CustomerVideoGeneratorPage() {
     if(isCreator&&creatorModel?.maxVideoReferenceSeconds&&totalVideoDuration>creatorModel.maxVideoReferenceSeconds){return fail("Total durasi video referensi maksimal "+creatorModel.maxVideoReferenceSeconds+" detik untuk model ini.");}
     if(id==="wan3_ref_720p_30s"&&Number(outputDuration)+totalVideoDuration>30){return fail("Durasi hasil dan total durasi video referensi maksimal 30 detik.");}
     if(id==="wan3_ref_720p_30s"&&![5,10,15,20,25,30].includes(Number(outputDuration))){return fail("Pilih durasi hasil yang tersedia.");}
-    if(id==="upscale_video"&&(!(selected.fps_options||[30,60]).includes(Number(fps))||!(selected.scale_options||["2x","4x"]).includes(scale))){return fail("Pilih skala 2x atau 4x dan FPS yang tersedia.");}
+    if(id==="upscale_video"&&!(selected.fps_options||[30,60]).includes(Number(fps))){return fail("Pilih FPS yang tersedia.");}
     if(!isCreator)setBusy(true);
     setStatus("Mengunggah file referensi...");
     try{
@@ -192,7 +191,7 @@ export default function CustomerVideoGeneratorPage() {
       setStatus("Mengirim permintaan pembuatan video...");
       const response=await fetch("/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({
         model:id,prompt,images:imageUrls,videos:videoUrls,audio_url:audioUrls[0]||"",mode,
-        aspect_ratio:ratio,fps:Number(fps),scale,duration:(selected.duration_options||[]).length?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration
+        aspect_ratio:ratio,fps:Number(fps),duration:(selected.duration_options||[]).length?Number(outputDuration):selected.duration,total_video_duration:totalVideoDuration
       })});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Video belum dapat dimulai.");
