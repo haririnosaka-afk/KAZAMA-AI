@@ -1988,14 +1988,16 @@ export async function POST(req: NextRequest) {
       const startStartedAt = Date.now();
       const startPayload = text.replace(/^\/start(?:@KazamaAIBot)?/i, "").trim();
       const startReferral = startPayload.startsWith("ref_") ? startPayload.slice(4).toUpperCase() : undefined;
-      // Account resolution, session reset, access verification, and one-time
-      // Telegram command registration do not depend on one another.
-      // Run them together; the menu itself is still withheld until access passes.
+      // Command registration is maintenance work: never let it delay the
+      // first menu response. Account, flow reset, and required-group checks
+      // still complete before the menu is shown.
+      void setCommands().catch(error => {
+        console.warn("[KAZAMA TELEGRAM] command registration deferred:", error instanceof Error ? error.message : "unknown");
+      });
       const [, , hasGroupAccess] = await Promise.all([
         ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
         saveFlow(telegramId, chatId, null),
-        isRequiredGroupMember(telegramId),
-        setCommands()
+        isRequiredGroupMember(telegramId)
       ]);
       if (hasGroupAccess) await showMenu(chatId, telegramId, message.from || {});
       else await showJoinRequired(chatId);
