@@ -310,6 +310,22 @@ async function say(chatId: number, text: string, replyMarkup?: any) {
   return result;
 }
 
+async function sayFresh(chatId: number, text: string, replyMarkup?: any) {
+  const markup = styleTelegramReplyMarkup(replyMarkup);
+  const result = await telegram("sendMessage", {
+    chat_id: chatId,
+    text,
+    ...(markup ? { reply_markup: markup } : {})
+  });
+  const messageId = Number(result?.result?.message_id || 0);
+  console.info("[KAZAMA TELEGRAM] fresh reply delivered", {
+    messageIdReceived: messageId > 0,
+    hasReplyMarkup: Boolean(markup)
+  });
+  if (messageId) await rememberMenuMessage(chatId, messageId);
+  return result;
+}
+
 async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
   const markup=styleTelegramReplyMarkup(replyMarkup);
   const flowButtons=Array.isArray(markup?.inline_keyboard)&&markup.inline_keyboard.flat().some((button:any)=>/^pb_(?!select:|start:|again:|offline$)/.test(String(button?.callback_data||"")));
@@ -732,7 +748,7 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}) {
     [{ text: "🎁 Affiliate", callback_data: "menu_affiliate" }]
   ];
   if (isAdmin) rows.push([{ text: "🛡️ Admin Panel", callback_data: "menu_admin" }]);
-  await say(chatId,
+  await sayFresh(chatId,
     "✦ KAZAMA AI ✦\n" +
     "STUDIO KREATIF\n\n" +
     "Halo, " + displayName + "! 👋\n" +
@@ -2050,7 +2066,7 @@ export async function POST(req: NextRequest) {
     } else if (/^\/admin(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
       await showAdminPanel(chatId, telegramId, origin);
     } else if (/^\/help(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
-      await say(chatId,
+      await sayFresh(chatId,
         "KAZAMA AI · VIDEO GENERATOR\n\n/video — buka daftar model Video Generator KAZAMA dan generate langsung dari Telegram\n/saldo — saldo dan isi saldo Rupiah\n/account — informasi akun\n/riwayat — riwayat video\n/support — Pusat Bantuan\n/cancel — batalkan proses\n\nUpload foto/video referensi, masukkan prompt, periksa harga, lalu konfirmasi generate. Saldo dan riwayat menggunakan akun Telegram KAZAMA kamu."
       );
     } else if (text && !text.startsWith("/") && !(message.photo?.length || message.video || message.video_note || message.animation || message.audio || message.voice || message.document)) {
