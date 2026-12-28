@@ -1,0 +1,106 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { supabaseServer } from "@/lib/supabase-server";
+import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
+import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+const BASE = "https://api.posbot.web.id/api/v1";
+
+function dbAdmin() {
+  const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "");
+  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+  if (!url || !key) throw new Error("Service unavailable");
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+function resultUrl(value: any): string {
+  const candidates = [
+    value?.result_url, value?.video_url, value?.output_url, value?.download_url, value?.file_url, value?.url,
+    value?.result?.url, value?.result?.video_url, value?.result?.result_url, value?.output?.url,
+    value?.data?.result_url, value?.data?.video_url, value?.data?.output_url, value?.data?.download_url,
+    value?.data?.url, value?.data?.result?.url, value?.data?.result?.video_url,
+    value?.job?.result_url, value?.job?.video_url, value?.job?.result?.url,
+    value?.data?.job?.result_url, value?.data?.job?.result?.url
+  ];
+  return String(candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item)) || "");
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await supabaseServer();
+  const { data: authData, error: authError } = await auth.auth.getUser();
+  if (authError || !authData.user) return NextResponse.json({ ok: false, error: "Silakan masuk sebagai admin." }, { status: 401 });
+
+  const db = dbAdmin();
+  const { data: profile } = await db.from("profiles").select("is_admin").eq("id", authData.user.id).maybeSingle();
+  if (profile?.is_admin !== true) return NextResponse.json({ ok: false, error: "Akses ditolak." }, { status: 403 });
+
+  let body: any = {};
+  try { body = await req.json(); } catch {}
+  const id = String(body.job_id || "").trim();
+  if (!id) return NextResponse.json({ ok: false, error: "ID tugas wajib diisi." }, { status: 400 });
+
+  const { data: job, error } = await db.from("generation_jobs")
+    .select("id,user_id,source,model,status,provider_job_id,provider_task_id,generation_options,reference_files")
+    .eq("id", id).eq("provider", "posbot").maybeSingle();
+  if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
+
+  const taskId = String(job.provider_job_id || job.provider_task_id || "");
+  if (!taskId) return NextResponse.json({ ok: false, error: "ID proses eksternal belum tersedia." }, { status: 409 });
+  const key = String(process.env.POSBOT_API_KEY || "").trim();
+  if (!key) return NextResponse.json({ ok: false, error: "Layanan belum siap." }, { status: 503 });
+
+  try {
+    const response = await fetch(BASE + "/status/" + encodeURIComponent(taskId), {
+      headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) return NextResponse.json({ ok: false, error: "Status tugas belum dapat diambil." }, { status: 502 });
+    const remote: any = await response.json();
+    const status = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || "").toLowerCase();
+    const done = ["completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
+    if (!done) return NextResponse.json({ ok: true, status: "processing", provider_status: status || "unknown" }, { status: 202 });
+    const url = resultUrl(remote);
+    if (!url) return NextResponse.json({ ok: true, status: "waiting_for_result_url" }, { status: 202 });
+
+    const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
+    const saved = options.syln_result_path
+      ? { path: String(options.syln_result_path), contentType: String(options.syln_result_content_type || "video/mp4"), size: Number(options.syln_result_size || 0) }
+      : await storeRemoteVideoInSyln(job.id, url);
+    const now = new Date().toISOString();
+    const nextOptions = {
+      ...options,
+      provider_result_url: url,
+      syln_result_path: saved.path,
+      syln_result_content_type: saved.contentType,
+      syln_result_size: saved.size,
+      _kazama_syln_saved_at: now,
+      _kazama_web_ready_at: now,
+      result_persistence_pending: false,
+      progress: 100,
+      progress_source: "provider",
+      last_provider_status: status,
+      provider_completed_at: now,
+      progress_updated_at: now
+    };
+    const { error: updateError } = await db.from("generation_jobs").update({
+      status: "succeeded",
+      result_url: url,
+      error_message: null,
+      generation_options: nextOptions,
+      updated_at: now
+    }).eq("id", job.id).eq("user_id", job.user_id);
+    if (updateError) throw updateError;
+
+    job.generation_options = nextOptions;
+    const delivered = await deliverTelegramVideo(db, job, url);
+    await cleanupProviderInputFiles(db, job.reference_files);
+    return NextResponse.json({ ok: true, status: "succeeded", stored_in_syln: true, delivered_to_telegram: delivered });
+  } catch (error) {
+    console.error("[KAZAMA] Admin recovery failed", { jobId: job.id, errorName: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ ok: false, error: "Pemulihan belum berhasil. Tugas tetap aman untuk dicoba kembali." }, { status: 502 });
+  }
+}
