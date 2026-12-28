@@ -207,9 +207,9 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
       const declaredLength = Number(media.headers.get("content-length") || 0);
-      if (declaredLength > TELEGRAM_MAX_VIDEO_BYTES) {
+      if (declaredLength > SYLN_MAX_VIDEO_BYTES) {
         await media.body?.cancel().catch(() => undefined);
-        return await sendLargeVideoLink(db, job, options, chatId);
+        throw new Error("Video melebihi batas penyimpanan Syln 300 MB.");
       }
       const bounded = await readBoundedVideo(media.body, SYLN_MAX_VIDEO_BYTES);
       if (bounded.tooLarge) throw new Error("Video melebihi batas penyimpanan Syln 300 MB.");
@@ -257,6 +257,14 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     const bytes = await staged.arrayBuffer();
     type = String(staged.type || type || "video/mp4").split(";")[0].toLowerCase();
     if (!bytes.byteLength) throw new Error("Empty staged video file");
+    if (!options.syln_result_path) {
+      const saved = await storeSylnVideo(String(job.id), bytes, type);
+      options = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: new Date().toISOString() };
+      const { error: sylnMetaError } = await db.from("generation_jobs").update({ generation_options: options })
+        .eq("id", job.id).eq("user_id", job.user_id);
+      if (sylnMetaError) throw sylnMetaError;
+      job.generation_options = options;
+    }
     if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) {
       const linked = await sendLargeVideoLink(db, job, options, chatId);
       if (linked) await removeTelegramTempFile(db, job, options);
