@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
     await cleanupProviderInputFiles(db, jobRecord.reference_files);
     return NextResponse.json({ ok: true, status: "succeeded", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
-    console.error("[KAZAMA] Completion callback failed", error);
+    console.error("[KAZAMA] Completion callback failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false, error: "Callback processing failed" }, { status: 500 });
   }
 }
