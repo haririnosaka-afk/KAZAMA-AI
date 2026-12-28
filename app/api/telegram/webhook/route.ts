@@ -1016,7 +1016,7 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
  const m=getCreatorModel(String(flow.model_id||""));
  const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const headers={"x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId)};
- for(let attempt=0;attempt<9;attempt++){
+ for(let attempt=0;attempt<1;attempt++){
   let poll:Response;
   try{poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(flow.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(20000)});}
   catch{await sayVideoGenerator(chatId,"Koneksi pemeriksaan terputus. Pekerjaan tetap tersimpan. Silakan periksa status kembali sebentar lagi.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
@@ -1698,8 +1698,11 @@ export async function POST(req: NextRequest) {
       // Keep non-SML callback handling unchanged; isolate the relaxed acknowledgement to SML.
       if (isSmlCallback) {
         telegramId = callbackTelegramId;
-        try { await telegram("answerCallbackQuery", { callback_query_id: callback.id }); }
-        catch (error) { console.warn("[KAZAMA TELEGRAM] SML callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown"); }
+        // Automatic monitor callbacks are internal updates, not real Telegram button taps.
+        if (!String(callback.id || "").startsWith("kazama-auto-")) {
+          try { await telegram("answerCallbackQuery", { callback_query_id: callback.id }); }
+          catch (error) { console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown"); }
+        }
       } else {
         await telegram("answerCallbackQuery", { callback_query_id: callback.id });
       }
