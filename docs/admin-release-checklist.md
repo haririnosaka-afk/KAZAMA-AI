@@ -1,4 +1,4 @@
-# Admin hardening release checklist
+# KAZAMA AI full-system release checklist
 
 This branch contains four database migrations that must be applied before deploying the matching application code:
 
