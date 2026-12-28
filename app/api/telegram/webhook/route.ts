@@ -182,7 +182,7 @@ async function deleteTrackedMenu(chatId: number) {
 let requiredGroupConfigCache: { data: any; expiresAt: number } | null = null;
 async function requiredGroupConfig() {
   if (requiredGroupConfigCache && Date.now() < requiredGroupConfigCache.expiresAt) return requiredGroupConfigCache.data;
-  const { data, error } = await dbAdmin().from("telegram_bot_config").select("required_group_chat_id,required_group_title,required_group_invite_link,activity_group_chat_id,activity_group_title,activity_group_thread_id,monitoring_group_chat_id,monitoring_group_title,monitoring_group_thread_id").eq("id", 1).maybeSingle();
+  const { data, error } = await dbAdmin().from("telegram_bot_config").select("required_group_chat_id,required_group_title,required_group_invite_link").eq("id", 1).maybeSingle();
   if (error) throw error;
   requiredGroupConfigCache = { data: data || null, expiresAt: Date.now() + 20_000 };
   return requiredGroupConfigCache.data;
@@ -1781,20 +1781,35 @@ export async function POST(req: NextRequest) {
       const isSmlCallback = action.startsWith("kupe_");
       // Keep non-SML callback handling unchanged; isolate the relaxed acknowledgement to SML.
       telegramId = callbackTelegramId;
-      // Automatic monitor callbacks are internal updates, not real Telegram button taps.
-      if (!String(callback.id || "").startsWith("kazama-auto-")) {
-        try { await telegram("answerCallbackQuery", { callback_query_id: callback.id }); }
-        catch (error) { console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown"); }
-      }
-      if (!chatId || !callbackTelegramId) return NextResponse.json({ ok: true });
-      const callbackMessageId = Number(callback.message?.message_id || 0);
-      if (/^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_fps:|pb_scale:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_check|pb_refs_list)/.test(action)) { const current = await readFlow(callbackTelegramId); if (!current || current.provider !== "posbot") { await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] }); return NextResponse.json({ ok: true }); } }
-      const isGroupChat = ["group", "supergroup"].includes(String(callback.message?.chat?.type || ""));
-      if (isGroupChat && !(await isTelegramAdmin(callbackTelegramId))) {
-        // Ignore every group button tap from non-admins, including stale menus and topic buttons.
-        // The callback was already acknowledged above; do not send a group message.
+      // Acknowledge the tap while independent account/flow authorization checks run.
+      // This removes avoidable serial Telegram + database round trips without skipping checks.
+      const isAutomaticCallback = String(callback.id || "").startsWith("kazama-auto-");
+      const callbackAckPromise = isAutomaticCallback
+        ? Promise.resolve()
+        : telegram("answerCallbackQuery", { callback_query_id: callback.id }).catch(error => {
+            console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown");
+          });
+      if (!chatId || !callbackTelegramId) {
+        await callbackAckPromise;
         return NextResponse.json({ ok: true });
-      } else if (action !== "check_group" && !(await isRequiredGroupMember(callbackTelegramId))) {
+      }
+      const callbackMessageId = Number(callback.message?.message_id || 0);
+      const isGroupChat = ["group", "supergroup"].includes(String(callback.message?.chat?.type || ""));
+      const needsPosbotFlowValidation = /^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_fps:|pb_scale:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_check|pb_refs_list)/.test(action);
+      const flowValidationPromise = needsPosbotFlowValidation ? readFlow(callbackTelegramId) : Promise.resolve(null);
+      const accessCheckPromise = isGroupChat
+        ? isTelegramAdmin(callbackTelegramId)
+        : action !== "check_group" ? isRequiredGroupMember(callbackTelegramId) : Promise.resolve(true);
+      const [, currentFlow, hasAccess] = await Promise.all([callbackAckPromise, flowValidationPromise, accessCheckPromise]);
+      if (needsPosbotFlowValidation && (!currentFlow || currentFlow.provider !== "posbot")) {
+        await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] });
+        return NextResponse.json({ ok: true });
+      }
+      if (isGroupChat && !hasAccess) {
+        // Ignore every group button tap from non-admins, including stale menus and topic buttons.
+        // Group authorization remains mandatory.
+        return NextResponse.json({ ok: true });
+      } else if (!isGroupChat && action !== "check_group" && !hasAccess) {
         try { await telegram("deleteMessage", { chat_id: chatId, message_id: callbackMessageId }); } catch {}
         await showJoinRequired(chatId);
       } else if ((isSmlCallback && (action === "kupe_confirm" || action === "kupe_check")) || (!isSmlCallback && (action === "pb_confirm" || action === "pb_retry" || action === "pb_check"))) {
