@@ -1092,7 +1092,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const idem=String(flow.request_idempotency_key||crypto.randomUUID());
  const headers={"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem};
  await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang menyiapkan pekerjaan video...");
- const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),expected_price_idr:Number(flow.price||0),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],idempotency_key:idem};
+ const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),expected_price_idr:Number(flow.price||0),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],video_reference_durations:Array.isArray(flow.video_reference_durations)?flow.video_reference_durations:[],audio_reference_durations:Array.isArray(flow.audio_reference_durations)?flow.audio_reference_durations:[],idempotency_key:idem};
  await saveFlow(telegramId,chatId,{...flow,step:"submitting",request_idempotency_key:idem});
  await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang mengirim pekerjaan video...");
  const response=await fetch(origin+"/api/creator/generate",{method:"POST",headers,body:JSON.stringify(payload),cache:"no-store",signal:AbortSignal.timeout(55000)});
@@ -1367,6 +1367,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     if(kind==="video"&&m.maxVideoReferenceSecondsPerFile&&(!videoDuration||videoDuration>m.maxVideoReferenceSecondsPerFile))throw new Error("Setiap video referensi maksimal "+m.maxVideoReferenceSecondsPerFile+" detik. Kirim video dengan durasi yang dapat dibaca Telegram.");
     if(kind==="audio"&&m.maxAudioReferenceSecondsPerFile&&(!audioDuration||audioDuration>m.maxAudioReferenceSecondsPerFile))throw new Error("Setiap audio referensi maksimal "+m.maxAudioReferenceSecondsPerFile+" detik. Kirim audio dengan durasi yang dapat dibaca Telegram.");
     const priorVideoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
+    const priorAudioDurations=Array.isArray(flow.audio_reference_durations)?flow.audio_reference_durations.map((value:any)=>Number(value)||0):[];
     const nextVideoDuration=priorVideoDurations.reduce((sum:number,value:number)=>sum+value,0)+videoDuration;
     if(kind==="video"&&!m.maxVideoReferenceSecondsPerFile&&m.maxVideoReferenceSeconds&&videoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
     await removeTrackedGeneratorMessage(chatId);
@@ -1374,7 +1375,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const mid=Number(progress?.result?.message_id||0);let url="";let pct=5;
     const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(mid)updateTelegramUploadProgress(chatId,mid,pct,kind.toUpperCase());},700);
     try{url=await uploadKupeTelegramMedia(telegramId,fileId,kind);}finally{clearInterval(ticker);}
-    const refs={...(flow.refs||{}),[field]:[...list,url]};const video_reference_durations=kind==="video"?[...priorVideoDurations,videoDuration]:priorVideoDurations;await saveFlow(telegramId,chatId,{...flow,refs,video_reference_durations,lastRefField:field,last_activity_at:Date.now()});
+    const refs={...(flow.refs||{}),[field]:[...list,url]};const video_reference_durations=kind==="video"?[...priorVideoDurations,videoDuration]:priorVideoDurations;const audio_reference_durations=kind==="audio"?[...priorAudioDurations,audioDuration]:priorAudioDurations;await saveFlow(telegramId,chatId,{...flow,refs,video_reference_durations,audio_reference_durations,lastRefField:field,last_activity_at:Date.now()});
     await removeTrackedGeneratorMessage(chatId);
     await sayVideoGenerator(chatId,"✅ Referensi ditambahkan.\nFoto: "+refs.images.length+"/"+m.maxImages+" · Video: "+refs.videos.length+"/"+m.maxVideos+" · Audio: "+refs.audios.length+"/"+m.maxAudios+"\n\nKirim file lain atau lanjut ke prompt.",{inline_keyboard:[[{text:"Lanjut ke Prompt",callback_data:"kupe_refs_done"}],[{text:"Hapus File Terakhir",callback_data:"kupe_remove_last"}],[{text:"Batalkan",callback_data:"kupe_cancel"}]]});return true;
   }
