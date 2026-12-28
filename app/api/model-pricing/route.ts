@@ -11,5 +11,5 @@ export async function GET(){
     if(error)throw error;
     const prices=Object.fromEntries((data||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
     return NextResponse.json({ok:true,prices},{headers:{"Cache-Control":"no-store"}});
-  }catch{return NextResponse.json({ok:true,prices:{}},{headers:{"Cache-Control":"no-store"}});}
+  }catch{return NextResponse.json({ok:false,error:"Harga model sementara tidak dapat dimuat."},{status:503,headers:{"Cache-Control":"no-store"}});}
 }
