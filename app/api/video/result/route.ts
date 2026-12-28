@@ -52,6 +52,33 @@ async function fetchProviderStatus(taskId: string) {
   return null;
 }
 
+
+async function readBoundedMedia(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<ArrayBuffer | null> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) return null;
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output.buffer;
+}
+
 async function fetchVideo(source: string, headers: Headers) {
   return fetchWithRetry(source, {
     method: "GET",
@@ -212,9 +239,9 @@ export async function GET(req: NextRequest) {
 
     const sourceType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
     const declaredBytes = Number(upstream.headers.get("content-length") || 0);
-    if (upstream.body && (sourceType.startsWith("video/") || sourceType === "application/octet-stream") && declaredBytes > 0 && declaredBytes <= 300 * 1024 * 1024) {
-      const bytes = await upstream.arrayBuffer();
-      if (bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
+    if (upstream.body && (sourceType.startsWith("video/") || sourceType === "application/octet-stream") && (!declaredBytes || declaredBytes <= 300 * 1024 * 1024)) {
+      const bytes = await readBoundedMedia(upstream.body, 300 * 1024 * 1024);
+      if (bytes && bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
         try {
           const saved = await storeSylnVideo(id, bytes, sourceType);
           const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
