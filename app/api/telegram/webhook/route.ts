@@ -188,6 +188,9 @@ async function requiredGroupConfig() {
   return requiredGroupConfigCache.data;
 }
 const groupMembershipCache = new Map<string, { isMember: boolean; expiresAt: number }>();
+// Coalesce duplicate /start updates for the same chat so simultaneous taps do not
+// race while resetting flow state and replacing the tracked menu.
+const activeStartByChat = new Map<number, Promise<void>>();
 async function isRequiredGroupMember(telegramId: number, forceRefresh = false) {
   const config = await requiredGroupConfig();
   const groupId = Number(config?.required_group_chat_id || 0);
@@ -1985,24 +1988,44 @@ export async function POST(req: NextRequest) {
     }
 
     if (/^\/(start|menu)(?:@KazamaAIBot)?(?:\s|$)/i.test(text)) {
-      const startStartedAt = Date.now();
-      const startPayload = text.replace(/^\/start(?:@KazamaAIBot)?/i, "").trim();
-      const startReferral = startPayload.startsWith("ref_") ? startPayload.slice(4).toUpperCase() : undefined;
-      // Account resolution, session reset, access verification, and one-time
-      // Telegram command registration do not depend on one another.
-      // Run them together; the menu itself is still withheld until access passes.
-      const [, , hasGroupAccess] = await Promise.all([
-        ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
-        saveFlow(telegramId, chatId, null),
-        isRequiredGroupMember(telegramId),
-        setCommands()
-      ]);
-      if (hasGroupAccess) await showMenu(chatId, telegramId, message.from || {});
-      else await showJoinRequired(chatId);
-      console.info("[KAZAMA TELEGRAM] /start menu ready", {
-        elapsedMs: Date.now() - startStartedAt,
-        accessGranted: hasGroupAccess
-      });
+      const activeStart = activeStartByChat.get(chatId);
+      if (activeStart) {
+        // The first update is already opening this chat's menu. Do not start a
+        // second DB reset/menu edit sequence for a duplicate /start tap.
+        await activeStart;
+        return NextResponse.json({ ok: true, duplicateStartCoalesced: true });
+      }
+      const startTask = (async () => {
+        const startStartedAt = Date.now();
+        const startPayload = text.replace(/^\/start(?:@KazamaAIBot)?/i, "").trim();
+        const startReferral = startPayload.startsWith("ref_") ? startPayload.slice(4).toUpperCase() : undefined;
+
+        // Registering the command list is maintenance work, not a prerequisite
+        // for showing the menu. Never let a Telegram settings call hold /start.
+        void setCommands().catch(error => {
+          console.warn("[KAZAMA TELEGRAM] command registration deferred:", error instanceof Error ? error.message : "unknown");
+        });
+
+        // Account resolution, flow reset, and mandatory group access verification
+        // are independent. Keep the access check mandatory before showing menus.
+        const [, , hasGroupAccess] = await Promise.all([
+          ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
+          saveFlow(telegramId, chatId, null),
+          isRequiredGroupMember(telegramId)
+        ]);
+        if (hasGroupAccess) await showMenu(chatId, telegramId, message.from || {});
+        else await showJoinRequired(chatId);
+        console.info("[KAZAMA TELEGRAM] /start menu ready", {
+          elapsedMs: Date.now() - startStartedAt,
+          accessGranted: hasGroupAccess
+        });
+      })();
+      activeStartByChat.set(chatId, startTask);
+      try {
+        await startTask;
+      } finally {
+        if (activeStartByChat.get(chatId) === startTask) activeStartByChat.delete(chatId);
+      }
       return NextResponse.json({ ok: true });
     }
     await ensureTelegramAccount(telegramId, message.from || {}, chatId);
