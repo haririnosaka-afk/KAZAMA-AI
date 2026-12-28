@@ -163,7 +163,7 @@ export default function AdminDashboardPage() {
       <h2>Pemeriksaan Akses Model</h2>
       <p className="notice">Periksa koneksi dan izin model tanpa membuat video atau menggunakan saldo.</p>
       <button className="button" type="button" onClick={() => void checkSmlAccess()} disabled={smlBusy}>
-        {smlBusy ? "Memeriksa..." : "Periksa Akses SML"}
+        {smlBusy ? "Memeriksa..." : "Periksa Akses Model"}
       </button>
       {smlError && <p className="notice" role="alert">{smlError}</p>}
       {smlResult && <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
