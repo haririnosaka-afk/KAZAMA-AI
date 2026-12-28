@@ -121,24 +121,7 @@ export async function GET(req:NextRequest){
  const db=dbAdmin();
  const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,source,reference_files,generation_options,created_at,error_message,token_reference,duration_seconds").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
  if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});
- if(job.status==="succeeded"&&job.result_url){
-   let options=job.generation_options&&typeof job.generation_options==="object"?job.generation_options:{};
-   if(!options.syln_result_path){
-    try{
-     const saved=await storeRemoteVideoInSyln(job.id,String(options.provider_result_url||job.result_url));
-     options={...options,syln_result_path:saved.path,syln_result_content_type:saved.contentType,syln_result_size:saved.size,result_persistence_pending:false};
-     const {error:saveError}=await db.from("generation_jobs").update({generation_options:options,updated_at:new Date().toISOString()}).eq("id",job.id).eq("user_id",user.id).eq("provider","posbot");
-     if(saveError)throw saveError;
-    }catch(storageError){
-     console.error("[KAZAMA] POSBOT result persistence pending",{jobId:job.id,errorName:storageError instanceof Error?storageError.name:"UnknownError"});
-     return NextResponse.json({ok:true,job:{id:job.id,status:"processing",progress:99,storage_pending:true}});
-    }
-   }
-   await deliverTelegramVideo(db,{...job,generation_options:options},job.result_url);
-   const {data:latest}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();
-   const latestOptions=latest?.generation_options||{};
-   return NextResponse.json({ok:true,job:{id:job.id,status:"succeeded",progress:100,url:new URL(internalVideoResultUrl(job.id),req.nextUrl.origin).toString(),telegram_video_sent:Boolean(latestOptions._kazama_telegram_video_sent_at),telegram_video_delivery_pending:Boolean(latestOptions._kazama_telegram_delivery_claimed_at&&!latestOptions._kazama_telegram_video_sent_at)}});
-  }
+ if(job.status==="succeeded"&&job.result_url){await deliverTelegramVideo(db,job,job.result_url);const {data:latest}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();const latestOptions=latest?.generation_options||{};return NextResponse.json({ok:true,job:{id:job.id,status:"succeeded",progress:100,url:new URL(internalVideoResultUrl(job.id),req.nextUrl.origin).toString(),telegram_video_sent:Boolean(latestOptions._kazama_telegram_video_sent_at),telegram_video_delivery_pending:Boolean(latestOptions._kazama_telegram_delivery_claimed_at&&!latestOptions._kazama_telegram_video_sent_at)}});}
   if(job.status==="submission_unknown"&&!job.provider_job_id&&!job.provider_task_id)return NextResponse.json({ok:true,job:{id:job.id,status:"processing",progress:Number(job.generation_options?.progress||20),pending_confirmation:true}});if(job.status==="failed"&&!job.provider_job_id&&!job.provider_task_id)return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:"Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis."}});
  try{
   const remote=await fetchProviderStatus(String(job.provider_job_id||job.provider_task_id||""));
