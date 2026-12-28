@@ -11,7 +11,7 @@ async function removeTelegramTempFile(db: any, job: any, options: any) {
   if (!path) return options;
   const { error } = await db.storage.from(TELEGRAM_TEMP_BUCKET).remove([path]);
   if (error) {
-    console.warn("[KAZAMA] Temporary Telegram video cleanup deferred", error.message);
+    console.warn("[KAZAMA] Temporary Telegram video cleanup deferred", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return options;
   }
   const next = { ...options };
