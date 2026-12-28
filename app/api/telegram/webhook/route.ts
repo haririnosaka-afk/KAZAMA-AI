@@ -360,9 +360,11 @@ async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
 
 async function removeTrackedGeneratorMessage(chatId:number) {
   try {
-    const {data}=await dbAdmin().from("telegram_menu_messages").select("message_id").eq("chat_id",chatId).maybeSingle();
+    const db = dbAdmin();
+    const {data}=await db.from("telegram_menu_messages").select("message_id").eq("chat_id",chatId).maybeSingle();
     const messageId=Number(data?.message_id||0);
     if(messageId) await telegram("deleteMessage",{chat_id:chatId,message_id:messageId}).catch(()=>{});
+    await db.from("telegram_menu_messages").delete().eq("chat_id",chatId);
   } catch {}
 }
 
@@ -1374,9 +1376,11 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const priorVideoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
     const nextVideoDuration=priorVideoDurations.reduce((sum:number,value:number)=>sum+value,0)+videoDuration;
     if(kind==="video"&&m.maxVideoReferenceSeconds&&videoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
-    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\n"+kind.toUpperCase()+"\n"+telegramProgressBar(10));
-    const mid=Number(progress?.result?.message_id||0);let url="";try{url=await uploadKupeTelegramMedia(telegramId,fileId,kind);}catch(e){throw e;}
-    if(mid)await telegram("editMessageText",{chat_id:chatId,message_id:mid,text:"✅ File referensi berhasil disiapkan."}).catch(()=>{});
+    await removeTrackedGeneratorMessage(chatId);
+    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\\n\\n"+kind.toUpperCase()+"\\n"+telegramProgressBar(5));
+    const mid=Number(progress?.result?.message_id||0);let url="";let pct=5;
+    const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(mid)updateTelegramUploadProgress(chatId,mid,pct,kind.toUpperCase());},700);
+    try{url=await uploadKupeTelegramMedia(telegramId,fileId,kind);}finally{clearInterval(ticker);}
     const refs={...(flow.refs||{}),[field]:[...list,url]};const video_reference_durations=kind==="video"?[...priorVideoDurations,videoDuration]:priorVideoDurations;await saveFlow(telegramId,chatId,{...flow,refs,video_reference_durations,lastRefField:field,last_activity_at:Date.now()});
     await removeTrackedGeneratorMessage(chatId);
     await sayVideoGenerator(chatId,"✅ Referensi ditambahkan.\nFoto: "+refs.images.length+"/"+m.maxImages+" · Video: "+refs.videos.length+"/"+m.maxVideos+" · Audio: "+refs.audios.length+"/"+m.maxAudios+"\n\nKirim file lain atau lanjut ke prompt.",{inline_keyboard:[[{text:"Lanjut ke Prompt",callback_data:"kupe_refs_done"}],[{text:"Hapus File Terakhir",callback_data:"kupe_remove_last"}],[{text:"Batalkan",callback_data:"kupe_cancel"}]]});return true;
@@ -1404,6 +1408,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const current=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
     if(limit<1){await sayVideoGenerator(chatId,kind==="video"?"Model ini tidak menerima video referensi. Kirim gambar sesuai instruksi.":kind==="image"?"Model ini tidak menerima gambar referensi. Kirim video sesuai instruksi.":"Jenis file ini tidak didukung oleh model.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}if(current.length>=limit){await sayVideoGenerator(chatId,"Batas "+(kind==="image"?"gambar":kind==="video"?"video":"audio")+" sudah tercapai: "+current.length+"/"+limit+".",{inline_keyboard:[[{text:"Selesai Kirim",callback_data:flow.step==="videos"?"pb_skip_videos":"pb_refs_done"}],[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
     const label=kind==="image"?"Foto":kind==="video"?"Video":"Audio";
+     await removeTrackedGeneratorMessage(chatId);
     const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+label+"\nProgres unggah: 5%\n"+telegramProgressBar(5)+"\n\nBot sedang menyiapkan file.");
     const progressId=Number(progress?.result?.message_id||0);let pct=5;
     const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(progressId)updateTelegramUploadProgress(chatId,progressId,pct,label);},700);
