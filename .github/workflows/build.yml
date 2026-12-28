@@ -1,7 +1,7 @@
 name: Build check
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, kazama-audit-fixes-20261228]
   pull_request:
   workflow_dispatch:
 jobs:
