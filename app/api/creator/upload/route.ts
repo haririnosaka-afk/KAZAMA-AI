@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
+import { storeSylnInput } from "@/lib/video-result-storage";
+import { issueUniverseUploadToken } from "@/lib/universeai-upload-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function adminDb() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Layanan belum siap.");
-  return createClient(url, key, { auth: { persistSession: false } });
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -29,15 +23,12 @@ export async function POST(req: NextRequest) {
     };
     const ext = extensions[String(file.type || "").toLowerCase()];
     if (!ext) return NextResponse.json({ ok: false, error: "Format file tidak didukung." }, { status: 400 });
-    const path = data.user.id + "/kupe-sml/" + crypto.randomUUID() + "." + ext;
-    const db = adminDb();
-    const { error: uploadError } = await db.storage.from("universeai-inputs").upload(path, Buffer.from(await file.arrayBuffer()), {
-      contentType: file.type, upsert: false
-    });
-    if (uploadError) throw uploadError;
-    const { data: signed, error: signedError } = await db.storage.from("universeai-inputs").createSignedUrl(path, 86400);
-    if (signedError || !signed?.signedUrl) throw signedError || new Error("File belum dapat disiapkan.");
-    return NextResponse.json({ ok: true, url: signed.signedUrl });
+    const fileName = crypto.randomUUID() + "." + ext;
+    const saved = await storeSylnInput(data.user.id, "kupe-sml", fileName, await file.arrayBuffer(), file.type);
+    const access = issueUniverseUploadToken(data.user.id, saved.path, "kupe-sml");
+    const origin = "https://kazamaai.my.id";
+    const url = origin + "/api/media/input?kind=kupe-sml&key=" + encodeURIComponent(saved.path) + "&access=" + encodeURIComponent(access);
+    return NextResponse.json({ ok: true, url });
   } catch {
     return NextResponse.json({ ok: false, error: "File referensi belum dapat diunggah. Silakan coba kembali." }, { status: 502 });
   }
