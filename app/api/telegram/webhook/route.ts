@@ -984,7 +984,7 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  if(!response.ok||!data.ok) { const failure:any=new Error(response.status===402?"Saldo Rupiah tidak cukup. Silakan isi saldo terlebih dahulu.":"Layanan video belum berhasil memproses permintaan. Periksa input lalu coba lagi."); failure.retryWithNewKey=true; throw failure; }
  const jobId=String(data.job_id||"");
  if(!jobId)throw new Error("Permintaan belum dapat dikonfirmasi. Silakan periksa riwayat sebelum mencoba ulang.");
- const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\nModel: "+model.name+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10)+"\n\n⏳ Progres akan diperbarui otomatis.");
+ const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\nModel: "+String(flow.label||model.name)+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10)+"\n\n⏳ Progres akan diperbarui otomatis.");
  const progressMessageId=Number(progressMessage?.result?.message_id||callbackMessageContext.getStore()?.messageId||0);
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,model_label:model.name,progress_message_id:progressMessageId,monitor_started_at:Date.now(),last_progress:10});
  if(progressMessageId)await rememberTelegramProgressMessage(telegramId,jobId,progressMessageId);
