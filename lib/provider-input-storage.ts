@@ -1,6 +1,6 @@
 import { deleteSylnObject } from "@/lib/video-result-storage";
-import { issueUniverseUploadToken, readUniverseUploadToken } from "@/lib/universeai-upload-token";
-import { storeSylnInput } from "@/lib/video-result-storage";
+import { readUniverseUploadToken } from "@/lib/universeai-upload-token";
+import { storeSylnInput, presignSylnGetUrl, sylnObjectKeyFromUrl } from "@/lib/video-result-storage";
 
 /**
  * Removes only temporary reference objects owned by KAZAMA's upload endpoints.
@@ -21,6 +21,11 @@ export async function cleanupProviderInputFiles(db: any, references: any): Promi
       if (index >= 0) {
         const path = decodeURIComponent(url.pathname.slice(index + marker.length));
         if ((path.includes("/posbot/") || path.includes("/kupe-sml/")) && !path.split("/").includes("..")) supabasePaths.add(path);
+        continue;
+      }
+      const directSylnKey = sylnObjectKeyFromUrl(String(raw));
+      if (directSylnKey && (directSylnKey.includes("/posbot/") || directSylnKey.includes("/kupe-sml/"))) {
+        sylnPaths.add(directSylnKey);
         continue;
       }
       if (url.protocol !== "https:" || url.hostname !== "kazamaai.my.id" || url.pathname !== "/api/media/input") continue;
@@ -56,7 +61,11 @@ export async function migrateProviderInputUrl(userId: string, namespace: "posbot
     const access = String(url.searchParams.get("access") || "");
     if (kind !== namespace || !key.startsWith("inputs/" + userId + "/" + namespace + "/") ||
         !readUniverseUploadToken(access, key, kind)) throw new Error("Invalid KAZAMA reference URL");
-    return value;
+    const signedUrl = presignSylnGetUrl(key, 3600);
+    const check = await fetch(signedUrl, { method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000) });
+    if (!check.ok) throw new Error("Syln reference is not downloadable");
+    await check.body?.cancel().catch(() => undefined);
+    return signedUrl;
   }
   const supabaseOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
   const marker = "/storage/v1/object/sign/universeai-inputs/";
@@ -69,6 +78,9 @@ export async function migrateProviderInputUrl(userId: string, namespace: "posbot
   const contentType = String(response.headers.get("content-type") || "application/octet-stream").split(";")[0].toLowerCase();
   const fileName = path.split("/").pop() || (crypto.randomUUID() + ".bin");
   const saved = await storeSylnInput(userId, namespace, fileName, bytes, contentType);
-  const access = issueUniverseUploadToken(userId, saved.path, namespace);
-  return "https://kazamaai.my.id/api/media/input?kind=" + namespace + "&key=" + encodeURIComponent(saved.path) + "&access=" + encodeURIComponent(access);
+  const signedUrl = presignSylnGetUrl(saved.path, 3600);
+  const check = await fetch(signedUrl, { method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000) });
+  if (!check.ok) throw new Error("Syln reference is not downloadable");
+  await check.body?.cancel().catch(() => undefined);
+  return signedUrl;
 }
