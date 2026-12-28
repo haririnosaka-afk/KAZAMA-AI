@@ -247,15 +247,32 @@ export async function POST(req: NextRequest) {
     if (action === "notify") {
       const title = String(body.title || "").trim(), message = String(body.message || "").trim();
       if (!title || title.length > 100 || !message || message.length > 2000) return NextResponse.json({ ok: false, error: "Judul (maks. 100 karakter) dan pesan (maks. 2.000 karakter) wajib diisi." }, { status: 400 });
-      let query = db.from("profiles").select("id");
-      if (userId) query = query.eq("id", userId);
-      const { data: profiles, error } = await query.limit(500);
-      if (error) throw error;
-      if (!profiles?.length) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
-      const rows = profiles.map((p: any) => ({ user_id: p.id, title, message, kind: "admin_message" }));
-      const { error: insertError } = await db.from("notifications").insert(rows);
-      if (insertError) throw insertError;
-      return NextResponse.json({ ok: true, sent: rows.length });
+      if (userId) {
+        const { data: profile, error } = await db.from("profiles").select("id").eq("id", userId).maybeSingle();
+        if (error) throw error;
+        if (!profile) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
+        const { error: insertError } = await db.from("notifications").insert({ user_id: profile.id, title, message, kind: "admin_message" });
+        if (insertError) throw insertError;
+        return NextResponse.json({ ok: true, sent: 1 });
+      }
+      let sent = 0;
+      let offset = 0;
+      while (true) {
+        const { data: profiles, error } = await db.from("profiles").select("id").order("created_at", { ascending: true }).range(offset, offset + 499);
+        if (error) {
+          return NextResponse.json({ ok: false, error: sent ? "Pengiriman berhenti setelah "+sent+" akun. Periksa notifikasi sebelum mencoba lagi." : "Daftar pelanggan belum dapat dibaca." }, { status: 503 });
+        }
+        if (!profiles?.length) break;
+        const rows = profiles.map((profile: any) => ({ user_id: profile.id, title, message, kind: "admin_message" }));
+        const { error: insertError } = await db.from("notifications").insert(rows);
+        if (insertError) {
+          return NextResponse.json({ ok: false, error: sent ? "Pengiriman berhenti setelah "+sent+" akun. Periksa notifikasi sebelum mencoba lagi." : "Notifikasi belum dapat disimpan." }, { status: 503 });
+        }
+        sent += rows.length;
+        if (rows.length < 500) break;
+        offset += 500;
+      }
+      return NextResponse.json({ ok: true, sent });
     }
     if (action === "reply-ticket") {
       const id = String(body.id || ""), status = String(body.status || "open"), reply = String(body.admin_reply || "").trim();
