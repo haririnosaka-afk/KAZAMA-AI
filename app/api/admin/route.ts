@@ -89,6 +89,26 @@ export async function GET(req: NextRequest) {
       });
       return NextResponse.json({ ok: true, users, total: count || 0, page, page_size: pageSize, total_pages: Math.max(1, Math.ceil((count || 0) / pageSize)) }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (action === "admin-audit") {
+      const page = Math.max(1, Math.min(100000, Number.parseInt(req.nextUrl.searchParams.get("page") || "1", 10) || 1));
+      const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.nextUrl.searchParams.get("page_size") || "50", 10) || 50));
+      const from = (page - 1) * pageSize;
+      const { data: rows, error, count } = await db.from("admin_audit_log")
+        .select("id,admin_user_id,action,target_type,target_id,before_value,after_value,description,created_at", { count: "exact" })
+        .order("created_at", { ascending: false }).range(from, from + pageSize - 1);
+      if (error) throw error;
+      const adminIds = [...new Set((rows || []).map((row: any) => String(row.admin_user_id || "")).filter(Boolean))];
+      const { data: profiles, error: profileError } = adminIds.length
+        ? await db.from("profiles").select("id,email,display_name").in("id", adminIds)
+        : { data: [], error: null };
+      if (profileError) throw profileError;
+      const profileMap = new Map((profiles || []).map((profile: any) => [String(profile.id), profile]));
+      const events = (rows || []).map((row: any) => {
+        const profile: any = profileMap.get(String(row.admin_user_id || ""));
+        return { ...row, admin_label: profile?.display_name || profile?.email || "Admin tidak diketahui" };
+      });
+      return NextResponse.json({ ok: true, events, total: count || 0, page, page_size: pageSize, total_pages: Math.max(1, Math.ceil((count || 0) / pageSize)) }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (action === "ledger") {
       const page = Math.max(1, Math.min(100000, Number.parseInt(req.nextUrl.searchParams.get("page") || "1", 10) || 1));
       const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.nextUrl.searchParams.get("page_size") || "50", 10) || 50));
