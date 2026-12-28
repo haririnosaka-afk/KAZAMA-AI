@@ -140,6 +140,91 @@ export async function readSylnVideo(key: string, range?: string | null): Promise
   };
 }
 
+
+function awsEncode(value: string) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase());
+}
+
+/** Short-lived GET URL that lets a provider download a private Syln object directly. */
+export function presignSylnGetUrl(key: string, expiresSeconds = 3600) {
+  if (!key || key.startsWith("/") || key.split("/").some((part) => part === "..")) throw new Error("Invalid Syln object key");
+  const cfg = config();
+  const safeExpires = Math.max(60, Math.min(604800, Math.floor(expiresSeconds)));
+  const url = objectUrl(cfg.base, cfg.bucket, key);
+  const amzDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, "");
+  const date = amzDate.slice(0, 8);
+  const scope = date + "/" + cfg.region + "/s3/aws4_request";
+  const params: Record<string, string> = {
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": cfg.accessKey + "/" + scope,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(safeExpires),
+    "X-Amz-SignedHeaders": "host"
+  };
+  const canonicalQuery = Object.keys(params).sort().map((name) => awsEncode(name) + "=" + awsEncode(params[name])).join("&");
+  const canonicalRequest = ["GET", url.pathname, canonicalQuery, "host:" + url.host + "\n", "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
+  const dateKey = hmac("AWS4" + cfg.secretKey, date);
+  const regionKey = hmac(dateKey, cfg.region);
+  const serviceKey = hmac(regionKey, "s3");
+  const signingKey = hmac(serviceKey, "aws4_request");
+  const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+  url.search = canonicalQuery + "&X-Amz-Signature=" + signature;
+  return url.toString();
+}
+
+/** Return a Syln object key only for URLs on the configured storage endpoint. */
+export function sylnObjectKeyFromUrl(value: string) {
+  try {
+    const cfg = config();
+    const url = new URL(value);
+    const prefix = cfg.base.pathname.replace(/\\/$/, "") + "/" + encodeURIComponent(cfg.bucket) + "/";
+    if (url.origin !== cfg.base.origin || !url.pathname.startsWith(prefix)) return "";
+    const key = decodeURIComponent(url.pathname.slice(prefix.length));
+    if (!key || key.startsWith("/") || key.split("/").some((part) => part === "..")) return "";
+    return key;
+  } catch { return ""; }
+}
+
+/** Download a completed provider result and persist it in the canonical Syln bucket. */
+export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
+  const parsed = new URL(sourceUrl);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("Unsafe provider video URL");
+  const response = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
+  if (!response.ok || !response.body) throw new Error("Provider video could not be downloaded");
+  const contentType = String(response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (!(contentType.startsWith("video/") || contentType === "application/octet-stream")) {
+    await response.body.cancel().catch(() => undefined);
+    throw new Error("Provider result is not a video");
+  }
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > VIDEO_RESULT_MAX_BYTES) {
+    await response.body.cancel().catch(() => undefined);
+    throw new Error("Video exceeds storage limit");
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > VIDEO_RESULT_MAX_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("Video exceeds storage limit");
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  if (!total) throw new Error("Provider returned an empty video");
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return storeSylnVideo(jobId, bytes.buffer, contentType);
+}
+
 export async function storeProviderVideo(db: any, jobId: string, sourceUrl: string) {
   const parsed = new URL(sourceUrl);
   if (parsed.protocol !== "https:") throw new Error("Unsafe provider video URL");
