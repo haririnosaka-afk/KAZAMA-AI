@@ -41,7 +41,7 @@ export async function GET() {
     const { db } = await adminDb();
     const { data, error } = await db.from("model_display_name_settings").select("model_id,display_name,updated_at");
     if (error) throw error;
-    const saved = new Map((data || []).map((row: any) => [String(row.model_id), String(row.display_name)]));
+    const saved = new Map((data || []).map((row: any) => { const id=String(row.model_id); return [id.startsWith("sml:")?"creator:"+id.slice(4):id,String(row.display_name)]; }));
     const models = [...validModelIds()].map(id => ({ id, display_name: containsProviderIdentifier(saved.get(id) || "") ? "" : (saved.get(id) || "") }));
     return NextResponse.json({ ok: true, models }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }
@@ -58,7 +58,8 @@ export async function POST(req: NextRequest) {
     if (containsProviderIdentifier(displayName)) {
       return NextResponse.json({ ok: false, error: "Nama tampilan tidak boleh memuat identitas layanan internal." }, { status: 400 });
     }
-    const { error } = await db.from("model_display_name_settings").upsert({ model_id: modelId, display_name: displayName, updated_at: new Date().toISOString(), updated_by: user.id }, { onConflict: "model_id" });
+    const dbModelId=modelId.startsWith("creator:")?"sml:"+modelId.slice(8):modelId;
+    const { error } = await db.from("model_display_name_settings").upsert({ model_id: dbModelId, display_name: displayName, updated_at: new Date().toISOString(), updated_by: user.id }, { onConflict: "model_id" });
     if (error) throw error;
     return NextResponse.json({ ok: true, model_id: modelId, display_name: displayName }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }
