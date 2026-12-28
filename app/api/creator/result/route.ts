@@ -234,7 +234,7 @@ export async function GET(req: NextRequest) {
             headers.set("Content-Length", String(output.byteLength));
             return new NextResponse(output, { status, headers });
           } catch (error) {
-            console.error("[KAZAMA] Required Syln persistence failed", error);
+            console.error("[KAZAMA] Required Syln persistence failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
             return NextResponse.json({ ok: false, error: "Hasil video sedang disimpan ke Syln. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
           }
         } else {
