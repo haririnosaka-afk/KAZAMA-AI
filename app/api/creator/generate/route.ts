@@ -216,7 +216,7 @@ export async function POST(req: NextRequest) {
     db.from("model_display_name_settings").select("display_name").eq("model_id", visibilityKey).maybeSingle()
   ]);
   if (visibilityError || priceSettingError || nameError) {
-    console.error("[KAZAMA] model settings lookup failed", { visibilityError: visibilityError?.message || null, priceSettingError: priceSettingError?.message || null });
+    console.error("[KAZAMA] model settings lookup failed", { visibilityError: Boolean(visibilityError), priceSettingError: Boolean(priceSettingError), nameSettingError: Boolean(nameError) });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
   }
@@ -263,7 +263,7 @@ export async function POST(req: NextRequest) {
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) {
-    console.error("[KAZAMA] generation job insert failed", insertError?.message || "No job returned");
+    console.error("[KAZAMA] generation job insert failed", { errorCode: insertError?.code || "DatabaseError" });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan. Silakan coba kembali." }, { status: 500 });
   }
@@ -316,7 +316,7 @@ export async function POST(req: NextRequest) {
     }
     if (charged && reference) {
       const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: reference, p_reason: "Pengembalian biaya generate video" });
-      if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
+      if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
     }
     await db.from("generation_jobs").update({ status: "failed", error_message: safeCustomerError(error), updated_at: new Date().toISOString() }).eq("id", job.id);
     await cleanupInputs(db, { images, videos, audios });
@@ -379,7 +379,7 @@ export async function GET(req: NextRequest) {
       if (transitionError) throw transitionError;
       if (transition?.token_reference) {
         const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
-        if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
+        if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
       }
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
@@ -393,7 +393,7 @@ export async function GET(req: NextRequest) {
       if (transitionError) throw transitionError;
       if (transition?.token_reference) {
         const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
-        if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
+        if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
       }
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: reason } });
