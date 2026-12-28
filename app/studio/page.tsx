@@ -9,7 +9,7 @@ const artClasses = ["model-art-one","model-art-two","model-art-three","model-art
 export default function CustomerDashboardPage() {
   const { data, loading, error } = useCustomerOverview();
   const [models,setModels] = useState<Model[]>([]);
-  useEffect(()=>{let active=true;fetch("/api/posbot/models",{cache:"no-store"}).then(r=>r.json()).then(p=>{if(active&&p.ok)setModels((p.models||[]).filter((m:Model)=>m.status!=="offline").slice(0,4));}).catch(()=>{});return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;fetch("/api/studio/models",{cache:"no-store"}).then(r=>r.json()).then(p=>{if(active&&p.ok)setModels((p.models||[]).filter((m:Model)=>m.status!=="offline").slice(0,4));}).catch(()=>{});return()=>{active=false;};},[]);
   return <main className="dashboard-page">
     <section className="dashboard-hero-row">
       <div className="dashboard-hero">
