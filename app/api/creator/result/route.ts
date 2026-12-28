@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
+import { fetchWithRetry } from "@/lib/universal-provider-engine";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,11 +44,10 @@ async function refreshedSmlUrl(job: any) {
   const key = String(process.env.SML_API_KEY || "").trim();
   if (!remoteId || !key) return "";
   try {
-    const response = await fetch("https://api.smlgen1.biz.id/sml-api/v1/status/" + encodeURIComponent(remoteId), {
+    const response = await fetchWithRetry("https://api.smlgen1.biz.id/sml-api/v1/status/" + encodeURIComponent(remoteId), {
       headers: { Accept: "application/json", "X-SML-Key": key },
-      cache: "no-store",
-      signal: AbortSignal.timeout(15000)
-    });
+      cache: "no-store"
+    }, { attempts: 3, timeoutMs: 15000, baseDelayMs: 800 });
     if (!response.ok) return "";
     const payload = await response.json().catch(() => ({}));
     const url = outputUrl(payload);
@@ -140,6 +140,14 @@ export async function GET(req: NextRequest) {
       if (fresh && fresh !== target.toString()) {
         target = safeHttps(fresh);
         upstream = await fetchMediaWithRedirects(target, rangeRequest);
+        if (upstream.ok || upstream.status === 206) {
+          const { error: refreshSaveError } = await db.from("generation_jobs")
+            .update({ result_url: target.toString(), updated_at: new Date().toISOString() })
+            .eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").eq("status", "succeeded");
+          if (refreshSaveError) {
+            console.warn("[KAZAMA] Refreshed video link could not be saved; current playback will continue.");
+          }
+        }
       }
     }
 
