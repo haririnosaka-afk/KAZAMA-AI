@@ -141,15 +141,15 @@ function readSmlPrice(payload: any, type: string, resolution: string) {
 }
 
 export async function POST(req: NextRequest) {
-  console.info("[KAZAMA SML] generate request received");
+  console.info("[KAZAMA] generate request received");
   let user: any;
   try { user = await currentUser(req); } catch (error: any) {
-    console.warn("[KAZAMA SML] request authentication failed", { message: String(error?.message || "unknown") });
+    console.warn("[KAZAMA] Request authentication failed");
     return NextResponse.json({ ok: false, error: "Sesi akun tidak valid. Silakan masuk kembali ke KAZAMA AI." }, { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
   const model = getCreatorModel(String(body.model || ""));
-  console.info("[KAZAMA SML] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
+  console.info("[KAZAMA] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
   if (!model) return NextResponse.json({ ok: false, error: "Model tidak ditemukan." }, { status: 400 });
   const prompt = String(body.prompt || "").trim();
   const duration = Number(body.duration);
@@ -215,7 +215,7 @@ export async function POST(req: NextRequest) {
     db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle()
   ]);
   if (visibilityError || priceSettingError) {
-    console.error("[KAZAMA SML] model settings lookup failed", { visibilityError: visibilityError?.message || null, priceSettingError: priceSettingError?.message || null });
+    console.error("[KAZAMA] model settings lookup failed", { visibilityError: visibilityError?.message || null, priceSettingError: priceSettingError?.message || null });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
   }
@@ -252,7 +252,7 @@ export async function POST(req: NextRequest) {
   const reference = isAdmin ? null : "kupe-sml-" + user.id + "-" + idem;
   const providerPayload = { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
   const now = new Date().toISOString();
-  console.info("[KAZAMA SML] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
+  console.info("[KAZAMA] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
     user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: model.label, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
@@ -261,11 +261,11 @@ export async function POST(req: NextRequest) {
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) {
-    console.error("[KAZAMA SML] generation job insert failed", insertError?.message || "No job returned");
+    console.error("[KAZAMA] generation job insert failed", insertError?.message || "No job returned");
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan. Silakan coba kembali." }, { status: 500 });
   }
-  console.info("[KAZAMA SML] generation job saved", { jobId: job.id, model: model.id });
+  console.info("[KAZAMA] generation job saved", { jobId: job.id, model: model.id });
 
   let charged = false;
   try {
@@ -279,7 +279,7 @@ export async function POST(req: NextRequest) {
       charged = true;
     }
     let result: any;
-    console.info("[KAZAMA SML] submitting generation request", { model: model.id, jobId: job.id });
+    console.info("[KAZAMA] submitting generation request", { model: model.id, jobId: job.id });
     try {
       result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
     } catch (firstError: any) {
@@ -297,7 +297,7 @@ export async function POST(req: NextRequest) {
       } else throw firstError;
     }
     const remoteId = providerJobId(result);
-    console.info("[KAZAMA SML] submission response received", { model: model.id, jobId: job.id, hasRemoteId: Boolean(remoteId) });
+    console.info("[KAZAMA] submission response received", { model: model.id, jobId: job.id, hasRemoteId: Boolean(remoteId) });
     if (!remoteId) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
@@ -306,7 +306,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
   } catch (error: any) {
     const status = Number(error?.status || 0);
-    console.error("[KAZAMA SML] generation submission failed", { model: model.id, status, reason: String(error?.reason || ""), message: String(error?.message || "unknown") });
+    console.error("[KAZAMA] Generation submission failed", { modelId: model.id, status });
     const uncertain = isUncertainSubmissionError(error);
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
