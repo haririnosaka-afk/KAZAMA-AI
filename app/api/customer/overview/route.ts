@@ -42,8 +42,8 @@ export async function GET() {
           status: job.status,
           result_url: job.result_url
             ? creator
-              ? "/api/creator/result?id=" + encodeURIComponent(job.id)
-              : "/api/video/result?id=" + encodeURIComponent(job.id)
+              ? "/api/studio/result?id=" + encodeURIComponent(job.id)
+              : "/api/studio/result?id=" + encodeURIComponent(job.id)
             : null,
           created_at: job.created_at,
           customer_price_idr: job.customer_price_idr,
