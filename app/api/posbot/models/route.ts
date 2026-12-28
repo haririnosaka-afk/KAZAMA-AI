@@ -36,20 +36,24 @@ export async function GET() {
   let priceOverrides=new Map<string,number>();
   let disabledIds=new Set<string>();
   let displayNames=new Map<string,string>();
+  let settingsReady=false;
   if(dbUrl&&dbKey){
     try {
       const {createClient}=await import("@supabase/supabase-js");
       const db=createClient(dbUrl,dbKey,{auth:{persistSession:false}});
-      const [{data:prices},{data:visibility},{data:names}]=await Promise.all([
+      const [{data:prices,error:priceError},{data:visibility,error:visibilityError},{data:names,error:nameError}]=await Promise.all([
         db.from("model_price_settings").select("model_id,price_idr"),
         db.from("model_visibility_settings").select("model_id,is_enabled"),
         db.from("model_display_name_settings").select("model_id,display_name")
       ]);
+      if(priceError||visibilityError||nameError) throw new Error("Model settings unavailable");
+      settingsReady=true;
       priceOverrides=new Map((prices||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
       disabledIds=new Set((visibility||[]).filter((row:any)=>row.is_enabled===false).map((row:any)=>String(row.model_id)));
       displayNames=new Map((names||[]).map((row:any)=>[String(row.model_id),String(row.display_name)]));
-    } catch {}
+    } catch { settingsReady=false; }
   }
+  if(!settingsReady) return NextResponse.json({ok:false,error:"Daftar model sedang tidak dapat dimuat. Silakan coba kembali."},{status:503,headers:{"Cache-Control":"no-store"}});
   const webModelIds=new Set(POSBOT_MODEL_CATALOG.map(model=>model.id));
   const models=POSBOT_MODEL_CATALOG.filter(model=>webModelIds.has(model.id)&&!disabledIds.has(model.id)).map(model=>{
     const raw=statuses[model.id]||"unknown";
@@ -67,7 +71,6 @@ export async function GET() {
       aspect_ratios:[...((model as any).aspect_ratios||[])],
       duration_options:[...((model as any).duration_options||[])],
       fps_options:[...((model as any).fps_options||[])],
-      scale_options:[...((model as any).scale_options||[])],
       max_prompt_length:model.prompt_max,
       required_inputs:[...model.required_inputs],
       optional_inputs:[...model.optional_inputs],
