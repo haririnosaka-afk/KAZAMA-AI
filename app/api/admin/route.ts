@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
           profileQuery = profileQuery.eq("id", search);
         } else {
           const telegramSearch = safeSearch.replace(/^@/, "");
-          const telegramFilter = /^\\d+$/.test(search)
+          const telegramFilter = /^[0-9]+$/.test(search)
             ? "telegram_username.ilike.%"+telegramSearch+"%,telegram_user_id.eq."+search
             : "telegram_username.ilike.%"+telegramSearch+"%";
           const [{ data: nativeMatches, error: nativeSearchError }, { data: linkedMatches, error: linkedSearchError }] = await Promise.all([
