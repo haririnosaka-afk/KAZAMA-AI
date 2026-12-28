@@ -164,16 +164,16 @@ const callbackMessageContext = new AsyncLocalStorage<CallbackMessageContext>();
 async function rememberMenuMessage(chatId: number, messageId: number) {
   try {
     const { error } = await dbAdmin().from("telegram_menu_messages").upsert({ chat_id: chatId, message_id: messageId, updated_at: new Date().toISOString() }, { onConflict: "chat_id" });
-    if (error) console.error("[KAZAMA TELEGRAM] menu tracking failed:", error.message);
-  } catch (error) { console.error("[KAZAMA TELEGRAM] menu tracking unavailable:", error); }
+    if (error) console.error("[KAZAMA TELEGRAM] menu tracking failed.");
+  } catch (error) { console.error("[KAZAMA TELEGRAM] menu tracking unavailable.", { errorName: error instanceof Error ? error.name : "UnknownError" }); }
 }
 async function deleteTrackedMenu(chatId: number) {
   try {
     const db = dbAdmin();
     const { data } = await db.from("telegram_menu_messages").select("message_id").eq("chat_id", chatId).maybeSingle();
-    if (data?.message_id) { try { await telegram("deleteMessage", { chat_id: chatId, message_id: Number(data.message_id) }); } catch (error) { console.warn("[KAZAMA TELEGRAM] old menu cleanup:", error); } }
+    if (data?.message_id) { try { await telegram("deleteMessage", { chat_id: chatId, message_id: Number(data.message_id) }); } catch (error) { console.warn("[KAZAMA TELEGRAM] old menu cleanup deferred."); } }
     await db.from("telegram_menu_messages").delete().eq("chat_id", chatId);
-  } catch (error) { console.error("[KAZAMA TELEGRAM] old menu cleanup failed:", error); }
+  } catch (error) { console.error("[KAZAMA TELEGRAM] old menu cleanup failed.", { errorName: error instanceof Error ? error.name : "UnknownError" }); }
 }
 let requiredGroupConfigCache: { data: any; expiresAt: number } | null = null;
 async function requiredGroupConfig() {
@@ -197,7 +197,7 @@ async function isRequiredGroupMember(telegramId: number, forceRefresh = false) {
     const isMember = ["creator", "administrator", "member"].includes(String(member.status || "")) || (String(member.status || "") === "restricted" && member.is_member === true);
     groupMembershipCache.set(cacheKey, { isMember, expiresAt: Date.now() + (isMember ? 60_000 : 10_000) });
     return isMember;
-  } catch (error) { console.error("[KAZAMA TELEGRAM] group membership check failed:", error); return false; }
+  } catch (error) { console.error("[KAZAMA TELEGRAM] group membership check failed.", { errorName: error instanceof Error ? error.name : "UnknownError" }); return false; }
 }
 
 async function isTelegramAdmin(telegramId: number) {
@@ -264,7 +264,7 @@ async function say(chatId: number, text: string, replyMarkup?: any) {
         .select("message_id").eq("chat_id", chatId).maybeSingle();
       trackedMessageId = Number(data?.message_id || 0);
     } catch (error) {
-      console.warn("[KAZAMA TELEGRAM] menu lookup skipped:", error);
+      console.warn("[KAZAMA TELEGRAM] menu lookup skipped.");
     }
   }
 
@@ -286,7 +286,7 @@ async function say(chatId: number, text: string, replyMarkup?: any) {
       }
       // Media messages and old messages may not support text editing.
       // Send the replacement first, then clean up the old message.
-      console.warn("[KAZAMA TELEGRAM] menu edit fallback:", message);
+      console.warn("[KAZAMA TELEGRAM] menu edit fallback used.");
     }
   }
 
@@ -344,7 +344,7 @@ async function sayVideoGenerator(chatId:number, text:string, replyMarkup?:any) {
     }catch(error){
       const message=error instanceof Error?error.message:"";
       if(/message is not modified/i.test(message))return {ok:true,result:{message_id:messageId}};
-      console.warn("[KAZAMA TELEGRAM] generator menu edit fallback:",message);
+      console.warn("[KAZAMA TELEGRAM] generator menu edit fallback used.");
     }
   }
   const result=await telegram("sendMessage",{chat_id:chatId,text,...(markup?{reply_markup:markup}:{})});
@@ -503,7 +503,7 @@ async function saveFlow(telegramId: number, chatId: number, flow: Flow | null) {
     created_at: new Date().toISOString()
   }, { onConflict: "telegram_user_id" });
   if (error) {
-    console.error("[KAZAMA TELEGRAM] flow save failed:", error.message);
+    console.error("[KAZAMA TELEGRAM] flow save failed.");
     throw new Error("Sesi generator gagal disimpan. Silakan mulai ulang dengan /video.");
   }
 }
@@ -812,7 +812,7 @@ async function refreshPosbotMenuData(origin: string): Promise<PosbotMenuData> {
 }
 function warmPosbotMenuData(origin: string) {
  void refreshPosbotMenuData(origin).catch(error => {
-  console.warn("[KAZAMA TELEGRAM] Studio Video warm-up skipped:", error instanceof Error ? error.message : "unknown");
+  console.warn("[KAZAMA TELEGRAM] Studio Video warm-up skipped.", { errorName: error instanceof Error ? error.name : "UnknownError" });
  });
 }
 async function getPosbotMenuData(origin: string): Promise<PosbotMenuData> {
@@ -1330,7 +1330,7 @@ async function rememberTelegramProgressMessage(telegramId:number, jobId:string, 
     options._kazama_telegram_chat_id = telegramId;
     const saved = await db.from("generation_jobs").update({ generation_options: options }).eq("id", lookup.data.id).eq("user_id", userId).select("id").maybeSingle();
     if (saved.error || !saved.data) throw saved.error || new Error("Progress message link was not saved.");
-  } catch (error) { console.warn("[KAZAMA TELEGRAM] Progress message tracking failed:", error instanceof Error ? error.message : "unknown"); }
+  } catch (error) { console.warn("[KAZAMA TELEGRAM] Progress message tracking failed.", { errorName: error instanceof Error ? error.name : "UnknownError" }); }
 }
 
 const posbotMediaQueues = new Map<number, Promise<unknown>>();
@@ -1359,7 +1359,7 @@ function enqueuePosbotMediaAlbum(chatId:number,telegramId:number,origin:string,m
   void serializePosbotMedia(telegramId,async()=>{
    for(const item of batch) await handleMediaMessage(chatId,telegramId,origin,item);
   }).then(()=>album!.resolve()).catch(async error=>{
-   console.error("[KAZAMA TELEGRAM] media album processing failed",error instanceof Error?error.message:"unknown");
+   console.error("[KAZAMA TELEGRAM] media album processing failed",{errorName:error instanceof Error?error.name:"UnknownError"});
    await sayVideoGenerator(chatId,"Album belum dapat diproses sepenuhnya. Periksa file yang sudah diterima, lalu kirim ulang file yang belum masuk.");
    album!.resolve();
   });
@@ -1893,7 +1893,7 @@ export async function POST(req: NextRequest) {
       const callbackAckPromise = isAutomaticCallback
         ? Promise.resolve()
         : telegram("answerCallbackQuery", { callback_query_id: callback.id }).catch(error => {
-            console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing", error instanceof Error ? error.message : "unknown");
+            console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing.", { errorName: error instanceof Error ? error.name : "UnknownError" });
           });
       if (!chatId || !callbackTelegramId) {
         await callbackAckPromise;
@@ -1923,7 +1923,7 @@ export async function POST(req: NextRequest) {
           await callbackMessageContext.run({ messageId: callbackMessageId }, async () => {
             try { await handleCallback(chatId, callbackTelegramId, origin, action, callback.from || {}); }
             catch (error) {
-              console.error("[KAZAMA TELEGRAM] background action failed", error instanceof Error ? error.message : "unknown");
+              console.error("[KAZAMA TELEGRAM] background action failed.", { errorName: error instanceof Error ? error.name : "UnknownError" });
               const rawError = error instanceof Error ? error.message : ""; const safeError = customerSafeTelegramError(rawError); const retryAction = isSmlCallback ? "kupe_check" : action === "pb_check" ? "pb_check" : "pb_retry"; await sayVideoGenerator(chatId, safeError, { inline_keyboard: [[{ text: isSmlCallback || action === "pb_check" ? "🔄 Periksa Status" : "Coba Lagi", callback_data: retryAction }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
             }
           });
@@ -1937,7 +1937,7 @@ export async function POST(req: NextRequest) {
               const nextUpdate={callback_query:{id:"kazama-auto-"+crypto.randomUUID(),data:monitorAction,from:callback.from||{},message:{message_id:callbackMessageId,chat:{id:chatId,type:"private"}}}};
               try{
                 await fetch(origin+"/api/telegram/webhook",{method:"POST",headers:{"Content-Type":"application/json","x-telegram-bot-api-secret-token":secret},body:JSON.stringify(nextUpdate),cache:"no-store",signal:AbortSignal.timeout(15000)});
-              }catch(error){console.warn("[KAZAMA TELEGRAM] automatic monitor continuation could not be queued",error instanceof Error?error.message:"unknown");}
+              }catch(error){console.warn("[KAZAMA TELEGRAM] automatic monitor continuation could not be queued.",{errorName:error instanceof Error?error.name:"UnknownError"});}
             }else{
               const actionMarkup=isSmlCallback?{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Buka Riwayat",callback_data:"kupe_history"}]]}:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"Buka Riwayat",callback_data:"open_menu"}]]};
               await sayVideoGenerator(chatId,"Video masih diproses. Pemantauan otomatis mencapai batas waktu; pekerjaan tetap tersimpan di Riwayat KAZAMA AI. Tekan Periksa Status untuk melanjutkan pemeriksaan.",actionMarkup).catch(()=>{});
@@ -2091,7 +2091,7 @@ export async function POST(req: NextRequest) {
       // first menu response. Account, flow reset, and required-group checks
       // still complete before the menu is shown.
       void setCommands().catch(error => {
-        console.warn("[KAZAMA TELEGRAM] command registration deferred:", error instanceof Error ? error.message : "unknown");
+        console.warn("[KAZAMA TELEGRAM] command registration deferred.", { errorName: error instanceof Error ? error.name : "UnknownError" });
       });
       const [resolvedUserId, , hasGroupAccess] = await Promise.all([
         ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
@@ -2197,7 +2197,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Permintaan belum dapat diproses.";
-    console.error("[KAZAMA TELEGRAM] request failed:", detail);
+    console.error("[KAZAMA TELEGRAM] request failed.", { errorName: error instanceof Error ? error.name : "UnknownError" });
     if (chatId) {
       try {
         const activeFlow = telegramId ? await readFlow(telegramId).catch(() => null) : null;
