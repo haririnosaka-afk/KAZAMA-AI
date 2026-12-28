@@ -1155,19 +1155,24 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
    const userId=await telegramUserId(telegramId);
    // The result proxy persists the file to Syln before it returns bytes.
    // Only after that succeeds may Telegram receive the file or playback link.
-   let resultLinkDelivered=false;
-   let fileDelivered=false;
-   try{
-    const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",headers);
-    fileDelivered=!delivery?.largeLink;
-   }catch(deliveryError){
-    console.error("[KAZAMA TELEGRAM] video file delivery failed",deliveryError);
-   }
-   try{
-    await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
-    resultLinkDelivered=true;
-   }catch(linkError){
-    console.error("[KAZAMA TELEGRAM] KAZAMA result link delivery deferred",linkError);
+   const {data:deliveryMeta}=await dbAdmin().from("generation_jobs")
+    .select("generation_options").eq("id",String(flow.job_id)).eq("user_id",userId).eq("provider","kupe_sml").maybeSingle();
+   const deliveryOptions=deliveryMeta?.generation_options&&typeof deliveryMeta.generation_options==="object"?deliveryMeta.generation_options:{};
+   let resultLinkDelivered=Boolean(deliveryOptions._kazama_telegram_result_link_sent_at);
+   let fileDelivered=Boolean(deliveryOptions._kazama_telegram_video_sent_at);
+   if(!resultLinkDelivered){
+    try{
+     const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",headers);
+     fileDelivered=!delivery?.largeLink;
+    }catch(deliveryError){
+     console.error("[KAZAMA TELEGRAM] video file delivery failed",deliveryError);
+    }
+    try{
+     await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
+     resultLinkDelivered=true;
+    }catch(linkError){
+     console.error("[KAZAMA TELEGRAM] KAZAMA result link delivery deferred",linkError);
+    }
    }
    await saveFlow(telegramId,chatId,null);
    const completionText=fileDelivered
