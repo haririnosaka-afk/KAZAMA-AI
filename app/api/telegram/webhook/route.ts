@@ -997,6 +997,7 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const idem=String(flow.request_idempotency_key||crypto.randomUUID());
  const headers={"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem};
+ await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang menyiapkan pekerjaan video...");
  const payload={model:m.id,prompt:String(flow.prompt||""),duration:Number(flow.duration),resolution:String(flow.quality),aspect_ratio:String(flow.aspect||m.defaultAspect),expected_price_idr:Number(flow.price||0),images:flow.refs?.images||[],videos:flow.refs?.videos||[],audios:flow.refs?.audios||[],idempotency_key:idem};
  await saveFlow(telegramId,chatId,{...flow,step:"submitting",request_idempotency_key:idem});
  await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang mengirim pekerjaan video...");
@@ -1772,13 +1773,13 @@ export async function POST(req: NextRequest) {
       } else if (action !== "check_group" && !(await isRequiredGroupMember(callbackTelegramId))) {
         try { await telegram("deleteMessage", { chat_id: chatId, message_id: callbackMessageId }); } catch {}
         await showJoinRequired(chatId);
-      } else if (isSmlCallback && (action === "kupe_confirm" || action === "kupe_check")) {
+      } else if ((isSmlCallback && (action === "kupe_confirm" || action === "kupe_check")) || (!isSmlCallback && (action === "pb_confirm" || action === "pb_retry"))) {
         after(async () => {
           await callbackMessageContext.run({ messageId: callbackMessageId }, async () => {
             try { await handleCallback(chatId, callbackTelegramId, origin, action, callback.from || {}); }
             catch (error) {
               console.error("[KAZAMA TELEGRAM] SML background action failed", error instanceof Error ? error.message : "unknown");
-              const rawError = error instanceof Error ? error.message : ""; const safeError = customerSafeTelegramError(rawError); await sayVideoGenerator(chatId, safeError, { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: "kupe_check" }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
+              const rawError = error instanceof Error ? error.message : ""; const safeError = customerSafeTelegramError(rawError); const retryAction = isSmlCallback ? "kupe_check" : "pb_retry"; await sayVideoGenerator(chatId, safeError, { inline_keyboard: [[{ text: isSmlCallback ? "🔄 Periksa Status" : "Coba Lagi", callback_data: retryAction }], [{ text: "Pilih Model", callback_data: "open_video" }]] }).catch(() => {});
             }
           });
           const activeFlow=await readFlow(callbackTelegramId).catch(()=>null);
