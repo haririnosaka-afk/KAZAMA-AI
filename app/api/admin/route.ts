@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
         .select("id,email,display_name,balance,created_at,is_admin", { count: "exact" })
         .order("created_at", { ascending: false });
       if (search) {
-        const safeSearch = search.replace(/[^a-zA-Z0-9@._+\\-\\s]/g, " ").replace(/\\s+/g, " ").trim();
+        const safeSearch = search.replace(/[%,()_*]/g, " ").replace(/ +/g, " ").trim();
         const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(search);
         if (uuid) profileQuery = profileQuery.eq("id", search);
         else profileQuery = profileQuery.or("email.ilike.%"+safeSearch+"%,display_name.ilike.%"+safeSearch+"%");
