@@ -75,6 +75,26 @@ async function ensureResultStoredInSyln(db: any, job: any, provider: "posbot" | 
   return true;
 }
 
+async function updateSmlTelegramProgress(job: any, message: string) {
+  const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+  const chatId = Number(options._kazama_telegram_chat_id || 0);
+  const messageId = Number(options._kazama_telegram_progress_message_id || 0);
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
+  if (!token || !Number.isSafeInteger(chatId) || chatId <= 0 || !Number.isSafeInteger(messageId) || messageId <= 0) return false;
+  const response = await fetch("https://api.telegram.org/bot" + token + "/editMessageText", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, message_id: messageId, text: message, disable_web_page_preview: true }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok && !/message is not modified/i.test(String(payload.description || ""))) {
+    throw new Error("Telegram progress update failed");
+  }
+  return true;
+}
+
 async function deliverSmlTelegramResultLink(db: any, job: any) {
   await ensureResultStoredInSyln(db, job, "kupe_sml");
   if (String(job.source || "") !== "telegram") return false;
@@ -94,7 +114,10 @@ async function deliverSmlTelegramResultLink(db: any, job: any) {
     .select("generation_options").eq("id", job.id).eq("user_id", job.user_id).eq("provider", "kupe_sml").maybeSingle();
   if (latestError) throw latestError;
   const latestOptions = latest?.generation_options && typeof latest.generation_options === "object" ? latest.generation_options : {};
-  if (latestOptions._kazama_telegram_result_link_sent_at) return true;
+  if (latestOptions._kazama_telegram_result_link_sent_at) {
+    await updateSmlTelegramProgress(job, "✅ " + String(job.model || "KAZAMA AI") + " · 100%\\nVideo selesai. Link hasil KAZAMA sudah dikirim.");
+    return true;
+  }
 
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
   if (!token) throw new Error("Telegram delivery is unavailable");
@@ -117,6 +140,7 @@ async function deliverSmlTelegramResultLink(db: any, job: any) {
   const { error: markerError } = await db.from("generation_jobs").update({ generation_options: nextOptions })
     .eq("id", job.id).eq("user_id", job.user_id).eq("provider", "kupe_sml");
   if (markerError) throw markerError;
+  await updateSmlTelegramProgress(job, "✅ " + String(job.model || "KAZAMA AI") + " · 100%\\nVideo selesai. Link hasil KAZAMA sudah dikirim.");
   return true;
 }
 
@@ -339,6 +363,7 @@ export async function POST(req: NextRequest) {
             if (refundError) console.error("[KAZAMA] Background refund needs review", { errorName: refundError.code || "DatabaseError" });
           }
           await cleanupProviderInputFiles(db, job.reference_files);
+          try { await updateSmlTelegramProgress(job, "❌ " + String(job.model || "KAZAMA AI") + "\\nVideo belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis."); } catch {}
           smlFailed++;
         } else if (["done", "completed", "complete", "success", "succeeded", "finished"].includes(state) && !resultUrl) {
           const checks = Number(options.completed_without_output_checks || 0) + 1;
@@ -358,6 +383,7 @@ export async function POST(req: NextRequest) {
               if (refundError) console.error("[KAZAMA] Background refund needs review", { errorName: refundError.code || "DatabaseError" });
             }
             await cleanupProviderInputFiles(db, job.reference_files);
+            try { await updateSmlTelegramProgress(job, "❌ " + String(job.model || "KAZAMA AI") + "\\nHasil video belum tersedia. Jika saldo terpotong, pengembalian akan diproses otomatis."); } catch {}
             smlFailed++;
           } else {
             await db.from("generation_jobs").update({
