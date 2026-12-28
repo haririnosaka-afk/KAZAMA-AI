@@ -1072,7 +1072,7 @@ async function showKupeConfirmation(chatId:number,telegramId:number,flow:any) {
  const account=await telegramAccount(telegramId);
  const quality=String(flow.quality||m.defaultQuality);
  const latestPrice=await currentSmlPrice(m.id,quality,Number(m.retailPrice[quality]||0));
- const displayName=await currentDisplayName("sml:"+m.id,m.label||m.label);
+ const displayName=await currentDisplayName("sml:"+m.id,m.label);
  const cost=account.isAdmin?0:latestPrice;
  const refs=flow.refs||{};
  const prompt=String(flow.prompt||"");
