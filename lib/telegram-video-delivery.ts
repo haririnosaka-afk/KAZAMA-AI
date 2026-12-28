@@ -60,7 +60,7 @@ async function sendLargeVideoLink(db: any, job: any, options: any, chatId: numbe
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       chat_id: chatId,
-      text: "✅ Video kamu sudah selesai dibuat. Ukurannya terlalu besar untuk dikirim sebagai file Telegram, jadi kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\n" + link,
+      text: "✅ Video kamu sudah selesai dibuat. Kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\n" + link,
       disable_web_page_preview: false
     }),
     cache: "no-store",
@@ -301,6 +301,14 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     await removeTelegramTempFile(db, job, sentOptions);
     return true;
   } catch (error) {
+    if (sourceHttpStatus === 404) {
+      try {
+        const linked = await sendLargeVideoLink(db, job, options, chatId);
+        if (linked) return true;
+      } catch (linkError) {
+        console.warn("[KAZAMA] Secure result-link fallback failed", linkError);
+      }
+    }
     const failureCount = Math.max(0, Number(options._kazama_telegram_delivery_failures || 0)) + 1;
     const baseDelayMs = sourceHttpStatus === 404 ? 15 * 60 * 1000 : 5 * 60 * 1000;
     const retryDelayMs = Math.min(6 * 60 * 60 * 1000, baseDelayMs * (2 ** Math.min(5, failureCount - 1)));
