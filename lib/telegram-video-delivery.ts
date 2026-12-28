@@ -1,6 +1,6 @@
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
 import { createVideoShareToken } from "@/lib/video-share-token";
-import { storeSylnVideo } from "@/lib/video-result-storage";
+import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 const TELEGRAM_TEMP_BUCKET = "universeai-results";
 const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -152,6 +152,42 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
   try {
     let tempPath = String(options._kazama_telegram_temp_storage_path || "");
     let type = "video/mp4";
+
+    // Reuse the canonical Syln result when the background monitor already
+    // persisted it. This avoids downloading the same completed video twice.
+    if (!tempPath && options.syln_result_path) {
+      const storedMeta = await readSylnVideo(String(options.syln_result_path), "bytes=0-0");
+      if (storedMeta) {
+        const totalFromRange = Number((storedMeta.contentRange || "").split("/").pop() || 0);
+        const storedSize = Number(options.syln_result_size || totalFromRange || 0);
+        if (storedSize > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
+        const stored = await readSylnVideo(String(options.syln_result_path));
+        if (!stored || !stored.body.byteLength) throw new Error("Stored Syln video unavailable");
+        const bytes = new Uint8Array(stored.body);
+        if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
+        type = String(stored.contentType || "video/mp4").split(";")[0].toLowerCase();
+        tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + ".mp4";
+        const { error: uploadError } = await db.storage.from(TELEGRAM_TEMP_BUCKET).upload(tempPath, Buffer.from(bytes), {
+          contentType: type.startsWith("video/") ? type : "video/mp4",
+          upsert: false,
+          cacheControl: "3600"
+        });
+        if (uploadError) throw uploadError;
+        options = {
+          ...options,
+          _kazama_telegram_delivery_claimed_at: claimedOptions._kazama_telegram_delivery_claimed_at,
+          _kazama_telegram_temp_storage_path: tempPath,
+          _kazama_telegram_temp_storage_created_at: new Date().toISOString()
+        };
+        const { error: saveTempError } = await db.from("generation_jobs").update({ generation_options: options })
+          .eq("id", job.id).eq("user_id", job.user_id);
+        if (saveTempError) {
+          await db.storage.from(TELEGRAM_TEMP_BUCKET).remove([tempPath]).catch(() => undefined);
+          throw saveTempError;
+        }
+        job.generation_options = options;
+      }
+    }
 
     // Reuse a previously staged file after a failed Telegram attempt.
     if (!tempPath) {
