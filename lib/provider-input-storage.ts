@@ -1,5 +1,6 @@
 import { deleteSylnObject } from "@/lib/video-result-storage";
-import { readUniverseUploadToken } from "@/lib/universeai-upload-token";
+import { issueUniverseUploadToken, readUniverseUploadToken } from "@/lib/universeai-upload-token";
+import { storeSylnInput } from "@/lib/video-result-storage";
 
 /**
  * Removes only temporary reference objects owned by KAZAMA's upload endpoints.
@@ -43,4 +44,31 @@ export async function cleanupProviderInputFiles(db: any, references: any): Promi
     catch { console.warn("[KAZAMA] Temporary Syln reference cleanup deferred."); }
   }
   return removed;
+}
+
+export async function migrateProviderInputUrl(userId: string, namespace: "posbot" | "kupe-sml", raw: string): Promise<string> {
+  const value = String(raw || "");
+  const url = new URL(value);
+  if (url.protocol !== "https:") throw new Error("Invalid reference URL");
+  if (url.hostname === "kazamaai.my.id" && url.pathname === "/api/media/input") {
+    const key = String(url.searchParams.get("key") || "");
+    const kind = String(url.searchParams.get("kind") || "");
+    const access = String(url.searchParams.get("access") || "");
+    if (kind !== namespace || !key.startsWith("inputs/" + userId + "/" + namespace + "/") ||
+        !readUniverseUploadToken(access, key, kind)) throw new Error("Invalid KAZAMA reference URL");
+    return value;
+  }
+  const supabaseOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
+  const marker = "/storage/v1/object/sign/universeai-inputs/";
+  if (url.origin !== supabaseOrigin || !url.pathname.includes(marker)) return value;
+  const path = decodeURIComponent(url.pathname.slice(url.pathname.indexOf(marker) + marker.length));
+  if (!path.startsWith(userId + "/" + namespace + "/") || path.split("/").includes("..")) throw new Error("Reference does not belong to this account");
+  const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Error("Reference file could not be transferred");
+  const bytes = await response.arrayBuffer();
+  const contentType = String(response.headers.get("content-type") || "application/octet-stream").split(";")[0].toLowerCase();
+  const fileName = path.split("/").pop() || (crypto.randomUUID() + ".bin");
+  const saved = await storeSylnInput(userId, namespace, fileName, bytes, contentType);
+  const access = issueUniverseUploadToken(userId, saved.path, namespace);
+  return "https://kazamaai.my.id/api/media/input?kind=" + namespace + "&key=" + encodeURIComponent(saved.path) + "&access=" + encodeURIComponent(access);
 }
