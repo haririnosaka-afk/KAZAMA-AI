@@ -47,6 +47,8 @@ export async function GET(req: NextRequest) {
         const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(search);
         if (uuid) {
           profileQuery = profileQuery.eq("id", search);
+        } else if (!safeSearch) {
+          profileQuery = profileQuery.eq("id", "00000000-0000-0000-0000-000000000000");
         } else {
           const telegramSearch = safeSearch.replace(/^@/, "");
           const telegramFilter = /^[0-9]+$/.test(search)
