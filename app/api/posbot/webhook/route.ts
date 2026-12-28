@@ -31,16 +31,16 @@ function extractResultUrl(value: any): string {
 async function providerJob(jobId: string) {
   const key = String(process.env.POSBOT_API_KEY || "").trim();
   if (!key) throw new Error("Provider not configured");
-  for (const path of ["/jobs/" + encodeURIComponent(jobId), "/status/" + encodeURIComponent(jobId)]) {
+  for (const path of ["/status/" + encodeURIComponent(jobId)]) {
     const response = await fetchWithRetry(BASE + path, {
       headers: { Authorization: "Bearer " + key, Accept: "application/json" },
       cache: "no-store"
     }, { attempts: 3, timeoutMs: 20000, baseDelayMs: 1000 });
-    if (response.status === 404 || response.status === 405) continue;
+    if (response.status === 404 || response.status === 405) throw new Error("Task belum ditemukan.");
     if (!response.ok) throw new Error("Provider status unavailable");
     return response.json();
   }
-  throw new Error("Provider status unavailable");
+  throw new Error("Status tugas belum tersedia.");
 }
 
 async function sendTelegramVideo(chatId: number, url: string, progressMessageId?: number, model?: string) {
