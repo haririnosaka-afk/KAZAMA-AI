@@ -6,6 +6,7 @@ import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS, getCreatorModel } from "@/lib/creator-catalog";
 import { getVideoInputSteps, getVideoStepIndex, getPreviousVideoStep, isVideoSessionExpired } from "@/lib/telegram-video-generator";
 import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
+import { createVideoShareToken } from "@/lib/video-share-token";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -1085,20 +1086,33 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
 async function showSmlVideoHistory(chatId:number,telegramId:number,origin:string){
  const userId=await telegramUserId(telegramId);
  const {data,error}=await dbAdmin().from("generation_jobs")
-  .select("id,model,status,created_at,result_url,duration_seconds")
-  .eq("user_id",userId).eq("provider","kupe_sml").order("created_at",{ascending:false}).limit(5);
+  .select("id,provider,model,status,created_at,result_url,duration_seconds")
+  .eq("user_id",userId).in("provider",["kupe_sml","posbot"])
+  .order("created_at",{ascending:false}).limit(10);
  if(error)throw new Error("Riwayat video belum dapat dimuat.");
- const completed=(data||[]).filter((job:any)=>job.status==="succeeded"&&job.result_url);
- if(!completed.length){await say(chatId,"Belum ada video yang selesai di akun ini. Hasil dari website juga akan muncul di sini setelah proses selesai.");return;}
+ const jobs=data||[];
+ if(!jobs.length){await say(chatId,"Belum ada aktivitas video di akun ini. Hasil generate dari website maupun Telegram akan tercatat di riwayat yang sama.");return;}
  const rows:any[]=[];
- for(const job of completed){
-  const token=createSmlVideoShareToken(String(job.id),userId);
-  const url=origin+"/api/creator/result?id="+encodeURIComponent(String(job.id))+"&access="+encodeURIComponent(token);
-  rows.push([{text:"▶ "+String(job.model||"Video KAZAMA AI").slice(0,45),url},{text:"⬇ Unduh",url:url+"&download=1"}]);
+ const notes:string[]=[];
+ for(const job of jobs){
+  const label=String(job.model||"Video KAZAMA AI").slice(0,42);
+  const state=String(job.status||"").toLowerCase();
+  if(state==="succeeded"&&job.result_url){
+   const isPosbot=job.provider==="posbot";
+   const token=isPosbot?createVideoShareToken(String(job.id),userId):createSmlVideoShareToken(String(job.id),userId);
+   const route=isPosbot?"/api/video/result":"/api/creator/result";
+   const url=origin+route+"?id="+encodeURIComponent(String(job.id))+"&access="+encodeURIComponent(token);
+   rows.push([{text:"▶ "+label,url},{text:"⬇ Unduh",url:url+"&download=1"}]);
+   notes.push("✅ "+label+" — selesai");
+  }else if(state==="failed"){
+   notes.push("❌ "+label+" — gagal");
+  }else{
+   notes.push("⏳ "+label+" — sedang diproses");
+  }
  }
- await say(chatId,"RIWAYAT VIDEO · 5 HASIL TERBARU\n\nPilih video untuk diputar atau diunduh melalui KAZAMA AI.",{inline_keyboard:rows});
+ const summary=notes.join("\n");
+ await say(chatId,"RIWAYAT VIDEO · WEBSITE + TELEGRAM\n\n"+summary+"\n\nPilih hasil yang selesai untuk diputar atau diunduh melalui KAZAMA AI.",rows.length?{inline_keyboard:rows}:undefined);
 }
-
 async function showVideoModels(chatId: number, telegramId: number, origin: string) {
   await showPosbotModels(chatId, origin, "all");
 }
