@@ -14,6 +14,6 @@ export async function GET() {
     const names = Object.fromEntries((data || []).map((row: any) => [String(row.model_id), String(row.display_name)]));
     return NextResponse.json({ ok: true, names }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return NextResponse.json({ ok: true, names: {} }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ok: false, error: "Nama model sementara tidak dapat dimuat." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
