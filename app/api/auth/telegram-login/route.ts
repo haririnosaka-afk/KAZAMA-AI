@@ -37,12 +37,44 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-    const email = "tg-" + id + "@telegram.kazamaai.my.id";
-    const { data: userData, error: userError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (userError) throw userError;
-    const user = userData.users.find((item) => item.email?.toLowerCase() === email);
-    if (!user) {
-      return NextResponse.json({ error: "Akun Telegram belum dibuat. Buka @KazamaAIBot dan tekan /start terlebih dahulu." }, { status: 404 });
+    const syntheticEmail = "tg-" + id + "@telegram.kazamaai.my.id";
+    const [linked, native] = await Promise.all([
+      admin.from("telegram_account_links").select("user_id").eq("telegram_user_id", id).maybeSingle(),
+      admin.from("telegram_native_accounts").select("user_id").eq("telegram_user_id", id).maybeSingle()
+    ]);
+    if (linked.error || native.error) throw linked.error || native.error;
+
+    let accountId = String(linked.data?.user_id || native.data?.user_id || "");
+    let email = "";
+    if (accountId) {
+      const { data: account, error: accountError } = await admin.auth.admin.getUserById(accountId);
+      if (accountError || !account.user?.email) throw accountError || new Error("Telegram account lookup failed.");
+      email = String(account.user.email).toLowerCase();
+    } else {
+      // Older native accounts may not have a mapping row yet; resolve them by
+      // their synthetic Telegram email, using profiles first and paginated Auth
+      // lookup only as a compatibility fallback.
+      const { data: profile, error: profileError } = await admin.from("profiles")
+        .select("id").eq("email", syntheticEmail).maybeSingle();
+      if (profileError) throw profileError;
+      accountId = String(profile?.id || "");
+      if (!accountId) {
+        for (let page = 1; page <= 1000; page++) {
+          const { data: usersPage, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+          if (usersError) throw usersError;
+          const match = usersPage.users.find((item) => item.email?.toLowerCase() === syntheticEmail);
+          if (match) { accountId = match.id; break; }
+          if (usersPage.users.length < 1000) break;
+        }
+      }
+      if (!accountId) {
+        return NextResponse.json({ error: "Akun Telegram belum dibuat. Buka @KazamaAIBot dan tekan /start terlebih dahulu." }, { status: 404 });
+      }
+      const { data: account, error: accountError } = await admin.auth.admin.getUserById(accountId);
+      if (accountError || !account.user?.email || account.user.email.toLowerCase() !== syntheticEmail) {
+        throw accountError || new Error("Telegram account lookup failed.");
+      }
+      email = syntheticEmail;
     }
     const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
     if (error || !data?.properties?.hashed_token) throw error || new Error("Login belum dapat dibuat.");
@@ -53,7 +85,7 @@ export async function POST(request: NextRequest) {
     destination.searchParams.set("next", "/studio");
     return NextResponse.json({ url: destination.toString() });
   } catch (error) {
-    console.error("[KAZAMA AUTH] Telegram login failed", error);
+    console.error("[KAZAMA AUTH] Telegram login failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Login Telegram belum berhasil. Silakan coba lagi." }, { status: 500 });
   }
 }

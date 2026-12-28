@@ -31,50 +31,16 @@ function extractResultUrl(value: any): string {
 async function providerJob(jobId: string) {
   const key = String(process.env.POSBOT_API_KEY || "").trim();
   if (!key) throw new Error("Provider not configured");
-  for (const path of ["/jobs/" + encodeURIComponent(jobId), "/status/" + encodeURIComponent(jobId)]) {
+  for (const path of ["/status/" + encodeURIComponent(jobId)]) {
     const response = await fetchWithRetry(BASE + path, {
       headers: { Authorization: "Bearer " + key, Accept: "application/json" },
       cache: "no-store"
     }, { attempts: 3, timeoutMs: 20000, baseDelayMs: 1000 });
-    if (response.status === 404 || response.status === 405) continue;
+    if (response.status === 404 || response.status === 405) throw new Error("Task belum ditemukan.");
     if (!response.ok) throw new Error("Provider status unavailable");
     return response.json();
   }
-  throw new Error("Provider status unavailable");
-}
-
-async function sendTelegramVideo(chatId: number, url: string, progressMessageId?: number, model?: string) {
-  const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
-  if (!token || !chatId) return false;
-  const parsed = new URL(url);
-  if (parsed.protocol !== "https:") throw new Error("Unsafe result URL");
-  const media = await fetch(parsed.toString(), { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(180000) });
-  if (!media.ok || !media.body) throw new Error("Video download failed");
-  const type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
-  if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
-  const length = Number(media.headers.get("content-length") || 0);
-  if (length > 50 * 1024 * 1024) throw new Error("Video too large");
-  const bytes = await media.arrayBuffer();
-  if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) throw new Error("Video too large");
-  const form = new FormData();
-  form.append("chat_id", String(chatId));
-  form.append("caption", "VIDEO SELESAI · " + String(model || "KAZAMA AI"));
-  form.append("supports_streaming", "true");
-  form.append("video", new Blob([bytes], { type: type.startsWith("video/") ? type : "video/mp4" }), "kazama-video.mp4");
-  const sent = await fetch("https://api.telegram.org/bot" + token + "/sendVideo", {
-    method: "POST", body: form, cache: "no-store", signal: AbortSignal.timeout(180000)
-  });
-  const sentData = await sent.json().catch(() => ({}));
-  if (!sent.ok || !sentData.ok) throw new Error("Telegram delivery failed");
-  if (progressMessageId) {
-    await fetch("https://api.telegram.org/bot" + token + "/editMessageText", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, message_id: progressMessageId, text: "✅ " + String(model || "KAZAMA AI") + " · 100%\nVideo berhasil dikirim." }),
-      cache: "no-store"
-    }).catch(() => null);
-  }
-  return true;
+  throw new Error("Status tugas belum tersedia.");
 }
 
 export async function POST(req: NextRequest) {
@@ -128,7 +94,7 @@ export async function POST(req: NextRequest) {
     await cleanupProviderInputFiles(db, jobRecord.reference_files);
     return NextResponse.json({ ok: true, status: "succeeded", delivered_to_telegram: deliveredToTelegram });
   } catch (error) {
-    console.error("[KAZAMA] Completion callback failed", error);
+    console.error("[KAZAMA] Completion callback failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false, error: "Callback processing failed" }, { status: 500 });
   }
 }

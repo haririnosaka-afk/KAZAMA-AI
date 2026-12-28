@@ -32,12 +32,12 @@ export async function POST(request: NextRequest) {
       p_payload: payload
     });
     if (error) {
-      console.error("[KAZAMA PAYMENT] Webhook settlement failed", error.message);
+      console.error("[KAZAMA PAYMENT] Webhook settlement failed", { errorCode: error.code || "DatabaseError" });
       return NextResponse.json({ ok: false }, { status: 503 });
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error("[KAZAMA PAYMENT] Webhook rejected", error instanceof Error ? error.message : "invalid payload");
+    console.error("[KAZAMA PAYMENT] Webhook rejected", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false }, { status: 400 });
   }
 }

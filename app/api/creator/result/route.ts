@@ -7,6 +7,7 @@ import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 function adminDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -62,6 +63,33 @@ async function refreshedSmlUrl(job: any) {
 // Bound the time spent waiting for response headers, but do not attach a
 // timeout signal to the returned body stream. Large videos may take longer
 // than a minute to download on a slow mobile connection.
+
+async function readBoundedMedia(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<ArrayBuffer | null> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) return null;
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output.buffer;
+}
+
 async function fetchMediaHeaders(target: URL, range: string | null) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -162,7 +190,8 @@ export async function GET(req: NextRequest) {
             .update({ result_url: target.toString(), updated_at: new Date().toISOString() })
             .eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").eq("status", "succeeded");
           if (refreshSaveError) {
-            console.warn("[KAZAMA] Refreshed video link could not be saved; current playback will continue.");
+            await upstream.body?.cancel().catch(() => undefined);
+            throw refreshSaveError;
           }
         }
       }
@@ -171,15 +200,15 @@ export async function GET(req: NextRequest) {
     if (upstream.ok && upstream.body) {
       const sourceType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
       const declaredBytes = Number(upstream.headers.get("content-length") || 0);
-      if ((sourceType.startsWith("video/") || sourceType === "application/octet-stream") && declaredBytes > 0 && declaredBytes <= 300 * 1024 * 1024) {
-        const bytes = await upstream.arrayBuffer();
-        if (bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
+      if ((sourceType.startsWith("video/") || sourceType === "application/octet-stream") && (!declaredBytes || declaredBytes <= 300 * 1024 * 1024)) {
+        const bytes = await readBoundedMedia(upstream.body, 300 * 1024 * 1024);
+        if (bytes && bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
           try {
             const saved = await storeSylnVideo(id, bytes, sourceType);
             const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
             const { error: saveError } = await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: new Date().toISOString() })
               .eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").eq("status", "succeeded");
-            if (saveError) console.warn("[KAZAMA] Stored video metadata could not be saved.");
+            if (saveError) throw saveError;
             const headers = new Headers({
               "Cache-Control": "private, no-store, max-age=0, no-transform",
               "Accept-Ranges": "bytes",
@@ -205,9 +234,9 @@ export async function GET(req: NextRequest) {
             }
             headers.set("Content-Length", String(output.byteLength));
             return new NextResponse(output, { status, headers });
-          } catch {
-            console.warn("[KAZAMA] Syln storage unavailable; continuing with protected KAZAMA proxy.");
-            upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
+          } catch (error) {
+            console.error("[KAZAMA] Required Syln persistence failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+            return NextResponse.json({ ok: false, error: "Hasil video sedang disimpan ke Syln. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
           }
         } else {
           upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
@@ -215,31 +244,8 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    if (!upstream.ok && upstream.status !== 206 && upstream.status !== 416) {
-      await upstream.body?.cancel().catch(() => undefined);
-      return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
-    }
-    const contentType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    if (upstream.status !== 416 && !(contentType.startsWith("video/") || contentType === "application/octet-stream")) {
-      await upstream.body?.cancel().catch(() => undefined);
-      return NextResponse.json({ ok: false, error: "Hasil video belum dapat diputar." }, { status: 502 });
-    }
-    const headers = new Headers({
-      "Cache-Control": "private, no-store, max-age=0, no-transform",
-      "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
-      "X-Accel-Buffering": "no"
-    });
-    if (contentType && upstream.status !== 416) headers.set("Content-Type", contentType);
-    const length = upstream.headers.get("content-length");
-    const contentRange = upstream.headers.get("content-range");
-    const etag = upstream.headers.get("etag");
-    const lastModified = upstream.headers.get("last-modified");
-    if (length) headers.set("Content-Length", length);
-    if (contentRange) headers.set("Content-Range", contentRange);
-    if (etag) headers.set("ETag", etag);
-    if (lastModified) headers.set("Last-Modified", lastModified);
-    return new NextResponse(upstream.body, { status: upstream.status, headers });
+    await upstream.body?.cancel().catch(() => undefined);
+    return NextResponse.json({ ok: false, error: "Video belum berhasil disimpan ke Syln. Hasil belum dapat dikirim." }, { status: 503 });
   } catch {
     return NextResponse.json({ ok: false, error: "Video belum dapat diputar. Silakan coba kembali." }, { status: 502 });
   }

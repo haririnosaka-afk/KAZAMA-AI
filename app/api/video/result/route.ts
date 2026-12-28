@@ -7,14 +7,15 @@ import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 const PROVIDER_BASE = "https://api.posbot.web.id/api/v1";
 const isAllowedResultUrl = (value: string) => {
   try {
     const parsed = new URL(value);
     const host = parsed.hostname.toLowerCase();
-    return parsed.protocol === "https:" && (host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"));
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
+      (host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"));
   } catch {
     return false;
   }
@@ -36,7 +37,7 @@ function extractResultUrl(value: any): string {
 async function fetchProviderStatus(taskId: string) {
   const apiKey = String(process.env.POSBOT_API_KEY || "").trim();
   if (!apiKey || !taskId) return null;
-  for (const endpoint of ["/jobs/", "/status/"]) {
+  for (const endpoint of ["/status/"]) {
     try {
       const response = await fetchWithRetry(PROVIDER_BASE + endpoint + encodeURIComponent(taskId), {
         headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
@@ -52,13 +53,50 @@ async function fetchProviderStatus(taskId: string) {
   return null;
 }
 
+
+async function readBoundedMedia(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<ArrayBuffer | null> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) return null;
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output.buffer;
+}
+
 async function fetchVideo(source: string, headers: Headers) {
-  return fetchWithRetry(source, {
-    method: "GET",
-    headers,
-    cache: "no-store",
-    redirect: "follow"
-  }, { attempts: 2, timeoutMs: 60000, baseDelayMs: 1000 });
+  let target = new URL(source);
+  for (let redirect = 0; redirect <= 5; redirect++) {
+    if (!isAllowedResultUrl(target.toString())) throw new Error("Untrusted video redirect");
+    const response = await fetchWithRetry(target.toString(), {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      redirect: "manual"
+    }, { attempts: 2, timeoutMs: 60000, baseDelayMs: 1000 });
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    await response.body?.cancel().catch(() => undefined);
+    if (!location || redirect === 5) throw new Error("Video redirect unavailable");
+    target = new URL(location, target);
+  }
+  throw new Error("Video redirect unavailable");
 }
 
 export async function GET(req: NextRequest) {
@@ -122,17 +160,37 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Backward compatibility for older jobs whose result was stored before direct-provider delivery.
-    const storedPath = String(job.generation_options?.result_storage_path || "");
-    if (storedPath) {
-      const { data: stored, error: storedError } = await db.storage.from("universeai-results").download(storedPath);
-      if (storedError || !stored) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
-      return new NextResponse(stored, { headers: {
-        "Content-Type": stored.type || "video/mp4",
-        "Cache-Control": "private, no-store, max-age=0",
-        "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
-        "X-Content-Type-Options": "nosniff"
-      } });
+    // Migrate legacy result objects into the canonical Syln store before serving.
+    const legacyPath = String(job.generation_options?.result_storage_path || "");
+    if (legacyPath) {
+      const { data: legacy, error: legacyError } = await db.storage.from("universeai-results").download(legacyPath);
+      if (legacyError || !legacy) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+      const bytes = await legacy.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) {
+        return NextResponse.json({ ok: false, error: "Hasil video belum dapat dipindahkan ke penyimpanan utama." }, { status: 503 });
+      }
+      try {
+        const saved = await storeSylnVideo(id, bytes, legacy.type || "video/mp4");
+        const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
+        const { error: saveError } = await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: new Date().toISOString() })
+          .eq("id", id).eq("user_id", userId).eq("status", "succeeded");
+        if (saveError) throw saveError;
+        const stored = await readSylnVideo(saved.path, rangeRequest);
+        if (!stored) throw new Error("Stored result unavailable");
+        const responseHeaders = new Headers({
+          "Content-Type": stored.contentType,
+          "Content-Length": String(stored.contentLength),
+          "Cache-Control": "private, no-store, max-age=0, no-transform",
+          "Accept-Ranges": "bytes",
+          "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
+          "X-Content-Type-Options": "nosniff"
+        });
+        if (stored.contentRange) responseHeaders.set("Content-Range", stored.contentRange);
+        return new NextResponse(stored.body, { status: stored.status, headers: responseHeaders });
+      } catch (error) {
+        console.error("[KAZAMA] Legacy result migration to Syln failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+        return NextResponse.json({ ok: false, error: "Hasil video sedang dipindahkan ke penyimpanan utama. Silakan coba kembali." }, { status: 503 });
+      }
     }
 
     let source = String(job.result_url || job.generation_options?.provider_result_url || "");
@@ -192,9 +250,9 @@ export async function GET(req: NextRequest) {
 
     const sourceType = String(upstream.headers.get("content-type") || "").split(";")[0].toLowerCase();
     const declaredBytes = Number(upstream.headers.get("content-length") || 0);
-    if (upstream.body && (sourceType.startsWith("video/") || sourceType === "application/octet-stream") && declaredBytes > 0 && declaredBytes <= 300 * 1024 * 1024) {
-      const bytes = await upstream.arrayBuffer();
-      if (bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
+    if (upstream.body && (sourceType.startsWith("video/") || sourceType === "application/octet-stream") && (!declaredBytes || declaredBytes <= 300 * 1024 * 1024)) {
+      const bytes = await readBoundedMedia(upstream.body, 300 * 1024 * 1024);
+      if (bytes && bytes.byteLength > 0 && bytes.byteLength <= 300 * 1024 * 1024) {
         try {
           const saved = await storeSylnVideo(id, bytes, sourceType);
           const nextOptions = { ...(job.generation_options || {}), syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
@@ -226,26 +284,16 @@ export async function GET(req: NextRequest) {
           headers.set("Content-Length", String(output.byteLength));
           return new NextResponse(output, { status, headers });
         } catch (error) {
-          console.warn("[KAZAMA] Syln result storage could not be confirmed; protected proxy fallback is active.");
-          upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
+          console.error("[KAZAMA] Required Syln persistence failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+          return NextResponse.json({ ok: false, error: "Hasil video sedang disimpan ke Syln. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
         }
       }
     }
 
-    const responseHeaders = new Headers({
-      "Content-Type": upstream.headers.get("content-type") || "video/mp4",
-      "Cache-Control": "private, no-store, max-age=0",
-      "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
-      "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
-      "X-Content-Type-Options": "nosniff"
-    });
-    for (const name of ["content-length", "content-range", "last-modified", "etag"]) {
-      const value = upstream.headers.get(name);
-      if (value) responseHeaders.set(name, value);
-    }
-    return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
+    await upstream.body?.cancel().catch(() => undefined);
+    return NextResponse.json({ ok: false, error: "Video belum berhasil disimpan ke Syln. Pengiriman hasil ditahan dan dapat dicoba kembali." }, { status: 503 });
   } catch (error) {
-    console.error("[KAZAMA] Provider video proxy failed", error);
+    console.error("[KAZAMA] Video result proxy failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false, error: "Video belum dapat diputar." }, { status: 503 });
   }
 }

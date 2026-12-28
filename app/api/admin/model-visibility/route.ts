@@ -11,8 +11,8 @@ export const revalidate = 0;
 function settingModels(): Array<{id:string;name:string;domain:string}> {
   return [
     ...Object.values(UNIVERSE_VIDEO_MODELS).map((m:any)=>({id:"universal:"+m.id,name:String(m.name).replace(/\s+\d{3,4}p\b/ig,"").trim(),domain:"Universal AI"})),
-    ...POSBOT_MODEL_CATALOG.map(m=>({id:m.id,name:String(m.name).replace(/\s+\d{3,4}p\b/ig,"").trim(),domain:"PosBot"})),
-    ...CREATOR_MODELS.map(m=>({id:"sml:"+m.id,name:m.label,domain:"SML"}))
+    ...POSBOT_MODEL_CATALOG.map(m=>({id:m.id,name:String(m.name).replace(/\s+\d{3,4}p\b/ig,"").trim(),domain:"Studio Video"})),
+    ...CREATOR_MODELS.map(m=>({id:"creator:"+m.id,name:m.label,domain:"Creator Video"}))
   ];
 }
 async function adminDb() {
@@ -25,7 +25,7 @@ async function adminDb() {
   const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
   if (profileError) throw Object.assign(new Error("Akses admin belum dapat diperiksa."), { status: 503 });
   if (!isKazamaAdmin(user, profile)) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
-  return db;
+  return { db, user };
 }
 function fail(error: unknown) {
   const status = Number((error as any)?.status) || 500;
@@ -33,10 +33,10 @@ function fail(error: unknown) {
 }
 export async function GET() {
   try {
-    const db = await adminDb();
+    const { db } = await adminDb();
     const { data, error } = await db.from("model_visibility_settings").select("model_id,is_enabled,updated_at");
     if (error) throw error;
-    const saved = new Map((data || []).map((row:any)=>[String(row.model_id),row]));
+    const saved = new Map((data || []).map((row:any)=>[String(row.model_id).startsWith("sml:")?"creator:"+String(row.model_id).slice(4):String(row.model_id),row]));
     const models = settingModels().map(model=>{
       const row:any=saved.get(model.id);
       return {...model,is_enabled:row?row.is_enabled===true:true,updated_at:row?.updated_at||null};
@@ -46,13 +46,14 @@ export async function GET() {
 }
 export async function POST(req: NextRequest) {
   try {
-    const db = await adminDb();
+    const { db, user } = await adminDb();
     const body = await req.json().catch(()=>null);
     const modelId=String(body?.model_id||""), enabled=body?.is_enabled;
     if(!settingModels().some(model=>model.id===modelId)||typeof enabled!=="boolean"){
       return NextResponse.json({ok:false,error:"Pilihan model atau status tidak valid."},{status:400});
     }
-    const {error}=await db.from("model_visibility_settings").upsert({model_id:modelId,is_enabled:enabled,updated_at:new Date().toISOString()},{onConflict:"model_id"});
+    const dbModelId=modelId.startsWith("creator:")?"sml:"+modelId.slice(8):modelId;
+    const {error}=await db.from("model_visibility_settings").upsert({model_id:dbModelId,is_enabled:enabled,updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:"model_id"});
     if(error)throw error;
     return NextResponse.json({ok:true,model_id:modelId,is_enabled:enabled},{headers:{"Cache-Control":"no-store"}});
   }catch(error){return fail(error);}

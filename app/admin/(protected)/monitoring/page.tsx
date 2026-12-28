@@ -20,6 +20,7 @@ type MonitoringData = {
     affiliate_commissions: number;
     pending_payments: number;
     failed_jobs: number;
+    submission_unknown_jobs: number;
     reports_pending: number;
     reports_failed: number;
   };
@@ -106,6 +107,7 @@ export default function AdminMonitoringPage() {
           ["KOMISI AFFILIATE", data.summary.affiliate_commissions],
           ["TOPUP MENUNGGU", data.summary.pending_payments],
           ["GENERASI GAGAL", data.summary.failed_jobs],
+          ["MENUNGGU VERIFIKASI", data.summary.submission_unknown_jobs],
           ["LAPORAN TERTUNDA", data.summary.reports_pending],
           ["LAPORAN GAGAL", data.summary.reports_failed]
         ].map(([label, value]) => <article className="panel" key={String(label)}>
@@ -113,6 +115,8 @@ export default function AdminMonitoringPage() {
           <h2>{Number(value).toLocaleString("id-ID")}</h2>
         </article>)}
       </div>
+
+      {data.summary.submission_unknown_jobs > 0 && <p className="notice" role="alert">Ada {data.summary.submission_unknown_jobs} pekerjaan yang hasil pengiriman awalnya belum dapat dipastikan. Jangan kirim ulang otomatis atau mengembalikan saldo sebelum riwayat transaksi diperiksa agar tidak terjadi pekerjaan ganda.</p>}
 
       <section className="panel admin-section" style={{ marginBottom: 18 }}>
         <h2>Status tujuan Telegram</h2>

@@ -140,76 +140,16 @@ function readSmlPrice(payload: any, type: string, resolution: string) {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
-function normalizeSmlType(value: unknown) {
-  return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function collectSmlTypeValues(value: any, output: string[] = [], depth = 0): string[] {
-  if (depth > 6 || value == null) return output;
-  if (typeof value === "string") {
-    if (value.trim()) output.push(value.trim());
-    return output;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) collectSmlTypeValues(item, output, depth + 1);
-    return output;
-  }
-  if (typeof value === "object") {
-    for (const [key, item] of Object.entries(value)) {
-      if (["type", "id", "name", "model", "model_type", "slug", "key"].includes(key.toLowerCase()) && typeof item === "string") {
-        output.push(item.trim());
-      } else if (typeof item === "object" && item !== null) {
-        collectSmlTypeValues(item, output, depth + 1);
-      }
-    }
-  }
-  return output;
-}
-
-async function isModelEnabled(type: string) {
-  try {
-    const data = await providerRequest("/types", {}, 12000);
-    const list = data?.types ?? data?.data?.types ?? data?.available_types ?? data?.data?.available_types
-      ?? data?.models ?? data?.data?.models;
-    if (Array.isArray(list)) {
-      const values = collectSmlTypeValues(list);
-      // If the endpoint returned an unfamiliar item shape, do not block a valid
-      // model locally; /render remains the authoritative permission check.
-      if (!values.length) {
-        console.warn("[KAZAMA SML] model list shape is unfamiliar; deferring permission check to render", { modelType: type });
-        return true;
-      }
-      const wanted = normalizeSmlType(type);
-      const enabled = values.some((value) => normalizeSmlType(value) === wanted);
-      console.info("[KAZAMA SML] model availability checked", { modelType: type, available: enabled, listedTypes: values.length });
-      return enabled;
-    }
-    if (list && typeof list === "object") {
-      const keys = Object.keys(list);
-      if (!keys.length) return true;
-      const wanted = normalizeSmlType(type);
-      const enabled = keys.some((key) => normalizeSmlType(key) === wanted && list[key] !== false);
-      console.info("[KAZAMA SML] model availability checked", { modelType: type, available: enabled, listedTypes: keys.length });
-      return enabled;
-    }
-    console.warn("[KAZAMA SML] model list missing from /types response; deferring permission check to render", { modelType: type });
-    return true;
-  } catch (error: any) {
-    console.warn("[KAZAMA SML] model availability check could not be completed; continuing to submission", { modelType: type, status: Number(error?.status || 0), message: String(error?.message || "unknown") });
-    return true;
-  }
-}
-
 export async function POST(req: NextRequest) {
-  console.info("[KAZAMA SML] generate request received");
+  console.info("[KAZAMA] generate request received");
   let user: any;
   try { user = await currentUser(req); } catch (error: any) {
-    console.warn("[KAZAMA SML] request authentication failed", { message: String(error?.message || "unknown") });
+    console.warn("[KAZAMA] Request authentication failed");
     return NextResponse.json({ ok: false, error: "Sesi akun tidak valid. Silakan masuk kembali ke KAZAMA AI." }, { status: 401 });
   }
   const body = await req.json().catch(() => ({}));
   const model = getCreatorModel(String(body.model || ""));
-  console.info("[KAZAMA SML] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
+  console.info("[KAZAMA] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
   if (!model) return NextResponse.json({ ok: false, error: "Model tidak ditemukan." }, { status: 400 });
   const prompt = String(body.prompt || "").trim();
   const duration = Number(body.duration);
@@ -218,6 +158,8 @@ export async function POST(req: NextRequest) {
   let images = Array.isArray(body.images) ? body.images.map(String) : [];
   let videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
   let audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
+  const videoReferenceDurations = Array.isArray(body.video_reference_durations) ? body.video_reference_durations.map(Number) : [];
+  const audioReferenceDurations = Array.isArray(body.audio_reference_durations) ? body.audio_reference_durations.map(Number) : [];
   const catalogPrice = getCreatorPrice(model, resolution);
   if (!prompt || prompt.length > model.promptMax) return NextResponse.json({ ok: false, error: "Prompt wajib diisi dan harus sesuai batas karakter." }, { status: 400 });
   if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !catalogPrice.cost || !catalogPrice.retail) {
@@ -228,6 +170,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Jumlah file referensi tidak sesuai ketentuan model." }, { status: 400 });
   }
   if (model.id === "wan30_premium" && images.length < 1) return NextResponse.json({ ok: false, error: "Model ini memerlukan minimal satu foto referensi." }, { status: 400 });
+  if (model.maxVideoReferenceSecondsPerFile && videos.length && (videoReferenceDurations.length !== videos.length || videoReferenceDurations.some((value: number) => !Number.isFinite(value) || value <= 0 || value > Number(model.maxVideoReferenceSecondsPerFile)))) {
+    return NextResponse.json({ ok: false, error: "Setiap video referensi harus sesuai batas durasi per file model." }, { status: 400 });
+  }
+  if (model.maxAudioReferenceSecondsPerFile && audios.length && (audioReferenceDurations.length !== audios.length || audioReferenceDurations.some((value: number) => !Number.isFinite(value) || value <= 0 || value > Number(model.maxAudioReferenceSecondsPerFile)))) {
+    return NextResponse.json({ ok: false, error: "Setiap audio referensi harus sesuai batas durasi per file model." }, { status: 400 });
+  }
   for (const raw of [...images, ...videos, ...audios]) {
     try {
       const parsed = new URL(raw);
@@ -262,12 +210,13 @@ export async function POST(req: NextRequest) {
   }
   const visibilityKey = "sml:" + model.id;
   const settingsKey = visibilityKey + ":" + resolution;
-  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }] = await Promise.all([
+  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }, { data: nameSetting, error: nameError }] = await Promise.all([
     db.from("model_visibility_settings").select("is_enabled").eq("model_id", visibilityKey).maybeSingle(),
-    db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle()
+    db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle(),
+    db.from("model_display_name_settings").select("display_name").eq("model_id", visibilityKey).maybeSingle()
   ]);
-  if (visibilityError || priceSettingError) {
-    console.error("[KAZAMA SML] model settings lookup failed", { visibilityError: visibilityError?.message || null, priceSettingError: priceSettingError?.message || null });
+  if (visibilityError || priceSettingError || nameError) {
+    console.error("[KAZAMA] model settings lookup failed", { visibilityError: Boolean(visibilityError), priceSettingError: Boolean(priceSettingError), nameSettingError: Boolean(nameError) });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
   }
@@ -275,27 +224,22 @@ export async function POST(req: NextRequest) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
   }
-  const modelListed = await isModelEnabled(model.apiType);
-  if (!modelListed) {
-    // /types is informational and may use aliases or a different response shape.
-    // Do not silently reject here; /render is the authoritative permission check.
-    console.warn("[KAZAMA SML] model not matched in /types; deferring to render permission check", { model: model.id });
-  }
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
-  let providerCost = catalogPrice.cost;
-  if (model.id === "seedance26_flash_vip") {
-    try {
-      const pricePayload = await providerRequest("/prices", {}, 12000);
-      providerCost = readSmlPrice(pricePayload, "seedance-2.6-flash", resolution);
-      if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
-    } catch (error: any) {
-      console.error("[KAZAMA SML] Seedance 2.6 Flash price lookup failed", { status: Number(error?.status || 0) });
-      await cleanupInputs(db, { images, videos, audios });
-      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
-    }
+  let providerCost = 0;
+  try {
+    // The official price endpoint is key-specific. Resolve every model's
+    // internal cost before charging the customer or submitting a job.
+    const pricePayload = await providerRequest("/prices", {}, 12000);
+    providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
+    if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
+  } catch (error: any) {
+    console.error("[KAZAMA] Model cost verification failed", { status: Number(error?.status || 0), modelId: model.id });
+    await cleanupInputs(db, { images, videos, audios });
+    return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
   }
   const price = { cost: providerCost, retail: retailPrice };
+  const modelDisplayName = String(nameSetting?.display_name || model.label);
   const idem = String(req.headers.get("Idempotency-Key") || body.idempotency_key || crypto.randomUUID()).slice(0, 120);
   const { data: old } = await db.from("generation_jobs").select("id,provider_job_id,status,token_reference,customer_price_idr").eq("user_id", user.id).eq("provider", "kupe_sml").eq("request_idempotency_key", idem).maybeSingle();
   if (old) return NextResponse.json({ ok: true, job_id: old.id, status: old.status === "submission_unknown" ? "processing" : old.status, price_idr: old.customer_price_idr, duplicate: true }, { status: old.status === "submission_unknown" ? 202 : 200 });
@@ -310,20 +254,20 @@ export async function POST(req: NextRequest) {
   const reference = isAdmin ? null : "kupe-sml-" + user.id + "-" + idem;
   const providerPayload = { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
   const now = new Date().toISOString();
-  console.info("[KAZAMA SML] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
+  console.info("[KAZAMA] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
-    user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: model.label, model_mode: "video",
+    user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: modelDisplayName, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
     reference_files: { images, videos, audios },
     generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) {
-    console.error("[KAZAMA SML] generation job insert failed", insertError?.message || "No job returned");
+    console.error("[KAZAMA] generation job insert failed", { errorCode: insertError?.code || "DatabaseError" });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Permintaan belum dapat disimpan. Silakan coba kembali." }, { status: 500 });
   }
-  console.info("[KAZAMA SML] generation job saved", { jobId: job.id, model: model.id });
+  console.info("[KAZAMA] generation job saved", { jobId: job.id, model: model.id });
 
   let charged = false;
   try {
@@ -337,7 +281,7 @@ export async function POST(req: NextRequest) {
       charged = true;
     }
     let result: any;
-    console.info("[KAZAMA SML] submitting generation request", { model: model.id, jobId: job.id });
+    console.info("[KAZAMA] submitting generation request", { model: model.id, jobId: job.id });
     try {
       result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
     } catch (firstError: any) {
@@ -355,7 +299,7 @@ export async function POST(req: NextRequest) {
       } else throw firstError;
     }
     const remoteId = providerJobId(result);
-    console.info("[KAZAMA SML] submission response received", { model: model.id, jobId: job.id, hasRemoteId: Boolean(remoteId) });
+    console.info("[KAZAMA] submission response received", { model: model.id, jobId: job.id, hasRemoteId: Boolean(remoteId) });
     if (!remoteId) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
@@ -364,7 +308,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
   } catch (error: any) {
     const status = Number(error?.status || 0);
-    console.error("[KAZAMA SML] generation submission failed", { model: model.id, status, reason: String(error?.reason || ""), message: String(error?.message || "unknown") });
+    console.error("[KAZAMA] Generation submission failed", { modelId: model.id, status });
     const uncertain = isUncertainSubmissionError(error);
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
@@ -372,7 +316,7 @@ export async function POST(req: NextRequest) {
     }
     if (charged && reference) {
       const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: reference, p_reason: "Pengembalian biaya generate video" });
-      if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
+      if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
     }
     await db.from("generation_jobs").update({ status: "failed", error_message: safeCustomerError(error), updated_at: new Date().toISOString() }).eq("id", job.id);
     await cleanupInputs(db, { images, videos, audios });
@@ -435,7 +379,7 @@ export async function GET(req: NextRequest) {
       if (transitionError) throw transitionError;
       if (transition?.token_reference) {
         const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
-        if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
+        if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
       }
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
@@ -449,7 +393,7 @@ export async function GET(req: NextRequest) {
       if (transitionError) throw transitionError;
       if (transition?.token_reference) {
         const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
-        if (refundError) console.error("[KAZAMA] Creator refund needs review", refundError.message);
+        if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
       }
       await cleanupInputs(db, job.reference_files);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: reason } });

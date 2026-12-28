@@ -9,7 +9,7 @@ import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type SettingModel = { id: string; name: string; domain: "Universal AI" | "PosBot" | "SML"; default_price_idr: number; visibility_id?: string; display_name_id?: string };
+type SettingModel = { id: string; name: string; domain: "Universal AI" | "Studio Video" | "Creator Video"; default_price_idr: number; visibility_id?: string; display_name_id?: string };
 function settingModels(): SettingModel[] {
   const universal = Object.values(UNIVERSE_VIDEO_MODELS).map((model: any) => ({
     id: "universal:" + model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
@@ -18,17 +18,17 @@ function settingModels(): SettingModel[] {
   }));
   const posbot = POSBOT_MODEL_CATALOG.map(model => ({
     id: model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
-    domain: "PosBot" as const, default_price_idr: model.price_idr
+    domain: "Studio Video" as const, default_price_idr: model.price_idr
   }));
   const sml = CREATOR_MODELS.flatMap(model =>
     model.qualities.map(quality => ({
-      id: "sml:" + model.id + ":" + quality,
-      visibility_id: "sml:" + model.id,
-      display_name_id: "sml:" + model.id,
+      id: "creator:" + model.id + ":" + quality,
+      visibility_id: "creator:" + model.id,
+      display_name_id: "creator:" + model.id,
       base_name: model.label,
       quality,
       name: model.label + " · " + quality,
-      domain: "SML" as const,
+      domain: "Creator Video" as const,
       default_price_idr: Number(model.retailPrice[quality] || 0)
     }))
   );
@@ -45,7 +45,7 @@ async function adminDb() {
   const { data: profile, error: profileError } = await db.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
   if (profileError) throw Object.assign(new Error("Akses admin belum dapat diperiksa."), { status: 503 });
   if (!isKazamaAdmin(user, profile)) throw Object.assign(new Error("Akses admin ditolak."), { status: 403 });
-  return db;
+  return { db, user };
 }
 function fail(error: unknown) {
   const status = Number((error as any)?.status) || 500;
@@ -53,10 +53,10 @@ function fail(error: unknown) {
 }
 export async function GET() {
   try {
-    const db = await adminDb();
+    const { db } = await adminDb();
     const { data, error } = await db.from("model_price_settings").select("model_id,price_idr,updated_at");
     if (error) throw error;
-    const saved = new Map((data || []).map((row: any) => [String(row.model_id), row]));
+    const saved = new Map((data || []).map((row: any) => [String(row.model_id).startsWith("sml:") ? "creator:" + String(row.model_id).slice(4) : String(row.model_id), row]));
     const models = settingModels().map(model => {
       const row: any = saved.get(model.id);
       return { ...model, price_idr: row ? Number(row.price_idr) : model.default_price_idr, updated_at: row?.updated_at || null };
@@ -66,14 +66,15 @@ export async function GET() {
 }
 export async function POST(req: NextRequest) {
   try {
-    const db = await adminDb();
+    const { db, user } = await adminDb();
     const body = await req.json().catch(() => null);
     const modelId = String(body?.model_id || "");
     const price = body?.price_idr;
     if (!settingModels().some(model => model.id === modelId) || !Number.isSafeInteger(price) || price < 0 || price > 1000000000) {
       return NextResponse.json({ ok: false, error: "Model atau harga tidak valid. Masukkan nominal Rupiah bulat antara Rp0 dan Rp1.000.000.000." }, { status: 400 });
     }
-    const { error } = await db.from("model_price_settings").upsert({ model_id: modelId, price_idr: price, updated_at: new Date().toISOString() }, { onConflict: "model_id" });
+    const dbModelId = modelId.startsWith("creator:") ? "sml:" + modelId.slice(8) : modelId;
+    const { error } = await db.from("model_price_settings").upsert({ model_id: dbModelId, price_idr: price, updated_at: new Date().toISOString(), updated_by: user.id }, { onConflict: "model_id" });
     if (error) throw error;
     return NextResponse.json({ ok: true, model_id: modelId, price_idr: price }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }

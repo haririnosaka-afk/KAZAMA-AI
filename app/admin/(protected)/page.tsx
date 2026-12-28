@@ -7,6 +7,8 @@ type Activity = { id: string; account_label: string; model: string; status: stri
 type CustomerMedia = { kind: string; name: string; available: boolean; url: string | null };
 type CustomerActivity = { id: string; model: string; status: string; source: string; prompt: string; created_at: string; duration_seconds: number; result_url: string | null; media: CustomerMedia[] };
 type Ticket = { id: string; user_id: string; email: string; subject: string; message: string; category: string; status: string; admin_reply?: string | null; created_at: string };
+type LedgerEntry = { id: string; user_id: string; account_label: string; email: string; amount_idr: number; entry_type: string; reference_id: string | null; note: string | null; created_at: string };
+type AdminAudit = { id: string; admin_label: string; action: string; target_type: string; target_id: string | null; description: string | null; before_value: any; after_value: any; created_at: string };
 
 const money = (value: number) => "Rp" + Number(value || 0).toLocaleString("id-ID");
 const date = (value: string) => value ? new Date(value).toLocaleString("id-ID") : "—";
@@ -25,9 +27,18 @@ export default function AdminDashboardPage() {
   const [customerLoading, setCustomerLoading] = useState(false);
   const [customerError, setCustomerError] = useState("");
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AdminAudit[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditError, setAuditError] = useState("");
+  const [ledgerTotal, setLedgerTotal] = useState(0);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const ledgerPageSize = 50;
   const [selected, setSelected] = useState("");
   const [amount, setAmount] = useState("10000");
   const [topupSource, setTopupSource] = useState("website");
+  const [topupRequest, setTopupRequest] = useState<{ signature: string; id: string } | null>(null);
   const [reason, setReason] = useState("");
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -38,6 +49,10 @@ export default function AdminDashboardPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [customerFilter, setCustomerFilter] = useState("all");
+  const [customerPage, setCustomerPage] = useState(1);
+  const [customerTotal, setCustomerTotal] = useState(0);
+  const customerPageSize = 50;
   const [smlBusy, setSmlBusy] = useState(false);
   const [smlResult, setSmlResult] = useState<any>(null);
   const [smlError, setSmlError] = useState("");
@@ -55,13 +70,23 @@ export default function AdminDashboardPage() {
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const [u, a, t] = await Promise.all([api("/api/admin?action=users"), api("/api/admin?action=activity"), api("/api/admin?action=tickets")]);
-      setUsers(u.users || []); setActivities(a.activities || []); setTickets(t.tickets || []);
+      const params = new URLSearchParams({ action: "users", page: String(customerPage), page_size: String(customerPageSize), search: query.trim(), filter: customerFilter });
+      const ledgerParams = new URLSearchParams({ action: "ledger", page: String(ledgerPage), page_size: String(ledgerPageSize) });
+      const [u, a, t, l] = await Promise.all([api("/api/admin?" + params.toString()), api("/api/admin?action=activity"), api("/api/admin?action=tickets"), api("/api/admin?" + ledgerParams.toString())]);
+      setUsers(u.users || []); setCustomerTotal(Number(u.total || 0)); setActivities(a.activities || []); setTickets(t.tickets || []);
+      setLedger(l.transactions || []); setLedgerTotal(Number(l.total || 0));
+      try {
+        const auditParams = new URLSearchParams({ action: "admin-audit", page: String(auditPage), page_size: "50" });
+        const audit = await api("/api/admin?" + auditParams.toString());
+        setAuditEvents(audit.events || []); setAuditTotal(Number(audit.total || 0)); setAuditError("");
+      } catch (auditFailure) {
+        setAuditError("Riwayat aktivitas admin belum dapat dimuat. Pastikan migrasi audit sudah diterapkan.");
+      }
       setReplies(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.admin_reply || ""])));
       setTicketStates(Object.fromEntries((t.tickets || []).map((x: Ticket) => [x.id, x.status || "open"])));
     } catch (e) { setError(e instanceof Error ? e.message : "Data admin belum dapat dimuat."); }
     finally { setLoading(false); }
-  }, []);
+  }, [customerPage, query, customerFilter, ledgerPage, auditPage]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -81,8 +106,10 @@ export default function AdminDashboardPage() {
 
   const selectedUser = users.find(u => u.id === selected);
   useEffect(() => { if (selectedUser) setTopupSource(selectedUser.account_type === "Telegram" ? "telegram" : "website"); }, [selectedUser?.id, selectedUser?.account_type]);
-  const filteredUsers = useMemo(() => users.filter(u => [u.label, u.email, u.detail].join(" ").toLowerCase().includes(query.toLowerCase())), [users, query]);
-  const totals = useMemo(() => ({ customers: users.length, balance: users.reduce((sum, u) => sum + Number(u.balance || 0), 0), jobs: activities.length, openTickets: tickets.filter(t => t.status !== "resolved").length }), [users, activities, tickets]);
+  const totals = useMemo(() => ({ customers: customerTotal, balance: users.reduce((sum, u) => sum + Number(u.balance || 0), 0), jobs: activities.length, openTickets: tickets.filter(t => t.status !== "resolved").length }), [customerTotal, users, activities, tickets]);
+  const totalCustomerPages = Math.max(1, Math.ceil(customerTotal / customerPageSize));
+  const totalLedgerPages = Math.max(1, Math.ceil(ledgerTotal / ledgerPageSize));
+  const totalAuditPages = Math.max(1, Math.ceil(auditTotal / 50));
 
   async function adjust(kind: "credit" | "deduct") {
     if (!selectedUser) { setError("Pilih pelanggan terlebih dahulu."); return; }
@@ -93,10 +120,14 @@ export default function AdminDashboardPage() {
     if (kind === "deduct" && after < 0) { setError("Saldo pelanggan tidak cukup."); return; }
     const confirmation = window.confirm((kind === "credit" ? "Tambah saldo" : "Kurangi saldo") + " " + money(value) + " untuk " + selectedUser.label + "?");
     if (!confirmation) return;
+    const signature = kind + ":" + selected + ":" + value + ":" + topupSource + ":" + reason.trim();
+    const requestId = topupRequest?.signature === signature ? topupRequest.id : crypto.randomUUID();
+    setTopupRequest({ signature, id: requestId });
     setBusy(kind); setError(""); setNotice("");
     try {
-      const result = await api("/api/admin", { action: kind, user_id: selected, amount_idr: value, reason: reason.trim(), source: kind === "credit" ? topupSource : undefined });
+      const result = await api("/api/admin", { action: kind, user_id: selected, amount_idr: value, reason: reason.trim(), source: kind === "credit" ? topupSource : undefined, reference_id: "admin-" + (kind === "credit" ? "topup-" : "adjust-") + requestId });
       setNotice("Berhasil. Saldo terbaru " + money(result.balance) + ".");
+      setTopupRequest(null);
       setReason(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Penyesuaian saldo gagal."); }
     finally { setBusy(""); }
@@ -104,6 +135,7 @@ export default function AdminDashboardPage() {
 
   async function sendNotification() {
     if (!title.trim() || !message.trim()) return;
+    if (!selected && !window.confirm("Kirim notifikasi ini ke SEMUA pelanggan? Tindakan ini tidak dapat dibatalkan.")) return;
     setBusy("notify"); setError(""); setNotice("");
     try {
       const result = await api("/api/admin", { action: "notify", user_id: selected, title: title.trim(), message: message.trim() });
@@ -128,10 +160,10 @@ export default function AdminDashboardPage() {
     <h1 style={{ fontSize: "clamp(34px,6vw,52px)", margin: "12px 0" }}>Dashboard Admin</h1>
     <p className="notice">Kelola pelanggan, penyesuaian saldo, aktivitas generasi, dan laporan bantuan.</p>
     <section className="panel admin-section" style={{ marginBottom: 20 }}>
-      <h2>Pemeriksaan Akses SML</h2>
+      <h2>Pemeriksaan Akses Model</h2>
       <p className="notice">Periksa koneksi dan izin model tanpa membuat video atau menggunakan saldo.</p>
       <button className="button" type="button" onClick={() => void checkSmlAccess()} disabled={smlBusy}>
-        {smlBusy ? "Memeriksa..." : "Periksa Akses SML"}
+        {smlBusy ? "Memeriksa..." : "Periksa Akses Model"}
       </button>
       {smlError && <p className="notice" role="alert">{smlError}</p>}
       {smlResult && <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
@@ -148,7 +180,7 @@ export default function AdminDashboardPage() {
     </section>
     <div id="ringkasan" className="grid admin-metrics" style={{ margin: "24px 0" }}>
       <article className="panel"><div className="eyebrow">PELANGGAN</div><h2>{totals.customers.toLocaleString("id-ID")}</h2></article>
-      <article className="panel"><div className="eyebrow">TOTAL SALDO</div><h2>{money(totals.balance)}</h2></article>
+      <article className="panel"><div className="eyebrow">SALDO HALAMAN INI</div><h2>{money(totals.balance)}</h2></article>
       <article className="panel"><div className="eyebrow">AKTIVITAS TERCATAT</div><h2>{totals.jobs.toLocaleString("id-ID")}</h2></article>
       <article className="panel"><div className="eyebrow">LAPORAN AKTIF</div><h2>{totals.openTickets.toLocaleString("id-ID")}</h2></article>
     </div>
@@ -157,12 +189,19 @@ export default function AdminDashboardPage() {
     {notice && <p className="notice" role="status">{notice}</p>}
     <section id="pelanggan" className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Daftar pelanggan</h2>
-      <label className="form">Cari pelanggan<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Nama, email, atau akun Telegram"/></label>
+      <label className="form">Cari pelanggan<input value={query} onChange={e => { setQuery(e.target.value); setCustomerPage(1); setSelected(""); }} placeholder="Nama, email, ID, atau username Telegram"/></label>
+      <label className="form">Filter pelanggan<select value={customerFilter} onChange={e => { setCustomerFilter(e.target.value); setCustomerPage(1); setSelected(""); }}><option value="all">Semua akun</option><option value="customers">Pelanggan biasa</option><option value="admins">Admin</option><option value="has_balance">Saldo di atas Rp0</option><option value="zero_balance">Saldo Rp0</option></select></label>
+      <p className="notice">Menampilkan {customerTotal === 0 ? 0 : (customerPage - 1) * customerPageSize + 1}–{Math.min(customerPage * customerPageSize, customerTotal)} dari {customerTotal.toLocaleString("id-ID")} pelanggan · 50 akun per halaman.</p>
       <div style={{ display: "grid", gap: 8, maxHeight: 420, overflow: "auto" }}>
-        {filteredUsers.map(user => <button key={user.id} type="button" className="button secondary" onClick={() => { setSelected(user.id); void loadCustomerActivity(user.id); }} style={{ display: "flex", justifyContent: "space-between", textAlign: "left", borderColor: selected === user.id ? "currentColor" : undefined }}>
+        {users.map(user => <button key={user.id} type="button" className="button secondary" onClick={() => { setSelected(user.id); void loadCustomerActivity(user.id); }} style={{ display: "flex", justifyContent: "space-between", textAlign: "left", borderColor: selected === user.id ? "currentColor" : undefined }}>
           <span><strong>{user.label}</strong><br/><small>{user.account_type} · {user.detail} · {date(user.created_at)}</small></span><strong>{money(user.balance)}</strong>
         </button>)}
-        {!loading && filteredUsers.length === 0 && <p className="notice">Pelanggan tidak ditemukan.</p>}
+        {!loading && users.length === 0 && <p className="notice">Pelanggan tidak ditemukan.</p>}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
+        <button type="button" className="button secondary" disabled={loading || customerPage <= 1} onClick={() => { setSelected(""); setCustomerPage(p => Math.max(1, p - 1)); }}>← Sebelumnya</button>
+        <span className="notice">Halaman {customerPage} dari {totalCustomerPages}</span>
+        <button type="button" className="button secondary" disabled={loading || customerPage >= totalCustomerPages} onClick={() => { setSelected(""); setCustomerPage(p => Math.min(totalCustomerPages, p + 1)); }}>Selanjutnya →</button>
       </div>
       {selectedUser && <p className="notice">Dipilih: {selectedUser.label} · saldo {money(selectedUser.balance)}</p>}
     </section>
@@ -210,6 +249,53 @@ export default function AdminDashboardPage() {
         <p className="notice">Saldo tidak dapat dikurangi hingga minus. Penyesuaian dicatat melalui transaksi yang sudah tersedia.</p>
       </section>
     </div>
+    <section id="transaksi-saldo" className="panel admin-section" style={{ marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <h2>Riwayat transaksi saldo</h2>
+        <span className="notice">{ledgerTotal.toLocaleString("id-ID")} transaksi</span>
+      </div>
+      <p className="notice">Catatan perubahan saldo tersimpan di buku transaksi. Setiap halaman menampilkan 50 transaksi terbaru.</p>
+      <div style={{ display: "grid", gap: 10 }}>
+        {ledger.map(entry => <article key={entry.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <strong>{entry.account_label}</strong>
+            <strong>{entry.amount_idr >= 0 ? "+" : "−"}{money(Math.abs(Number(entry.amount_idr || 0)))}</strong>
+          </div>
+          <p className="notice">{entry.email || entry.user_id} · {entry.entry_type} · {date(entry.created_at)}</p>
+          {entry.note ? <p className="notice">{entry.note}</p> : null}
+          {entry.reference_id ? <p className="notice">Referensi: {entry.reference_id}</p> : null}
+        </article>)}
+        {!loading && ledger.length === 0 ? <p className="notice">Belum ada transaksi saldo.</p> : null}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
+        <button type="button" className="button secondary" disabled={loading || ledgerPage <= 1} onClick={() => setLedgerPage(p => Math.max(1, p - 1))}>← Sebelumnya</button>
+        <span className="notice">Halaman {ledgerPage} dari {totalLedgerPages}</span>
+        <button type="button" className="button secondary" disabled={loading || ledgerPage >= totalLedgerPages} onClick={() => setLedgerPage(p => Math.min(totalLedgerPages, p + 1))}>Selanjutnya →</button>
+      </div>
+    </section>
+    <section id="aktivitas-admin" className="panel admin-section" style={{ marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <h2>Riwayat aktivitas admin</h2>
+        <span className="notice">{auditTotal.toLocaleString("id-ID")} aktivitas</span>
+      </div>
+      <p className="notice">Mencatat siapa yang mengubah saldo, harga, nama tampilan, dan status model. Maksimal 50 aktivitas per halaman.</p>
+      {auditError && <p className="notice" role="alert">{auditError}</p>}
+      <div style={{ display: "grid", gap: 10 }}>
+        {auditEvents.map(event => <article key={event.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+          <strong>{event.action.replace(/_/g, " ").toUpperCase()}</strong>
+          <p className="notice">{event.admin_label} · {event.target_type} · {event.target_id || "—"} · {date(event.created_at)}</p>
+          {event.description && <p className="notice">{event.description}</p>}
+          {event.before_value && <details><summary>Sebelum perubahan</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(event.before_value, null, 2)}</pre></details>}
+          {event.after_value && <details><summary>Sesudah perubahan</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(event.after_value, null, 2)}</pre></details>}
+        </article>)}
+        {!auditError && auditEvents.length === 0 && <p className="notice">Belum ada aktivitas admin yang tercatat.</p>}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
+        <button type="button" className="button secondary" disabled={loading || auditPage <= 1} onClick={() => setAuditPage(p => Math.max(1, p - 1))}>← Sebelumnya</button>
+        <span className="notice">Halaman {auditPage} dari {totalAuditPages}</span>
+        <button type="button" className="button secondary" disabled={loading || auditPage >= totalAuditPages} onClick={() => setAuditPage(p => Math.min(totalAuditPages, p + 1))}>Selanjutnya →</button>
+      </div>
+    </section>
     <section id="notifikasi" className="panel admin-section" style={{ marginBottom: 20 }}>
       <h2>Kirim notifikasi pelanggan</h2>
       <p className="notice">{selectedUser ? "Penerima: " + selectedUser.label : "Belum memilih pelanggan: pesan akan dikirim ke semua pelanggan."}</p>

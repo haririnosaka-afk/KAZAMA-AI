@@ -36,9 +36,9 @@ export function useCustomerOverview() {
         for (const job of [...activeJobs, ...activeCreatorJobs]) statusChecks.set(job.id, now);
         for (const job of recoverableJobs) recoveryChecks.set(job.id, now);
         await Promise.all([
-          ...activeJobs.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
-          ...recoverableJobs.map(job => fetch("/api/posbot/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
-          ...activeCreatorJobs.map(job => fetch("/api/creator/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null))
+          ...activeJobs.map(job => fetch("/api/studio/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
+          ...recoverableJobs.map(job => fetch("/api/studio/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null)),
+          ...activeCreatorJobs.map(job => fetch("/api/studio/generate?id="+encodeURIComponent(job.id), { cache: "no-store" }).catch(() => null))
         ]);
         if (active) setError("");
       } catch (reason) {
@@ -58,13 +58,13 @@ export function useCustomerOverview() {
 }
 
 export function customerResultUrl(job: { id: string; job_kind?: "video" | "creator" | "legacy"; result_url?: string | null }) {
-  if (job.job_kind === "creator") return "/api/creator/result?id=" + encodeURIComponent(job.id);
+  if (job.job_kind === "creator" || job.job_kind === "video") return "/api/studio/result?id=" + encodeURIComponent(job.id);
   return String(job.result_url || "");
 }
 export function customerDownloadUrl(job: { id: string; job_kind?: "video" | "creator" | "legacy"; result_url?: string | null }) {
   const url = customerResultUrl(job);
   if (!url) return "";
-  return job.job_kind === "creator" ? url + "&download=1" : url;
+  return job.job_kind === "creator" || job.job_kind === "video" ? url + "&download=1" : url;
 }
 
 export function formatRupiah(value: number) {

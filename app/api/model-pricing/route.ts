@@ -9,7 +9,7 @@ export async function GET(){
     const db=createClient(url,key,{auth:{persistSession:false}});
     const {data,error}=await db.from("model_price_settings").select("model_id,price_idr");
     if(error)throw error;
-    const prices=Object.fromEntries((data||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
+    const prices=Object.fromEntries((data||[]).map((row:any)=>{const id=String(row.model_id);return [id.startsWith("sml:")?"creator:"+id.slice(4):id,Number(row.price_idr)];}));
     return NextResponse.json({ok:true,prices},{headers:{"Cache-Control":"no-store"}});
-  }catch{return NextResponse.json({ok:true,prices:{}},{headers:{"Cache-Control":"no-store"}});}
+  }catch{return NextResponse.json({ok:false,error:"Harga model sementara tidak dapat dimuat."},{status:503,headers:{"Cache-Control":"no-store"}});}
 }

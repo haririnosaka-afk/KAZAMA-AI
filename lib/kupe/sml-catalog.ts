@@ -13,6 +13,8 @@ export type CreatorModel = {
   maxVideos: number;
   maxAudios: number;
   maxVideoReferenceSeconds?: number;
+  maxVideoReferenceSecondsPerFile?: number;
+  maxAudioReferenceSecondsPerFile?: number;
   minImages?: number;
   promptMax: number;
   aspectRatios: string[];
@@ -24,7 +26,7 @@ export const CREATOR_MODELS: CreatorModel[] = [
     providerCost: { "480p": 6000, "720p": 10000, "1080p": 15000 },
     retailPrice: { "480p": 11000, "720p": 15000, "1080p": 20000 },
     durations: [5, 15, 25, 30, 35, 45], defaultDuration: 30, defaultQuality: "720p", defaultAspect: "9:16", qualities: ["480p", "720p", "1080p"],
-    maxImages: 50, maxVideos: 10, maxAudios: 10, maxVideoReferenceSeconds: 45, promptMax: 23000,
+    maxImages: 50, maxVideos: 10, maxAudios: 10, maxVideoReferenceSecondsPerFile: 45, maxAudioReferenceSecondsPerFile: 45, promptMax: 23000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5", "Adaptive"]
   },
   {
@@ -32,7 +34,7 @@ export const CREATOR_MODELS: CreatorModel[] = [
     providerCost: { "480p": 6500, "720p": 13000, "1080p": 17000 },
     retailPrice: { "480p": 11500, "720p": 18000, "1080p": 22000 },
     durations: [5, 15, 25, 30, 35, 45], defaultDuration: 30, defaultQuality: "720p", defaultAspect: "9:16", qualities: ["480p", "720p", "1080p"],
-    maxImages: 50, maxVideos: 10, maxAudios: 10, maxVideoReferenceSeconds: 45, promptMax: 23000,
+    maxImages: 50, maxVideos: 10, maxAudios: 10, maxVideoReferenceSecondsPerFile: 45, maxAudioReferenceSecondsPerFile: 45, promptMax: 23000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5", "Adaptive"]
   },
   {

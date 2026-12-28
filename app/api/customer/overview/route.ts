@@ -25,7 +25,7 @@ export async function GET() {
     ]);
 
     if (profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error) {
-      console.error("[KAZAMA] Customer overview read failed", profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error);
+      console.error("[KAZAMA] Customer overview read failed", { errorCode: (profileResult.error || jobsResult.error || ledgerResult.error || jobsCount.error || ledgerCount.error)?.code || "DatabaseError" });
       return NextResponse.json({ ok: false, error: "Informasi akun belum dapat dimuat. Silakan coba kembali." }, { status: 503 });
     }
 
@@ -42,8 +42,8 @@ export async function GET() {
           status: job.status,
           result_url: job.result_url
             ? creator
-              ? "/api/creator/result?id=" + encodeURIComponent(job.id)
-              : "/api/video/result?id=" + encodeURIComponent(job.id)
+              ? "/api/studio/result?id=" + encodeURIComponent(job.id)
+              : "/api/studio/result?id=" + encodeURIComponent(job.id)
             : null,
           created_at: job.created_at,
           customer_price_idr: job.customer_price_idr,
@@ -53,11 +53,24 @@ export async function GET() {
           recovery_available: job.provider === "posbot" && Boolean(job.provider_job_id || job.provider_task_id)
         };
       }),
-      ledger: ledgerResult.data || [],
+      ledger: (ledgerResult.data || []).map((entry: any) => ({
+        amount_idr: entry.amount_idr,
+        entry_type: entry.entry_type,
+        created_at: entry.created_at,
+        note: entry.entry_type === "refund"
+          ? "Pengembalian saldo"
+          : entry.entry_type === "topup"
+            ? "Penambahan saldo"
+            : entry.entry_type === "admin_adjustment"
+              ? "Penyesuaian saldo"
+              : entry.entry_type === "generation"
+                ? "Penggunaan saldo"
+                : "Mutasi saldo"
+      })),
       totals: { jobs: jobsCount.count || 0, ledger: ledgerCount.count || 0 }
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("[KAZAMA] Customer overview unavailable", error);
+    console.error("[KAZAMA] Customer overview unavailable", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false, error: "Informasi akun belum dapat dimuat. Silakan coba kembali." }, { status: 503 });
   }
 }

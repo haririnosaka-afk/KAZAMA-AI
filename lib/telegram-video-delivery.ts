@@ -1,16 +1,17 @@
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
 import { createVideoShareToken } from "@/lib/video-share-token";
-import { storeSylnVideo } from "@/lib/video-result-storage";
+import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 const TELEGRAM_TEMP_BUCKET = "universeai-results";
 const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const SYLN_MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 
 async function removeTelegramTempFile(db: any, job: any, options: any) {
   const path = String(options._kazama_telegram_temp_storage_path || "");
   if (!path) return options;
   const { error } = await db.storage.from(TELEGRAM_TEMP_BUCKET).remove([path]);
   if (error) {
-    console.warn("[KAZAMA] Temporary Telegram video cleanup deferred", error.message);
+    console.warn("[KAZAMA] Temporary Telegram video cleanup deferred", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return options;
   }
   const next = { ...options };
@@ -19,6 +20,26 @@ async function removeTelegramTempFile(db: any, job: any, options: any) {
   await db.from("generation_jobs").update({ generation_options: next })
     .eq("id", job.id).eq("user_id", job.user_id);
   return next;
+}
+
+async function fetchAllowedPosbotVideo(initialUrl: URL) {
+  let target = initialUrl;
+  for (let redirect = 0; redirect <= 5; redirect++) {
+    const host = target.hostname.toLowerCase();
+    if (target.protocol !== "https:" || target.username || target.password ||
+        !(host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"))) {
+      throw new Error("Unsafe result URL");
+    }
+    const response = await fetchWithRetry(target.toString(), { cache: "no-store", redirect: "manual" }, {
+      attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
+    });
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    await response.body?.cancel().catch(() => undefined);
+    if (!location || redirect === 5) throw new Error("Video redirect unavailable");
+    target = new URL(location, target);
+  }
+  throw new Error("Video redirect unavailable");
 }
 
 async function readBoundedVideo(body: ReadableStream<Uint8Array>, maxBytes: number) {
@@ -54,13 +75,13 @@ async function sendLargeVideoLink(db: any, job: any, options: any, chatId: numbe
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "");
   if (!token) throw new Error("Telegram bot unavailable");
   const access = createVideoShareToken(String(job.id), String(job.user_id));
-  const link = "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
+  const link = "https://kazamaai.my.id/api/studio/result?id=" + encodeURIComponent(String(job.id)) + "&access=" + encodeURIComponent(access);
   const sent = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       chat_id: chatId,
-      text: "✅ Video kamu sudah selesai dibuat. Ukurannya terlalu besar untuk dikirim sebagai file Telegram, jadi kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\n" + link,
+      text: "✅ Video kamu sudah selesai dibuat. Kamu bisa memutar atau mengunduhnya melalui KAZAMA AI:\n" + link,
       disable_web_page_preview: false
     }),
     cache: "no-store",
@@ -132,15 +153,50 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     let tempPath = String(options._kazama_telegram_temp_storage_path || "");
     let type = "video/mp4";
 
+    // Reuse the canonical Syln result when the background monitor already
+    // persisted it. This avoids downloading the same completed video twice.
+    if (!tempPath && options.syln_result_path) {
+      const storedMeta = await readSylnVideo(String(options.syln_result_path), "bytes=0-0");
+      if (storedMeta) {
+        const totalFromRange = Number((storedMeta.contentRange || "").split("/").pop() || 0);
+        const storedSize = Number(options.syln_result_size || totalFromRange || 0);
+        if (storedSize > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
+        const stored = await readSylnVideo(String(options.syln_result_path));
+        if (!stored || !stored.body.byteLength) throw new Error("Stored Syln video unavailable");
+        const bytes = new Uint8Array(stored.body);
+        if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
+        type = String(stored.contentType || "video/mp4").split(";")[0].toLowerCase();
+        const extension = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
+        tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + "." + extension;
+        const { error: uploadError } = await db.storage.from(TELEGRAM_TEMP_BUCKET).upload(tempPath, Buffer.from(bytes), {
+          contentType: type.startsWith("video/") ? type : "video/mp4",
+          upsert: false,
+          cacheControl: "3600"
+        });
+        if (uploadError) throw uploadError;
+        options = {
+          ...options,
+          _kazama_telegram_delivery_claimed_at: claimedOptions._kazama_telegram_delivery_claimed_at,
+          _kazama_telegram_temp_storage_path: tempPath,
+          _kazama_telegram_temp_storage_created_at: new Date().toISOString()
+        };
+        const { error: saveTempError } = await db.from("generation_jobs").update({ generation_options: options })
+          .eq("id", job.id).eq("user_id", job.user_id);
+        if (saveTempError) {
+          await db.storage.from(TELEGRAM_TEMP_BUCKET).remove([tempPath]).catch(() => undefined);
+          throw saveTempError;
+        }
+        job.generation_options = options;
+      }
+    }
+
     // Reuse a previously staged file after a failed Telegram attempt.
     if (!tempPath) {
       const parsed = new URL(videoUrl);
       const allowedHost = (host: string) => host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id");
       if (parsed.protocol !== "https:" || !allowedHost(parsed.hostname.toLowerCase())) throw new Error("Unsafe result URL");
       let effectiveVideoUrl = parsed.toString();
-      let media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
-        attempts: 3, timeoutMs: 60000, baseDelayMs: 1200
-      });
+      let media = await fetchAllowedPosbotVideo(parsed);
       sourceHttpStatus = media.status;
 
       // A completed task may publish its downloadable file a little later.
@@ -163,7 +219,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
           };
           for (let refreshAttempt = 0; refreshAttempt < 3 && media.status === 404; refreshAttempt++) {
             if (refreshAttempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500 * refreshAttempt));
-            for (const endpoint of ["/jobs/", "/status/"]) {
+            for (const endpoint of ["/status/"]) {
               try {
                 const refreshed = await fetchWithRetry(
                   "https://api.posbot.web.id/api/v1" + endpoint + encodeURIComponent(String(job.provider_job_id)),
@@ -177,9 +233,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
                 const freshParsed = new URL(freshUrl);
                 if (freshParsed.protocol !== "https:" || !allowedHost(freshParsed.hostname.toLowerCase())) continue;
                 effectiveVideoUrl = freshParsed.toString();
-                media = await fetchWithRetry(effectiveVideoUrl, { cache: "no-store", redirect: "follow" }, {
-                  attempts: 3, timeoutMs: 60000, baseDelayMs: 1500
-                });
+                media = await fetchAllowedPosbotVideo(freshParsed);
                 sourceHttpStatus = media.status;
                 if (media.status !== 404) break;
                 await media.body?.cancel().catch(() => undefined);
@@ -206,26 +260,26 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       type = String(media.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!(type.startsWith("video/") || type === "application/octet-stream")) throw new Error("Invalid video file");
       const declaredLength = Number(media.headers.get("content-length") || 0);
-      if (declaredLength > TELEGRAM_MAX_VIDEO_BYTES) {
+      if (declaredLength > SYLN_MAX_VIDEO_BYTES) {
         await media.body?.cancel().catch(() => undefined);
-        return await sendLargeVideoLink(db, job, options, chatId);
+        throw new Error("Video melebihi batas penyimpanan Syln 300 MB.");
       }
-      const bounded = await readBoundedVideo(media.body, TELEGRAM_MAX_VIDEO_BYTES);
-      if (bounded.tooLarge) return await sendLargeVideoLink(db, job, options, chatId);
+      const bounded = await readBoundedVideo(media.body, SYLN_MAX_VIDEO_BYTES);
+      if (bounded.tooLarge) throw new Error("Video melebihi batas penyimpanan Syln 300 MB.");
       const bytes = bounded.bytes;
       if (!bytes.byteLength) throw new Error("Empty video file");
 
-      // Persist the completed result in KAZAMA's Syln bucket before Telegram delivery.
-      try {
-        const saved = await storeSylnVideo(String(job.id), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), type);
-        options = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
-        const { error: sylnMetaError } = await db.from("generation_jobs").update({ generation_options: options })
-          .eq("id", job.id).eq("user_id", job.user_id);
-        if (sylnMetaError) throw sylnMetaError;
-        job.generation_options = options;
-      } catch {
-        console.warn("[KAZAMA] Syln result copy was not confirmed; Telegram delivery will continue.");
-      }
+      // Syln is the required canonical store. Never deliver a result before
+      // both the object upload and its database pointer are confirmed.
+      const saved = await storeSylnVideo(String(job.id), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), type);
+      options = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: new Date().toISOString() };
+      const { error: sylnMetaError } = await db.from("generation_jobs").update({ generation_options: options })
+        .eq("id", job.id).eq("user_id", job.user_id);
+      if (sylnMetaError) throw sylnMetaError;
+      job.generation_options = options;
+
+      // Large Telegram videos use the secure KAZAMA link, which now reads Syln.
+      if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) return await sendLargeVideoLink(db, job, options, chatId);
 
       const extension = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
       tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + "." + extension;
@@ -256,6 +310,14 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     const bytes = await staged.arrayBuffer();
     type = String(staged.type || type || "video/mp4").split(";")[0].toLowerCase();
     if (!bytes.byteLength) throw new Error("Empty staged video file");
+    if (!options.syln_result_path) {
+      const saved = await storeSylnVideo(String(job.id), bytes, type);
+      options = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: new Date().toISOString() };
+      const { error: sylnMetaError } = await db.from("generation_jobs").update({ generation_options: options })
+        .eq("id", job.id).eq("user_id", job.user_id);
+      if (sylnMetaError) throw sylnMetaError;
+      job.generation_options = options;
+    }
     if (bytes.byteLength > TELEGRAM_MAX_VIDEO_BYTES) {
       const linked = await sendLargeVideoLink(db, job, options, chatId);
       if (linked) await removeTelegramTempFile(db, job, options);
@@ -313,7 +375,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     };
     await db.from("generation_jobs").update({ generation_options: failedOptions })
       .eq("id", job.id).eq("user_id", job.user_id);
-    console.error("[KAZAMA] Telegram video delivery failed", error);
+    console.error("[KAZAMA] Telegram video delivery failed", { errorName: error instanceof Error ? error.name : "UnknownError", status: Number((error as any)?.status || 0) });
     return false;
   }
 }

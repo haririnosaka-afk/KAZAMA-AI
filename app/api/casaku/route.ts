@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
       const apiJson = await apiResponse.json().catch(() => ({}));
       const apiData = apiJson?.data || apiJson;
       if (!apiResponse.ok || Number(apiJson?.status || apiResponse.status) >= 400 || apiJson?.success === false || apiJson?.ok === false) {
-        console.error("[KAZAMA PAYMENT] QRIS create rejected", { status: apiResponse.status, message: apiJson?.message || apiJson?.error });
+        console.error("[KAZAMA PAYMENT] QRIS create rejected", { status: apiResponse.status });
         return NextResponse.json({ ok: false, error: "QRIS belum dapat dibuat. Coba kembali atau hubungi admin." }, { status: 502 });
       }
       const transactionId = String(apiData?.transactionId || apiData?.transaction_id || "");
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
         source
       });
       if (insertError) {
-        console.error("[KAZAMA PAYMENT] Order save failed", insertError.message);
+        console.error("[KAZAMA PAYMENT] Order save failed", { errorCode: insertError.code || "DatabaseError" });
         return NextResponse.json({ ok: false, error: "Transaksi belum dapat disimpan. Jangan lakukan pembayaran dahulu; coba kembali." }, { status: 503 });
       }
       return NextResponse.json({
@@ -159,7 +159,7 @@ export async function POST(request: NextRequest) {
           p_payload: statusJson
         });
         if (settleError) {
-          console.error("[KAZAMA PAYMENT] Settlement failed", settleError.message);
+          console.error("[KAZAMA PAYMENT] Settlement failed", { errorCode: settleError.code || "DatabaseError" });
           return NextResponse.json({ ok: false, error: "Pembayaran terdeteksi, saldo sedang disinkronkan. Periksa kembali sebentar lagi." }, { status: 503 });
         }
         return NextResponse.json({ ok: true, status: "paid", credited: true });
@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const status = /Silakan masuk|Akun Telegram belum siap/.test(message) ? 401 : 500;
-    console.error("[KAZAMA PAYMENT] Request failed", message);
+    console.error("[KAZAMA PAYMENT] Request failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ ok: false, error: status === 401 ? message : "Pembayaran belum dapat diproses. Silakan coba kembali." }, { status });
   }
 }
