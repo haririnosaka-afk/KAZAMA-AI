@@ -931,7 +931,7 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
  const job=state.job;
  const status=String(job.status||"processing").toLowerCase();
  if(status==="failed") {
-  const retryFlow={...flow,step:"confirm",request_idempotency_key:crypto.randomUUID()};
+  const retryFlow:any={...flow,step:"confirm",request_idempotency_key:crypto.randomUUID()};
   delete retryFlow.job_id;
   delete retryFlow.progress_message_id;
   await saveFlow(telegramId,chatId,retryFlow);
