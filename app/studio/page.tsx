@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatRupiah, formatDate, formatModelName, formatStatus, useCustomerOverview } from "./customer-data";
+import { formatRupiah, formatDate, formatModelName, formatStatus, customerResultUrl, useCustomerOverview } from "./customer-data";
 
 type Model = { id:string; name:string; price_idr:number; status?:string };
 const artClasses = ["model-art-one","model-art-two","model-art-three","model-art-four"];
@@ -32,7 +32,7 @@ export default function CustomerDashboardPage() {
           <div className="dashboard-model-grid">{models.length?models.map((model,index)=><Link className="dashboard-model-card" href="/studio/generator" key={model.id}><div className={"model-art "+artClasses[index%4]}><span>{index===3?"✧":index===1?"◈":"✦"}</span></div><strong>{formatModelName(model.name)}</strong><small>{index===0?"Video kreatif berkualitas":index===1?"Detail dan gerakan realistis":index===2?"Visual natural dan halus":"Video penuh ekspresi"}</small><footer>{formatRupiah(model.price_idr)} <i>›</i></footer></Link>):<div className="dashboard-empty">{loading?"Memuat model...":"Model akan tampil di sini saat tersedia."}</div>}</div>
         </section>
         <section className="dashboard-panel dashboard-activity"><div className="dashboard-section-heading"><h2>◷ &nbsp; Riwayat Aktivitas</h2><Link href="/studio/history">Lihat Semua&nbsp; →</Link></div>
-          {loading?<p className="notice">Memuat aktivitas...</p>:!data?.jobs.length?<p className="notice">Belum ada aktivitas generate. <Link href="/studio/generator">Mulai buat video →</Link></p>:data.jobs.slice(0,3).map(job=><div className="dashboard-activity-row" key={job.id}><span className="activity-thumb">▶</span><div><strong>{formatModelName(job.model)}</strong><small>{formatDate(job.created_at)}</small></div><span className="activity-status">{formatStatus(job.status)}</span>{job.result_url?<a className="activity-play" href={job.result_url} target="_blank" rel="noreferrer" aria-label="Buka hasil video">▶</a>:null}</div>)}
+          {loading?<p className="notice">Memuat aktivitas...</p>:!data?.jobs.length?<p className="notice">Belum ada aktivitas generate. <Link href="/studio/generator">Mulai buat video →</Link></p>:data.jobs.slice(0,3).map(job=><div className="dashboard-activity-row" key={job.id}><span className="activity-thumb">▶</span><div><strong>{formatModelName(job.model)}</strong><small>{formatDate(job.created_at)}</small></div><span className="activity-status">{formatStatus(job.status)}</span>{job.result_url?<a className="activity-play" href={customerResultUrl(job)} target="_blank" rel="noreferrer" aria-label="Buka hasil video">▶</a>:null}</div>)}
         </section>
       </div>
       <aside className="dashboard-side-column">
