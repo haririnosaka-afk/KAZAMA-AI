@@ -1032,7 +1032,7 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
   if(job.telegram_video_delivery_pending)return;
   const userId=await telegramUserId(telegramId);
   const token=createVideoShareToken(String(flow.job_id),userId);
-  const base=origin+"/api/video/result?id="+encodeURIComponent(String(flow.job_id))+"&access="+encodeURIComponent(token);
+  const base=origin+"/api/studio/result?id="+encodeURIComponent(String(flow.job_id))+"&access="+encodeURIComponent(token);
   await saveFlow(telegramId,chatId,null);
   await sayVideoGenerator(chatId,"✅ Video berhasil dibuat. Hasilnya sudah tersedia di Riwayat KAZAMA AI.",{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:base+"&download=1"}],[{text:"🔁 BUAT VIDEO LAGI",callback_data:"pb_again:"+String(flow.model_id)}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]});
   return;
@@ -1142,7 +1142,7 @@ async function sendKupeResultLink(chatId:number,origin:string,jobId:string,userI
  if(!options.syln_result_path)throw new Error("Hasil video belum tersimpan di penyimpanan utama.");
  if(options._kazama_telegram_result_link_sent_at)return;
  const token=createSmlVideoShareToken(jobId,userId);
- const base=origin+"/api/creator/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
+ const base=origin+"/api/studio/result?id="+encodeURIComponent(jobId)+"&access="+encodeURIComponent(token);
  await telegram("sendMessage",{chat_id:chatId,text:"✅ Video kamu sudah selesai dibuat. Link hasil KAZAMA AI tersedia di bawah ini untuk diputar atau diunduh.",reply_markup:{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:base+"&download=1"}]]}});
  const next={...options,_kazama_telegram_result_link_sent_at:new Date().toISOString()};
  const {error:updateError}=await db.from("generation_jobs").update({generation_options:next}).eq("id",jobId).eq("user_id",userId).eq("provider","kupe_sml");
@@ -1164,7 +1164,7 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   if(!poll.ok||!state.ok){await sayVideoGenerator(chatId,"Status video belum dapat diperbarui. Pekerjaan tetap tersimpan; silakan periksa kembali.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
   const job=state.job||{};
   if(job.status==="succeeded"&&job.url){
-   const resultUrl=origin+"/api/creator/result?id="+encodeURIComponent(String(flow.job_id));
+   const resultUrl=origin+"/api/studio/result?id="+encodeURIComponent(String(flow.job_id));
    const userId=await telegramUserId(telegramId);
    // The result proxy persists the file to Syln before it returns bytes.
    // Only after that succeeds may Telegram receive the file or playback link.
