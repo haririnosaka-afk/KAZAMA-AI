@@ -4,10 +4,11 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
 import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
+import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const API_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
 const DONE = new Set(["done", "completed", "complete", "success", "succeeded", "finished"]);
@@ -357,8 +358,19 @@ export async function GET(req: NextRequest) {
     const status = String(remote?.status || remote?.data?.status || "processing").toLowerCase();
     const url = outputUrl(remote);
     if (DONE.has(status) && url) {
+      let stored: any;
+      try {
+        stored = options.syln_result_path
+          ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
+          : await storeRemoteVideoInSyln(job.id, url);
+      } catch (storageError) {
+        console.error("[KAZAMA] Creator result persistence pending", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
+        const pendingOptions = { ...options, provider_result_url: url, provider_completed_at: options.provider_completed_at || new Date().toISOString(), result_persistence_pending: true, progress: 99, progress_source: "provider" };
+        await db.from("generation_jobs").update({ status: "processing", result_url: url, generation_options: pendingOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id);
+        return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: 99, storage_pending: true } });
+      }
       const now = new Date().toISOString();
-      const nextOptions = { ...options, provider_result_url: url, result_storage_path: null, progress: 100, progress_source: "provider", provider_completed_at: now };
+      const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, result_storage_path: null, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now };
       const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
       if (updateError) throw updateError;
       await cleanupInputs(db, job.reference_files);
