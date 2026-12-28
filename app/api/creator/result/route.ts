@@ -205,15 +205,17 @@ export async function GET(req: NextRequest) {
             }
             headers.set("Content-Length", String(output.byteLength));
             return new NextResponse(output, { status, headers });
-          } catch {
-            console.warn("[KAZAMA] Syln storage unavailable; continuing with protected KAZAMA proxy.");
-            upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
+          } catch (error) {
+            console.error("[KAZAMA] Required Syln persistence failed", error);
+            return NextResponse.json({ ok: false, error: "Hasil video sedang disimpan ke Syln. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
           }
         } else {
           upstream = new Response(bytes, { status: 200, headers: { "Content-Type": sourceType } });
         }
       }
     }
+
+    return NextResponse.json({ ok: false, error: "Video belum berhasil disimpan ke Syln. Hasil belum dapat dikirim." }, { status: 503 });
 
     if (!upstream.ok && upstream.status !== 206 && upstream.status !== 416) {
       await upstream.body?.cancel().catch(() => undefined);
