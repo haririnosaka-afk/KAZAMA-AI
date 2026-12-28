@@ -25,7 +25,7 @@ function resultUrl(value:any):string {
 async function providerStatus(id:string) {
   const key=String(process.env.POSBOT_API_KEY||"").trim();
   if(!key) throw new Error("Unavailable");
-  for(const path of ["/jobs/"+encodeURIComponent(id),"/status/"+encodeURIComponent(id)]) {
+  for(const path of ["/status/"+encodeURIComponent(id)]) {
     const response=await fetchWithRetry(BASE+path,{headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store"},{attempts:3,timeoutMs:20000,baseDelayMs:1000});
     const raw=await response.text(); let data:any={}; try{data=raw?JSON.parse(raw):{};}catch{}
     if(response.status===404||response.status===405) continue;
