@@ -102,6 +102,18 @@ export default function CustomerVideoGeneratorPage() {
     }
   }
   useEffect(()=>{
+    let active=true;
+    const syncSettings=()=>{
+      if(!active||document.visibilityState!=="visible")return;
+      void loadModels(active).catch(()=>{
+        if(active){setModels([]);setSmlPrices({});setError("Pengaturan model belum dapat diverifikasi. Daftar model disembunyikan demi keamanan.");}
+      });
+    };
+    const timer=window.setInterval(syncSettings,30000);
+    document.addEventListener("visibilitychange",syncSettings);
+    return ()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",syncSettings);};
+  },[]);
+  useEffect(()=>{
     const next={images:images.map(file=>URL.createObjectURL(file)),videos:videos.map(file=>URL.createObjectURL(file)),audios:audios.map(file=>URL.createObjectURL(file))};
     setFilePreviews(next);
     return ()=>{[...next.images,...next.videos,...next.audios].forEach(url=>URL.revokeObjectURL(url));};
