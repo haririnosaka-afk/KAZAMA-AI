@@ -178,7 +178,11 @@ export async function POST(req: NextRequest) {
             if (replaySaveError) throw replaySaveError;
           }
         }
-        if (!remoteId) continue;
+        if (!remoteId) {
+          await db.from("generation_jobs").update({ updated_at: new Date().toISOString() })
+            .eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"]);
+          continue;
+        }
         const remote = await fetchSmlStatus(remoteId);
         smlChecked++;
         const state = String(remote?.status || remote?.data?.status || remote?.job?.status || "").toLowerCase();
@@ -243,6 +247,8 @@ export async function POST(req: NextRequest) {
           }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing"]);
         }
       } catch (error) {
+        await db.from("generation_jobs").update({ updated_at: new Date().toISOString() })
+          .eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"]);
         console.error("[KAZAMA] Background SML job check deferred", { jobId: job.id, error });
       }
     }
