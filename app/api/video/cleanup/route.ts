@@ -147,7 +147,7 @@ export async function POST(req: NextRequest) {
     .order("updated_at", { ascending: true }).limit(200);
   if (error) return NextResponse.json({ ok: false }, { status: 500 });
 
-  let checked = 0, retried = 0, recovered = 0, removedLegacy = 0;
+  let checked = 0, retried = 0, recovered = 0, removedLegacy = 0, sylnStorageAttempts = 0;
   const now = Date.now();
 
   for (const job of jobs || []) {
@@ -196,12 +196,18 @@ export async function POST(req: NextRequest) {
     }
 
     if (job.status !== "succeeded" || !job.result_url) continue;
-    try {
-      await ensureResultStoredInSyln(db, job, "posbot");
-    } catch (storageError) {
-      console.error("[KAZAMA] PosBot result persistence deferred", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
+    let sylnReady = Boolean(options.syln_result_path);
+    if (!sylnReady && sylnStorageAttempts < 1) {
+      sylnStorageAttempts++;
+      try {
+        await ensureResultStoredInSyln(db, job, "posbot");
+        sylnReady = true;
+      } catch (storageError) {
+        console.error("[KAZAMA] PosBot result persistence deferred", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
+      }
     }
     await cleanupProviderInputFiles(db, job.reference_files);
+    if (!sylnReady) continue;
 
     // New jobs use the provider's URL directly; no result video is stored in Supabase.
     const legacyPath = String(options.result_storage_path || "");
@@ -239,16 +245,23 @@ export async function POST(req: NextRequest) {
   // This keeps website-originated generations moving even after the browser closes.
   let smlChecked = 0, smlRecovered = 0, smlFailed = 0;
   const { data: smlJobs, error: smlQueryError } = await db.from("generation_jobs")
-    .select("id,user_id,source,provider_job_id,provider_task_id,status,model,reference_files,generation_options,request_idempotency_key,token_reference,created_at")
-    .eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"])
+    .select("id,user_id,source,provider_job_id,provider_task_id,status,model,result_url,reference_files,generation_options,request_idempotency_key,token_reference,created_at")
+    .eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown", "succeeded"])
     .order("updated_at", { ascending: true }).limit(3);
   if (smlQueryError) {
     console.error("[KAZAMA] Background video monitor could not load jobs");
   } else {
+    let smlSylnStorageAttempts = 0;
     for (const job of smlJobs || []) {
       try {
         let remoteId = String(job.provider_job_id || job.provider_task_id || "");
         let options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+        if (job.status === "succeeded" && job.result_url) {
+          if (!options.syln_result_path && smlSylnStorageAttempts >= 1) continue;
+          if (!options.syln_result_path) smlSylnStorageAttempts++;
+          await deliverSmlTelegramResultLink(db, job);
+          continue;
+        }
         if (!remoteId && job.status === "submission_unknown") {
           const replay = await replaySmlSubmission(job);
           remoteId = String(replay?.job_id || replay?.data?.job_id || replay?.job?.job_id || "");
@@ -276,13 +289,16 @@ export async function POST(req: NextRequest) {
           }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"]);
           if (saveError) throw saveError;
           const completedJob = { ...job, status: "succeeded", result_url: resultUrl, generation_options: nextOptions };
-          try {
-            await deliverSmlTelegramResultLink(db, completedJob);
-          } catch (deliveryError) {
-            console.error("[KAZAMA] SML Telegram result delivery deferred", {
-              jobId: job.id,
-              errorName: deliveryError instanceof Error ? deliveryError.name : "UnknownError"
-            });
+          if (options.syln_result_path || smlSylnStorageAttempts < 1) {
+            if (!options.syln_result_path) smlSylnStorageAttempts++;
+            try {
+              await deliverSmlTelegramResultLink(db, completedJob);
+            } catch (deliveryError) {
+              console.error("[KAZAMA] SML result persistence or Telegram delivery deferred", {
+                jobId: job.id,
+                errorName: deliveryError instanceof Error ? deliveryError.name : "UnknownError"
+              });
+            }
           }
           await cleanupProviderInputFiles(db, job.reference_files);
           smlRecovered++;
