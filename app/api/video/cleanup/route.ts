@@ -194,6 +194,11 @@ export async function POST(req: NextRequest) {
             status: "succeeded", result_url: resultUrl, error_message: null, generation_options: nextOptions, updated_at: nowIso
           }).eq("id", job.id).eq("provider", "kupe_sml").in("status", ["submitted", "queued", "processing", "submission_unknown"]);
           if (saveError) throw saveError;
+          const completedJob = { ...job, status: "succeeded", result_url: resultUrl, generation_options: nextOptions };
+          // SML jobs submitted from Telegram must use the same durable Syln
+          // persistence and delivery path as PosBot jobs. Website-only jobs
+          // remain available through the authenticated result endpoint.
+          await deliverTelegramVideo(db, completedJob, resultUrl);
           await cleanupProviderInputFiles(db, job.reference_files);
           smlRecovered++;
         } else if (["failed", "error", "cancelled", "canceled", "rejected"].includes(state)) {
