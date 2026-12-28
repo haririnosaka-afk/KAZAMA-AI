@@ -66,6 +66,27 @@ export async function GET(req: NextRequest) {
       });
       return NextResponse.json({ ok: true, users, total: count || 0, page, page_size: pageSize, total_pages: Math.max(1, Math.ceil((count || 0) / pageSize)) }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (action === "ledger") {
+      const page = Math.max(1, Math.min(100000, Number.parseInt(req.nextUrl.searchParams.get("page") || "1", 10) || 1));
+      const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.nextUrl.searchParams.get("page_size") || "50", 10) || 50));
+      const from = (page - 1) * pageSize;
+      const { data: entries, error, count } = await db.from("rupiah_ledger")
+        .select("id,user_id,amount_idr,entry_type,reference_id,note,created_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(from, from + pageSize - 1);
+      if (error) throw error;
+      const ids = [...new Set((entries || []).map((entry: any) => String(entry.user_id || "")).filter(Boolean))];
+      const { data: profiles, error: profileError } = ids.length
+        ? await db.from("profiles").select("id,email,display_name").in("id", ids)
+        : { data: [], error: null };
+      if (profileError) throw profileError;
+      const profileMap = new Map((profiles || []).map((profile: any) => [String(profile.id), profile]));
+      const transactions = (entries || []).map((entry: any) => {
+        const profile: any = profileMap.get(String(entry.user_id));
+        return { ...entry, account_label: profile?.display_name || profile?.email || "Akun tidak diketahui", email: profile?.email || "" };
+      });
+      return NextResponse.json({ ok: true, transactions, total: count || 0, page, page_size: pageSize, total_pages: Math.max(1, Math.ceil((count || 0) / pageSize)) }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (action === "activity") {
       const limit = Math.min(200, Math.max(1, Number(req.nextUrl.searchParams.get("limit") || 100)));
       const { data: jobs, error } = await db.from("generation_jobs")
@@ -164,7 +185,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { db } = await requireAdmin();
+    const { db, user } = await requireAdmin();
     let body: any;
     try { body = await req.json(); } catch { return NextResponse.json({ ok: false, error: "Data permintaan tidak valid." }, { status: 400 }); }
     const action = String(body.action || "");
@@ -176,7 +197,8 @@ export async function POST(req: NextRequest) {
       if (action === "deduct" && (reason.length < 5 || reason.length > 160)) return NextResponse.json({ ok: false, error: "Alasan koreksi wajib diisi (5–160 karakter)." }, { status: 400 });
       const { data: profile, error: profileError } = await db.from("profiles").select("id").eq("id", userId).maybeSingle();
       if (profileError || !profile) return NextResponse.json({ ok: false, error: "Akun pelanggan tidak ditemukan." }, { status: 404 });
-      const description = action === "credit" ? "Penambahan saldo manual oleh admin setelah pembayaran diterima" : "Koreksi saldo admin: " + reason;
+      const adminAuditTag = " [admin:" + user.id + "]";
+      const description = (action === "credit" ? "Penambahan saldo manual oleh admin setelah pembayaran diterima" : "Koreksi saldo admin: " + reason) + adminAuditTag;
       let balance: number | string | null;
       if (action === "credit") {
         const source = String(body.source || "");
