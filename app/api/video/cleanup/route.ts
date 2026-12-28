@@ -201,6 +201,12 @@ export async function POST(req: NextRequest) {
       sylnStorageAttempts++;
       try {
         await ensureResultStoredInSyln(db, job, "posbot");
+        const { data: latestResult } = await db.from("generation_jobs").select("generation_options")
+          .eq("id", job.id).eq("user_id", job.user_id).eq("provider", "posbot").maybeSingle();
+        if (latestResult?.generation_options && typeof latestResult.generation_options === "object") {
+          job.generation_options = latestResult.generation_options;
+          options = latestResult.generation_options;
+        }
         sylnReady = true;
       } catch (storageError) {
         console.error("[KAZAMA] PosBot result persistence deferred", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
