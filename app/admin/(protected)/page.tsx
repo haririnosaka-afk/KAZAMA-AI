@@ -56,6 +56,32 @@ export default function AdminDashboardPage() {
   const [smlBusy, setSmlBusy] = useState(false);
   const [smlResult, setSmlResult] = useState<any>(null);
   const [smlError, setSmlError] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState("");
+  const [recoveryError, setRecoveryError] = useState("");
+  const recoveryJobId = "73c6b73d-4a03-4d9e-a38e-13c683f0d19d";
+
+  async function recoverLegacyVideo() {
+    if (!window.confirm("Periksa dan pulihkan hasil video lama ini? Tidak akan membuat generasi baru atau memotong saldo.")) return;
+    setRecoveryBusy(true); setRecoveryMessage(""); setRecoveryError("");
+    try {
+      const result = await api("/api/admin/posbot/recover", { job_id: recoveryJobId });
+      if (result.status === "succeeded" && result.stored_in_syln) {
+        setRecoveryMessage("Video berhasil disimpan ke penyimpanan KAZAMA AI. Muat ulang aktivitas untuk memeriksa hasilnya.");
+      } else if (result.status === "processing") {
+        setRecoveryMessage("Proses lama masih berjalan. Belum ada video yang dapat dipulihkan.");
+      } else if (result.status === "waiting_for_result_url") {
+        setRecoveryMessage("Proses dinyatakan selesai, tetapi tautan hasil belum tersedia. Coba periksa lagi nanti.");
+      } else {
+        setRecoveryMessage("Pemeriksaan selesai dengan status: " + String(result.status || "belum diketahui") + ".");
+      }
+      await refresh();
+    } catch (e) {
+      setRecoveryError(e instanceof Error ? e.message : "Pemulihan video belum berhasil.");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
 
   async function checkSmlAccess() {
     setSmlBusy(true); setSmlError(""); setSmlResult(null);
@@ -302,6 +328,15 @@ export default function AdminDashboardPage() {
       <label className="form">Judul<input value={title} maxLength={100} onChange={e => setTitle(e.target.value)} placeholder="Judul notifikasi"/></label>
       <label className="form">Pesan<textarea value={message} maxLength={2000} onChange={e => setMessage(e.target.value)} placeholder="Tulis pesan untuk pelanggan"/></label>
       <button className="button" disabled={!title.trim() || !message.trim() || !!busy} onClick={() => void sendNotification()}>{busy === "notify" ? "Mengirim..." : "Kirim notifikasi"}</button>
+    </section>
+    <section className="panel admin-section" style={{ marginBottom: 20 }}>
+      <h2>Pemulihan video yang tertunda</h2>
+      <p className="notice">Periksa kembali satu tugas video lama yang belum menampilkan hasil di akun pelanggan. Proses ini tidak membuat video baru dan tidak mengurangi saldo.</p>
+      <button className="button" type="button" disabled={recoveryBusy} onClick={() => void recoverLegacyVideo()}>
+        {recoveryBusy ? "Memeriksa & memulihkan..." : "Pulihkan video lama"}
+      </button>
+      {recoveryMessage && <p className="notice" role="status">{recoveryMessage}</p>}
+      {recoveryError && <p className="notice" role="alert">{recoveryError}</p>}
     </section>
     <section id="aktivitas" className="panel admin-section" style={{ marginBottom: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><h2>Aktivitas generasi</h2><button className="button secondary" onClick={() => void refresh()}>Muat ulang</button></div>
