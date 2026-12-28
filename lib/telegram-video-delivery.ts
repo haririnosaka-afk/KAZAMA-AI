@@ -1,5 +1,6 @@
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
 import { createVideoShareToken } from "@/lib/video-share-token";
+import { storeSylnVideo } from "@/lib/video-result-storage";
 
 const TELEGRAM_TEMP_BUCKET = "universeai-results";
 const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -213,6 +214,18 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       if (bounded.tooLarge) return await sendLargeVideoLink(db, job, options, chatId);
       const bytes = bounded.bytes;
       if (!bytes.byteLength) throw new Error("Empty video file");
+
+      // Persist the completed result in KAZAMA's Syln bucket before Telegram delivery.
+      try {
+        const saved = await storeSylnVideo(String(job.id), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), type);
+        options = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size };
+        const { error: sylnMetaError } = await db.from("generation_jobs").update({ generation_options: options })
+          .eq("id", job.id).eq("user_id", job.user_id);
+        if (sylnMetaError) throw sylnMetaError;
+        job.generation_options = options;
+      } catch {
+        console.warn("[KAZAMA] Syln result copy was not confirmed; Telegram delivery will continue.");
+      }
 
       const extension = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
       tempPath = String(job.id) + "/telegram-temp/" + crypto.randomUUID() + "." + extension;
