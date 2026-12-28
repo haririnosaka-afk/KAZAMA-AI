@@ -62,7 +62,7 @@ export function customerResultUrl(job: { id: string; job_kind?: "video" | "creat
   if (job.job_kind === "creator") return "/api/creator/result?id=" + encodeURIComponent(job.id);
   return String(job.result_url || "");
 }
-export function customerDownloadUrl(job: { id: string; provider?: string | null; result_url?: string | null }) {
+export function customerDownloadUrl(job: { id: string; job_kind?: "video" | "creator"; result_url?: string | null }) {
   const url = customerResultUrl(job);
   if (!url) return "";
   return job.job_kind === "creator" ? url + "&download=1" : url;
