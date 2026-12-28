@@ -116,6 +116,7 @@ export default function AdminDashboardPage() {
 
   async function sendNotification() {
     if (!title.trim() || !message.trim()) return;
+    if (!selected && !window.confirm("Kirim notifikasi ini ke SEMUA pelanggan? Tindakan ini tidak dapat dibatalkan.")) return;
     setBusy("notify"); setError(""); setNotice("");
     try {
       const result = await api("/api/admin", { action: "notify", user_id: selected, title: title.trim(), message: message.trim() });
