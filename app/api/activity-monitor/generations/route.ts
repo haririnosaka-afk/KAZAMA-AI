@@ -32,7 +32,7 @@ function outputUrl(payload: any) {
   const value = candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item));
   return value ? String(value) : "";
 }
-function safeFailure(payload: any) {
+function safePersistenceError(error: unknown) {\n  const message = error instanceof Error ? error.message : String(error || "UnknownError");\n  if (/timeout|abort/i.test(message)) return "Timeout saat mengambil atau menyimpan berkas video.";\n  if (/unsafe|invalid/i.test(message)) return "Alamat sumber video tidak lolos pemeriksaan keamanan.";\n  if (/exceeds|limit|large/i.test(message)) return "Ukuran video melebihi batas penyimpanan.";\n  if (/storage|upload|syln|s3/i.test(message)) return "Penyimpanan video sementara gagal diakses.";\n  if (/video|content|empty/i.test(message)) return "Sumber video kosong atau formatnya tidak valid.";\n  return "Penyimpanan video belum berhasil. Sistem akan mencoba kembali.";\n}\nfunction safeFailure(payload: any) {
   const raw = String(payload?.error_message || payload?.message || payload?.error || payload?.reason || "").toLowerCase();
   if (/copyright|intellectual property|hak cipta|trademark/.test(raw)) return "Video belum berhasil diproses oleh KAZAMA AI karena materi terindikasi terkait hak cipta.";
   if (/moderation|content.?policy|safety|nsfw|prohibited/.test(raw)) return "Video belum berhasil diproses oleh KAZAMA AI karena materi tidak lolos pemeriksaan konten.";
