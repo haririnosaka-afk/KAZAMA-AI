@@ -1,6 +1,5 @@
 const base = String(process.env.NEXT_PUBLIC_SITE_URL || "https://kazamaai.my.id").replace(/\/$/, "");
 const secret = String(process.env.KAZAMA_ACTIVITY_MONITOR_SECRET || "");
-const intervalMs = 45_000;
 
 if (!secret) {
   console.error("[KAZAMA] Background monitor is not configured.");
@@ -13,30 +12,24 @@ async function run(path) {
       method: "POST",
       headers: { "x-kazama-monitor-secret": secret, "Content-Type": "application/json" },
       cache: "no-store",
-      signal: AbortSignal.timeout(280_000)
+      signal: AbortSignal.timeout(50_000)
     });
-    if (!response.ok) {
-      console.error("[KAZAMA] Background task deferred", { task: path, status: response.status });
-      return;
-    }
     const result = await response.json().catch(() => ({}));
-    console.info("[KAZAMA] Background task checked", { task: path, ok: result.ok === true });
+    if (!response.ok || result?.ok !== true) {
+      console.error("[KAZAMA] Background task deferred", { task: path, status: response.status });
+      return false;
+    }
+    console.info("[KAZAMA] Background task checked", { task: path, ok: true });
+    return true;
   } catch {
     console.error("[KAZAMA] Background task connection deferred", { task: path });
+    return false;
   }
 }
 
-async function cycle() {
-  await run("/api/activity-monitor/generations");
-  await run("/api/activity-monitor/dispatch");
-}
-
-async function main() {
-  console.info("[KAZAMA] Background monitoring started.");
-  while (true) {
-    await cycle();
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
-  }
-}
-
-main().catch(() => process.exit(1));
+// Kosting invokes this command every minute; each invocation must exit after one cycle.
+const results = await Promise.all([
+  run("/api/activity-monitor/generations"),
+  run("/api/activity-monitor/dispatch")
+]);
+if (results.some((ok) => !ok)) process.exitCode = 1;
