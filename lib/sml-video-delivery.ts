@@ -1,5 +1,5 @@
 import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
-import { readSylnVideo } from "@/lib/video-result-storage";
+import { presignSylnGetUrl } from "@/lib/video-result-storage";
 
 const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
@@ -29,7 +29,7 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
   if (!Number.isSafeInteger(chatId) || chatId <= 0) return false;
 
   const claimAt = new Date().toISOString();
-  const staleClaim = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const staleClaim = new Date(Date.now() - 2 * 60 * 1000).toISOString();
   const claimed = { ...options, _kazama_telegram_delivery_claimed_at: claimAt, _kazama_telegram_chat_id: chatId };
   const claim = await db.from("generation_jobs").update({ generation_options: claimed })
     .eq("id", job.id).eq("user_id", job.user_id).eq("provider", "kupe_sml")
@@ -44,10 +44,8 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
     if (!token) throw new Error("Telegram delivery is not configured.");
     const key = String(options.syln_result_path || "");
     if (!key) throw new Error("Stored video is not ready.");
-    const meta = await readSylnVideo(key, "bytes=0-0");
-    if (!meta) throw new Error("Stored video is not available.");
-    const rangeTotal = Number(String(meta.contentRange || "").split("/").pop() || 0);
-    const size = Math.max(0, Number(options.syln_result_size || rangeTotal || 0));
+    const size = Math.max(0, Number(options.syln_result_size || 0));
+    if (!size) throw new Error("Stored video size is not available.");
     const links = shareLinks(String(job.id), String(job.user_id));
 
     if (size > TELEGRAM_MAX_VIDEO_BYTES) {
@@ -67,17 +65,19 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
       const deliveredAt = new Date().toISOString();
       options = { ...claimed, _kazama_telegram_result_link_sent_at: deliveredAt, _kazama_telegram_video_sent_at: deliveredAt, _kazama_telegram_delivery_method: "kazama_secure_link" };
     } else {
-      const stored = await readSylnVideo(key);
-      if (!stored?.body?.byteLength || stored.body.byteLength > TELEGRAM_MAX_VIDEO_BYTES) throw new Error("Stored video is not available for Telegram delivery.");
-      const contentType = String(stored.contentType || "video/mp4").split(";")[0].toLowerCase();
-      const form = new FormData();
-      form.append("chat_id", String(chatId));
-      form.append("caption", "VIDEO SELESAI · " + String(job.model || "KAZAMA AI"));
-      form.append("supports_streaming", "true");
-      form.append("video", new Blob([stored.body], { type: contentType.startsWith("video/") ? contentType : "video/mp4" }), "kazama-video.mp4");
-      form.append("reply_markup", JSON.stringify({ inline_keyboard: [[{ text: "▶ PUTAR VIDEO", url: links.play }, { text: "⬇ UNDUH FILE", url: links.download }]] }));
+      const videoUrl = presignSylnGetUrl(key, 600);
       const response = await fetch("https://api.telegram.org/bot" + token + "/sendVideo", {
-        method: "POST", body: form, cache: "no-store", signal: AbortSignal.timeout(180000)
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          caption: "VIDEO SELESAI · " + String(job.model || "KAZAMA AI"),
+          supports_streaming: true,
+          video: videoUrl,
+          reply_markup: { inline_keyboard: [[{ text: "▶ PUTAR VIDEO", url: links.play }, { text: "⬇ UNDUH FILE", url: links.download }]] }
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(30000)
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error("Telegram video delivery failed.");
