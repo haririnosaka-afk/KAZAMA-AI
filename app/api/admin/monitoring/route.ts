@@ -94,7 +94,7 @@ export async function GET() {
       return {
         ...safe,
         reference_items: reference_items.map(({ kind, index }) => ({ kind, index })),
-        has_result: Boolean(generation_options?.syln_result_path || result_url),
+        has_result: Boolean(generation_options?.syln_result_path),
         model_display_name: resolveKazamaModelName(model, generation_options?.model_id || model, modelNames),
         account_label: accountLabel(String(item.user_id || "")),
         error_message: error_message ? "Generate gagal. Periksa detail aktivitas melalui Admin KAZAMA AI." : null
