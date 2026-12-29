@@ -1193,13 +1193,19 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
    const deliveryOptions=deliveryMeta?.generation_options&&typeof deliveryMeta.generation_options==="object"?deliveryMeta.generation_options:{};
    let resultLinkDelivered=Boolean(deliveryOptions._kazama_telegram_result_link_sent_at);
    let fileDelivered=Boolean(deliveryOptions._kazama_telegram_video_sent_at);
-   if(!resultLinkDelivered){
+   if(!fileDelivered){
     try{
      const delivery=await sendSmlTelegramVideo(chatId,resultUrl,"VIDEO SELESAI · "+String(m?.label||"KAZAMA AI")+"\nKAZAMA AI",headers);
      fileDelivered=!delivery?.largeLink;
+     if(fileDelivered){
+      const nextOptions={...deliveryOptions,_kazama_telegram_video_sent_at:new Date().toISOString()};
+      await dbAdmin().from("generation_jobs").update({generation_options:nextOptions}).eq("id",String(flow.job_id)).eq("user_id",userId).eq("provider","kupe_sml");
+     }
     }catch(deliveryError){
      console.error("[KAZAMA TELEGRAM] video file delivery failed",{errorName:deliveryError instanceof Error?deliveryError.name:"UnknownError"});
     }
+   }
+   if(!resultLinkDelivered){
     try{
      await sendKupeResultLink(chatId,origin,String(flow.job_id),userId);
      resultLinkDelivered=true;
@@ -1207,13 +1213,18 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
      console.error("[KAZAMA TELEGRAM] KAZAMA result link delivery deferred",{errorName:linkError instanceof Error?linkError.name:"UnknownError"});
     }
    }
-   await saveFlow(telegramId,chatId,null);
-   const completionText=fileDelivered
-    ?"VIDEO SELESAI · 100%\nVideo berhasil dikirim. Link putar dan unduh KAZAMA juga sudah dikirim."
-    :resultLinkDelivered
-     ?"VIDEO SELESAI · 100%\nFile video belum berhasil dikirim ke Telegram. Gunakan link putar atau unduh KAZAMA yang sudah dikirim."
-     :"VIDEO SELESAI · 100%\nHasil sudah dibuat, tetapi pengiriman ke Telegram belum berhasil. Silakan buka Riwayat Video KAZAMA AI.";
-   await sayVideoGenerator(chatId,completionText,{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+String(flow.model_id)}],[{text:"Pilih Model Lain",callback_data:"open_video"}]]});return;
+   if(resultLinkDelivered){
+    await saveFlow(telegramId,chatId,null);
+    const completionText=fileDelivered
+     ?"VIDEO SELESAI · 100%\nVideo berhasil dikirim. Link putar dan unduh KAZAMA juga sudah dikirim."
+     :"VIDEO SELESAI · 100%\nLink putar dan unduh sudah dikirim. File video Telegram belum tersedia; gunakan link tersebut untuk mengambil hasil.";
+    await sayVideoGenerator(chatId,completionText,{inline_keyboard:[[{text:"🔁 Buat Lagi",callback_data:"kupe_start:"+String(flow.model_id)}],[{text:"Pilih Model Lain",callback_data:"open_video"}]]});
+   }else{
+    // Keep the succeeded job in the active flow so the automatic monitor and
+    // manual status button can retry delivery without starting a paid render.
+    await sayVideoGenerator(chatId,"VIDEO SELESAI · 100%\nRender berhasil. Pengiriman hasil sedang dicoba kembali; jangan mulai render baru. Tekan Periksa Status jika pesan hasil belum muncul.",{inline_keyboard:[[{text:"🔄 Coba Kirim Hasil",callback_data:"kupe_check"}],[{text:"Buka Riwayat",callback_data:"kupe_history"}]]});
+   }
+   return;
   }
   if(job.status==="failed"){
    await saveFlow(telegramId,chatId,null);
@@ -1936,9 +1947,14 @@ export async function POST(req: NextRequest) {
       const isGroupChat = ["group", "supergroup"].includes(String(callback.message?.chat?.type || ""));
       const needsPosbotFlowValidation = /^(pb_restart|pb_refs_done|pb_remove_last|pb_back|pb_mode:|pb_ratio:|pb_skip_videos|pb_fps:|pb_duration:|pb_edit_prompt|pb_prompt_text|pb_prompt_file|pb_check_balance|pb_confirm|pb_retry|pb_check|pb_refs_list)/.test(action);
       const flowValidationPromise = needsPosbotFlowValidation ? readFlow(callbackTelegramId) : Promise.resolve(null);
+      // Active generation status checks must never be blocked by a transient
+      // membership lookup. Group access was already enforced before submission.
       const accessCheckPromise = isGroupChat
         ? isTelegramAdmin(callbackTelegramId)
-        : action !== "check_group" ? isRequiredGroupMember(callbackTelegramId) : Promise.resolve(true);
+        : action === "check_group" ? Promise.resolve(true)
+        : (action === "kupe_check" || action === "pb_check")
+          ? readFlow(callbackTelegramId).then(active => active?.step === "generating" && !!active?.job_id ? true : isRequiredGroupMember(callbackTelegramId))
+          : isRequiredGroupMember(callbackTelegramId);
       const [, currentFlow, hasAccess] = await Promise.all([callbackAckPromise, flowValidationPromise, accessCheckPromise]);
       if (needsPosbotFlowValidation && (!currentFlow || currentFlow.provider !== "posbot")) {
         await sayVideoGenerator(chatId, "Sesi berakhir. Mulai lagi untuk membuat video.", { inline_keyboard: [[{ text: "Mulai Lagi", callback_data: "open_video" }]] });
@@ -2126,10 +2142,9 @@ export async function POST(req: NextRequest) {
       void setCommands().catch(error => {
         console.warn("[KAZAMA TELEGRAM] command registration deferred.", { errorName: error instanceof Error ? error.name : "UnknownError" });
       });
-      const [resolvedUserId, activeFlow, hasGroupAccess] = await Promise.all([
+      const [resolvedUserId, activeFlow] = await Promise.all([
         ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
-        readFlow(telegramId),
-        isRequiredGroupMember(telegramId)
+        readFlow(telegramId)
       ]);
       // /start is a navigation command, not a cancellation command. Keep an
       // active generation session and its tracked progress message intact.
@@ -2139,6 +2154,9 @@ export async function POST(req: NextRequest) {
         activeFlow.step === "generating" &&
         activeFlow.job_id
       );
+      // A running job already passed the access gate at submission time.
+      // Do not let Telegram membership API hiccups interrupt its monitoring.
+      const hasGroupAccess = generationStillRunning ? true : await isRequiredGroupMember(telegramId);
       if (!generationStillRunning) {
         await saveFlow(telegramId, chatId, null);
       }
