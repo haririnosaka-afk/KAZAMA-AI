@@ -92,13 +92,17 @@ export default function CustomerVideoGeneratorPage() {
       }));
       const added:Model[]=CREATOR_MODELS.filter(item=>!disabled.has("creator:"+item.id)).map(item=>({
         id:item.id,name:String(displayNames.names?.["creator:"+item.id]||(item.id==="seedance26_vip"?"Seedance 2.6":item.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":item.label)),max_images:item.maxImages,max_videos:item.maxVideos,max_audio:item.maxAudios,
-        max_prompt_length:item.promptMax,modes:["t2v","i2v","r2v"],duration:item.defaultDuration,price_idr:Math.min(...Object.values(item.retailPrice)),
+        max_prompt_length:item.promptMax,modes:["t2v","i2v","r2v"],duration:item.defaultDuration,price_idr:Math.min(...item.qualities.map(quality=>Number(pricing.prices["creator:"+item.id+":"+quality]??item.retailPrice[quality]??Number.MAX_SAFE_INTEGER))),
         status:"online",min_images:item.minImages||0,aspect_ratios:item.aspectRatios,duration_options:item.durations,
         creator:true,qualities:item.qualities,default_quality:item.defaultQuality,retail_price:item.retailPrice
       }));
       const combined=[...visible,...added];
-      setModels(combined);
-      setModelId(current=>current&&combined.some((item:Model)=>item.id===current)?current:(combined[0]?.id||""));
+      const startingPrice=(item:Model)=>item.creator
+        ? Math.min(...(item.qualities||Object.keys(item.retail_price||{})).map(quality=>Number(pricing.prices[`creator:${item.id}:${quality}`]??item.retail_price?.[quality]??Number.MAX_SAFE_INTEGER)))
+        : Number(item.price_idr||0);
+      const ordered=combined.map((item,index)=>({item,index})).sort((a,b)=>startingPrice(a.item)-startingPrice(b.item)||a.index-b.index).map(entry=>entry.item);
+      setModels(ordered);
+      setModelId(current=>current&&ordered.some((item:Model)=>item.id===current)?current:(ordered[0]?.id||""));
     }
   }
   useEffect(()=>{
