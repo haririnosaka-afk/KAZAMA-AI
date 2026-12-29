@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
+import { isOperationalStockError, OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE } from "@/lib/operational-stock-status";
 import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
 import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
@@ -108,7 +109,7 @@ function estimateProgress(job: any) {
 function safeCustomerError(error: any) {
   const status = Number(error?.status || 0);
   const reason = String(error?.reason || "").toLowerCase();
-  if (status === 402 || reason.includes("insufficient_balance")) return "Saldo Rupiah tidak mencukupi. Silakan isi saldo terlebih dahulu.";
+  if (isOperationalStockError(error) || status === 402 || reason.includes("insufficient_balance")) return OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE;
   if (status === 403 || reason.includes("model_not_allowed")) return "Model ini sedang belum tersedia untuk akun. Silakan hubungi admin.";
   if (status === 429) return "Permintaan sedang ramai. Tunggu sebentar lalu coba kembali.";
   if (status === 400) return "Input belum sesuai ketentuan model. Periksa prompt dan file referensi.";
@@ -321,7 +322,8 @@ export async function POST(req: NextRequest) {
     }
     await db.from("generation_jobs").update({ status: "failed", error_message: safeCustomerError(error), updated_at: new Date().toISOString() }).eq("id", job.id);
     await cleanupInputs(db, { images, videos, audios });
-    return NextResponse.json({ ok: false, error: safeCustomerError(error) }, { status: status === 402 ? 402 : 502 });
+    const stockUnavailable = isOperationalStockError(error) || status === 402;
+    return NextResponse.json({ ok: false, error: safeCustomerError(error) }, { status: stockUnavailable ? 409 : 502 });
   }
 }
 
