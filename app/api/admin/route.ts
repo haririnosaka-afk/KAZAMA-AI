@@ -186,30 +186,22 @@ export async function GET(req: NextRequest) {
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
-      const storageOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
-      const activities = await Promise.all((jobs || []).map(async (job: any) => {
+      const activities = (jobs || []).map((job: any) => {
         const references = job.reference_files && typeof job.reference_files === "object" ? job.reference_files : {};
         const media: Array<{ kind: string; name: string; available: boolean; url: string | null }> = [];
-        for (const [kind, values] of [["foto", references.images], ["video", references.videos], ["audio", references.audios]] as const) {
+        for (const [kind, mediaKind, values] of [["foto", "image", references.images], ["video", "video", references.videos], ["audio", "audio", references.audios]] as const) {
           const list = Array.isArray(values) ? values : [];
-          for (const raw of list) {
+          for (let index = 0; index < list.length; index++) {
+            const raw = String(list[index] || "");
             let name = "File referensi";
-            let signedUrl: string | null = null;
             try {
-              const parsed = new URL(String(raw));
-              const marker = "/storage/v1/object/sign/universeai-inputs/";
-              const index = parsed.pathname.indexOf(marker);
-              if (parsed.origin === storageOrigin && index >= 0) {
-                const objectPath = decodeURIComponent(parsed.pathname.slice(index + marker.length));
-                const segments = objectPath.split("/");
-                name = segments[segments.length - 1] || name;
-                if (objectPath.startsWith(userId + "/") && objectPath.includes("/kupe-sml/") && !segments.includes("..")) {
-                  const { data: signed } = await db.storage.from("universeai-inputs").createSignedUrl(objectPath, 900);
-                  signedUrl = signed?.signedUrl || null;
-                }
-              }
+              const parsed = new URL(raw);
+              const parts = parsed.pathname.split("/").filter(Boolean);
+              name = decodeURIComponent(parts[parts.length - 1] || name);
             } catch {}
-            media.push({ kind, name, available: Boolean(signedUrl), url: signedUrl });
+            const url = "/api/admin/monitoring/media?job_id=" + encodeURIComponent(String(job.id)) +
+              "&kind=reference&media_kind=" + mediaKind + "&index=" + index;
+            media.push({ kind, name, available: Boolean(raw), url: raw ? url : null });
           }
         }
         return {
@@ -220,10 +212,12 @@ export async function GET(req: NextRequest) {
           prompt: String(job.prompt || ""),
           created_at: String(job.created_at || ""),
           duration_seconds: Number(job.duration_seconds || 0),
-          result_url: ["posbot", "kupe_sml"].includes(String(job.provider || "")) ? "/api/studio/result?id=" + encodeURIComponent(String(job.id)) : (typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null),
+          result_url: [ "posbot", "kupe_sml" ].includes(String(job.provider || ""))
+            ? "/api/admin/monitoring/media?job_id=" + encodeURIComponent(String(job.id)) + "&kind=result"
+            : (typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null),
           media
         };
-      }));
+      });
       return NextResponse.json({ ok: true, activities }, { headers: { "Cache-Control": "no-store" } });
     }
     if (action === "tickets") {
