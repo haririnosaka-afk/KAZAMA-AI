@@ -772,7 +772,10 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}, know
   );
 }
 function telegramVideoPublicName(name:string) {
- return String(name||"Video AI").trim();
+ const value=String(name||"").trim();
+ const normalized=value.toLowerCase().replace(/[^a-z0-9]/g,"");
+ if(!value||normalized.includes("posbot")||normalized.includes("smlgen")||/(^|[^a-z0-9])sml([^a-z0-9]|$)/i.test(value)||/https?:\/\//i.test(value)) return "Video AI";
+ return value;
 }
 async function currentPosbotPrice(modelId:string,fallback:number):Promise<number>{
  try {const db=dbAdmin();const {data,error}=await db.from("model_price_settings").select("price_idr").eq("model_id",modelId).maybeSingle();if(error)return fallback;const value=Number(data?.price_idr);return data&&Number.isSafeInteger(value)&&value>=0?value:fallback;}catch{return fallback;}
