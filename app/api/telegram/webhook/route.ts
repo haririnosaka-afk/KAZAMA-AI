@@ -775,7 +775,7 @@ function telegramVideoPublicName(name:string) {
  const value=String(name||"").trim();
  const normalized=value.toLowerCase().replace(/[^a-z0-9]/g,"");
  if(!value||normalized.includes("posbot")||normalized.includes("smlgen")||/(^|[^a-z0-9])sml([^a-z0-9]|$)/i.test(value)||/https?:\/\//i.test(value)) return "Video AI";
- return value;
+ return value.replace(/\s+(?:Rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:,\d+)?$/i,"").trim()||"Video AI";
 }
 async function currentPosbotPrice(modelId:string,fallback:number):Promise<number>{
  try {const db=dbAdmin();const {data,error}=await db.from("model_price_settings").select("price_idr").eq("model_id",modelId).maybeSingle();if(error)return fallback;const value=Number(data?.price_idr);return data&&Number.isSafeInteger(value)&&value>=0?value:fallback;}catch{return fallback;}
@@ -859,7 +859,8 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const currentPrice=Number(item?.price_idr??priceOverrides.get(def.id)??def.price);
   const rawName=String(displayNames.get(def.id)||def.name);
   const displayName=telegramVideoPublicName(rawName);
-  entries.push({price:currentPrice,sort:entries.length,label:offline?"🔴 "+displayName+" · OFFLINE":"🎬 "+displayName,callback_data:offline?"pb_offline":"pb_select:"+def.id});
+  const priceLabel=" · Rp"+Math.max(0,Math.round(currentPrice)).toLocaleString("id-ID");
+  entries.push({price:currentPrice,sort:entries.length,label:(offline?"🔴 ":"🎬 ")+displayName+priceLabel+(offline?" · OFFLINE":""),callback_data:offline?"pb_offline":"pb_select:"+def.id});
  }
  for (const model of CREATOR_MODELS) {
   if (disabledIds.has("sml:"+model.id)) continue;
@@ -868,7 +869,8 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
   const startingPrice=Math.min(...currentPrices);
   const fallback=model.id==="seedance26_vip"?"Seedance 2.6":model.id==="seedance25_flash_vip"?"Seedance 2.5 Flash":model.label;
   const displayName=telegramVideoPublicName(String(displayNames.get("sml:"+model.id)||fallback));
-  entries.push({price:startingPrice,sort:entries.length,label:"🎬 "+displayName,callback_data:"kupe_select:"+model.id});
+  const priceLabel=" · Rp"+Math.max(0,Math.round(startingPrice)).toLocaleString("id-ID");
+  entries.push({price:startingPrice,sort:entries.length,label:"🎬 "+displayName+priceLabel,callback_data:"kupe_select:"+model.id});
  }
  entries.sort((a,b)=>a.price-b.price||a.sort-b.sort);
  const rows:any[]=entries.map(entry=>[{text:String(entry.label).slice(0,64),callback_data:entry.callback_data}]);
