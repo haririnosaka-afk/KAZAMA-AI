@@ -102,7 +102,7 @@ export default function CustomerVideoGeneratorPage() {
         : Number(item.price_idr||0);
       const ordered=combined.map((item,index)=>({item,index})).sort((a,b)=>startingPrice(a.item)-startingPrice(b.item)||a.index-b.index).map(entry=>entry.item);
       setModels(ordered);
-      setModelId(current=>current&&combined.some((item:Model)=>item.id===current)?current:(combined[0]?.id||""));
+      setModelId(current=>current&&ordered.some((item:Model)=>item.id===current)?current:(ordered[0]?.id||""));
     }
   }
   useEffect(()=>{
