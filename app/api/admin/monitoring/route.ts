@@ -30,7 +30,7 @@ export async function GET() {
       withdrawalsResult, commissionsResult, configResult, outboxResult, namesResult, unknownJobsResult
     ] = await Promise.all([
       db.from("generation_jobs")
-        .select("id,user_id,source,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options")
+        .select("id,user_id,source,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url")
         .order("created_at", { ascending: false }).limit(100),
       db.from("casaku_payment_orders")
         .select("transaction_id,user_id,amount_idr,credit_amount_idr,source,status,created_at,expires_at,credited_at")
@@ -84,9 +84,17 @@ export async function GET() {
     const accountLabel = (id: string) => telegramMap.get(id) || profileMap.get(id) || "Pengguna KAZAMA AI";
     const modelNames = Object.fromEntries((namesResult.data || []).map((item: any) => [String(item.model_id), String(item.display_name)]));
     const safeJobs = jobRows.map((item: any) => {
-      const { model, error_message, generation_options, ...safe } = item;
+      const { model, error_message, generation_options, reference_files, result_url, ...safe } = item;
+      const refs = reference_files && typeof reference_files === "object" ? reference_files : {};
+      const reference_items = [
+        ...(Array.isArray(refs.images) ? refs.images.map((url: string, index: number) => ({ kind: "image", index, url })) : []),
+        ...(Array.isArray(refs.videos) ? refs.videos.map((url: string, index: number) => ({ kind: "video", index, url })) : []),
+        ...(Array.isArray(refs.audios) ? refs.audios.map((url: string, index: number) => ({ kind: "audio", index, url })) : [])
+      ];
       return {
         ...safe,
+        reference_items: reference_items.map(({ kind, index }) => ({ kind, index })),
+        has_result: Boolean(generation_options?.syln_result_path),
         model_display_name: resolveKazamaModelName(model, generation_options?.model_id || model, modelNames),
         account_label: accountLabel(String(item.user_id || "")),
         error_message: error_message ? "Generate gagal. Periksa detail aktivitas melalui Admin KAZAMA AI." : null

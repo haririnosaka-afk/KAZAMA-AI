@@ -18,7 +18,7 @@ export async function GET() {
 
     const [profileResult, jobsResult, ledgerResult, jobsCount, ledgerCount] = await Promise.all([
       db.from("profiles").select("id,email,balance,created_at").eq("id", user.id).single(),
-      db.from("generation_jobs").select("id,provider,provider_job_id,provider_task_id,model,status,result_url,created_at,customer_price_idr,duration_seconds,prompt,generation_options").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
+      db.from("generation_jobs").select("id,provider,provider_job_id,provider_task_id,model,status,result_url,created_at,customer_price_idr,duration_seconds,prompt,generation_options,reference_files").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
       db.from("rupiah_ledger").select("amount_idr,note,entry_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
       db.from("generation_jobs").select("id", { count: "exact", head: true }).eq("user_id", user.id),
       db.from("rupiah_ledger").select("id", { count: "exact", head: true }).eq("user_id", user.id)
@@ -49,6 +49,7 @@ export async function GET() {
           customer_price_idr: job.customer_price_idr,
           duration_seconds: job.duration_seconds,
           prompt: job.prompt,
+          reference_counts: { images: Array.isArray(job.reference_files?.images) ? job.reference_files.images.length : 0, videos: Array.isArray(job.reference_files?.videos) ? job.reference_files.videos.length : 0, audios: Array.isArray(job.reference_files?.audios) ? job.reference_files.audios.length : 0 },
           progress: job.status === "succeeded" && job.result_url ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
           recovery_available: job.provider === "posbot" && Boolean(job.provider_job_id || job.provider_task_id)
         };

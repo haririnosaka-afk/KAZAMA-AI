@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 export type CustomerOverview = {
   profile: { id: string; email: string; balance: number; created_at: string };
-  jobs: Array<{ id: string; job_kind?: "video" | "creator" | "legacy"; recovery_available?: boolean; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; progress?: number }>;
+  jobs: Array<{ id: string; job_kind?: "video" | "creator" | "legacy"; recovery_available?: boolean; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; reference_counts?: { images: number; videos: number; audios: number }; progress?: number }>;
   ledger: Array<{ amount_idr: number; note: string | null; entry_type: string | null; created_at: string }>;
   totals: { jobs: number; ledger: number };
 };
