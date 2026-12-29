@@ -91,10 +91,6 @@ export async function POST(request: NextRequest) {
     const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
     const config: any = configResult.data || {};
     const rows: any[] = rowsResult.data || [];
-    if (!rows.length) {
-      return NextResponse.json({ ok: true, processed: 0, sent: 0, failed: 0, checked_at: nowIso });
-    }
-
     const [userLabels] = await Promise.all([loadLabels(db, rows)]);
     const modelNames = Object.fromEntries((namesResult.data || []).map((item: any) => [String(item.model_id), String(item.display_name)]));
     let sent = 0;
