@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       .in("status", ["submitted", "processing"])
       .not("provider_job_id", "is", null)
       .order("updated_at", { ascending: true })
-      .limit(12);
+      .limit(2);
     if (error) throw new Error("Queue unavailable");
 
     let checked = 0;
