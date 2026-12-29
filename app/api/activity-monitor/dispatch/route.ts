@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 import {
   formatMonitoringTime,
   maskMonitoringName,
@@ -149,11 +150,34 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Durable retry lane for completed Telegram-originated SML jobs. This runs
+    // from the existing minute cron, so delivery does not depend on an open
+    // browser or an active Telegram progress message.
+    const { data: pendingVideoJobs, error: videoJobsError } = await db.from("generation_jobs")
+      .select("id,user_id,model,status,result_url,generation_options")
+      .eq("provider", "kupe_sml")
+      .eq("source", "telegram")
+      .eq("status", "succeeded")
+      .is("generation_options->>_kazama_telegram_video_sent_at", null)
+      .is("generation_options->>_kazama_telegram_result_link_sent_at", null)
+      .or("generation_options->>_kazama_telegram_delivery_retry_after.is.null,generation_options->>_kazama_telegram_delivery_retry_after.lte." + nowIso)
+      .order("created_at", { ascending: true })
+      .limit(10);
+    if (videoJobsError) throw new Error("Video delivery queue unavailable");
+    let videoSent = 0;
+    let videoChecked = 0;
+    for (const job of pendingVideoJobs || []) {
+      videoChecked++;
+      if (await deliverSmlTelegramVideo(db, job)) videoSent++;
+    }
+
     return NextResponse.json({
       ok: true,
       processed: sent + failed,
       sent,
       failed,
+      video_deliveries_checked: videoChecked,
+      video_deliveries_sent: videoSent,
       checked_at: formatMonitoringTime(new Date().toISOString())
     });
   } catch {
