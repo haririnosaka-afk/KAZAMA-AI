@@ -40,7 +40,8 @@ function safePersistenceError(error: unknown) {
   if (/storage|upload|syln|s3/i.test(message)) return "Penyimpanan video sementara gagal diakses.";
   if (/video|content|empty/i.test(message)) return "Sumber video kosong atau formatnya tidak valid.";
   return "Penyimpanan video belum berhasil. Sistem akan mencoba kembali.";
-}\nfunction safeFailure(payload: any) {
+}
+function safeFailure(payload: any) {
   const raw = String(payload?.error_message || payload?.message || payload?.error || payload?.reason || "").toLowerCase();
   if (/copyright|intellectual property|hak cipta|trademark/.test(raw)) return "Video belum berhasil diproses oleh KAZAMA AI karena materi terindikasi terkait hak cipta.";
   if (/moderation|content.?policy|safety|nsfw|prohibited/.test(raw)) return "Video belum berhasil diproses oleh KAZAMA AI karena materi tidak lolos pemeriksaan konten.";
@@ -294,7 +295,9 @@ export async function POST(request: NextRequest) {
           await deliverSmlTelegramVideo(db, { ...job, status: "succeeded", result_url: url, generation_options: nextOptions }).catch(() => false);
           completed++;
         }
-      } catch {
+      } catch (jobError) {
+        const nextOptions = { ...options, persistence_last_error: safePersistenceError(jobError), persistence_last_attempt_at: now };
+        await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status).then(() => undefined).catch(() => undefined);
         deferred++;
       }
     }
