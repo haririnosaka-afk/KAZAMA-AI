@@ -97,7 +97,11 @@ export default function CustomerVideoGeneratorPage() {
         creator:true,qualities:item.qualities,default_quality:item.defaultQuality,retail_price:item.retailPrice
       }));
       const combined=[...visible,...added];
-      setModels(combined);
+      const startingPrice=(item:Model)=>item.creator
+        ? Math.min(...(item.qualities||Object.keys(item.retail_price||{})).map(quality=>Number(pricing.prices[`creator:${item.id}:${quality}`]??item.retail_price?.[quality]??Number.MAX_SAFE_INTEGER)))
+        : Number(item.price_idr||0);
+      const ordered=combined.map((item,index)=>({item,index})).sort((a,b)=>startingPrice(a.item)-startingPrice(b.item)||a.index-b.index).map(entry=>entry.item);
+      setModels(ordered);
       setModelId(current=>current&&combined.some((item:Model)=>item.id===current)?current:(combined[0]?.id||""));
     }
   }
