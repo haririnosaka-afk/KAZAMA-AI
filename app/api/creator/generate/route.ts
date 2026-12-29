@@ -6,6 +6,7 @@ import { isOperationalStockError, OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE } from "
 import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
 import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -339,7 +340,13 @@ export async function GET(req: NextRequest) {
     .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,reference_files,created_at,duration_seconds,token_reference,request_idempotency_key,error_message")
     .eq("id", id).eq("user_id", user.id).eq("provider", "kupe_sml").maybeSingle();
   if (error || !job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
-  if (job.status === "succeeded" && job.result_url) return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
+  if (job.status === "succeeded" && job.result_url) {
+    await deliverSmlTelegramVideo(db, job);
+    const { data: latest } = await db.from("generation_jobs").select("generation_options").eq("id", job.id).eq("user_id", user.id).maybeSingle();
+    const latestOptions = latest?.generation_options && typeof latest.generation_options === "object" ? latest.generation_options : {};
+    const telegramSent = Boolean(latestOptions._kazama_telegram_video_sent_at || latestOptions._kazama_telegram_result_link_sent_at);
+    return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id), telegram_video_sent: telegramSent, telegram_video_delivery_pending: Boolean(latestOptions._kazama_telegram_delivery_claimed_at && !telegramSent) } });
+  }
   if (job.status === "failed") return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: safeCustomerError({ message: job.error_message }) } });
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
@@ -372,11 +379,16 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: 99, storage_pending: true } });
       }
       const now = new Date().toISOString();
-      const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, result_storage_path: null, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now };
+      const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: now, _kazama_web_ready_at: now, result_storage_path: null, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now };
       const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
       if (updateError) throw updateError;
+      const completedJob = { ...job, status: "succeeded", result_url: url, generation_options: nextOptions };
+      await deliverSmlTelegramVideo(db, completedJob);
+      const { data: latest } = await db.from("generation_jobs").select("generation_options").eq("id", job.id).eq("user_id", user.id).maybeSingle();
+      const latestOptions = latest?.generation_options && typeof latest.generation_options === "object" ? latest.generation_options : {};
+      const telegramSent = Boolean(latestOptions._kazama_telegram_video_sent_at || latestOptions._kazama_telegram_result_link_sent_at);
       await cleanupInputs(db, job.reference_files);
-      return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id), telegram_video_sent: telegramSent, telegram_video_delivery_pending: Boolean(latestOptions._kazama_telegram_delivery_claimed_at && !telegramSent) } });
     }
     if (DONE.has(status) && !url) {
       const confirmations = Number(options.completed_without_output_checks || 0) + 1;
