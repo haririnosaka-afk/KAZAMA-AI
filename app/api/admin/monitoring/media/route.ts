@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { monitoringDb } from "@/lib/kazama-monitoring";
 import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
-import { readSylnVideo, sylnObjectKeyFromUrl } from "@/lib/video-result-storage";
+import { presignSylnGetUrl, readSylnVideo, sylnObjectKeyFromUrl } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -70,6 +70,14 @@ export async function GET(req: NextRequest) {
       }
       if (!key.startsWith("inputs/" + String(job.user_id) + "/")) return NextResponse.json({ ok: false }, { status: 403 });
       contentType = mediaKind === "image" ? "image/jpeg" : mediaKind === "video" ? "video/mp4" : "audio/mpeg";
+    }
+
+    if (kind === "result") {
+      const signedUrl = presignSylnGetUrl(key, 300);
+      const response = NextResponse.redirect(signedUrl, 307);
+      response.headers.set("Cache-Control", "private, no-store, max-age=0");
+      response.headers.set("Referrer-Policy", "no-referrer");
+      return response;
     }
 
     const stored = await readSylnVideo(key, req.headers.get("range"));
