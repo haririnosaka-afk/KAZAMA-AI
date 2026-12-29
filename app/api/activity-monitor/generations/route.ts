@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { timingSafeEqual } from "node:crypto";
 import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 
@@ -18,7 +19,7 @@ function authorized(request: NextRequest) {
   if (!expected || !supplied) return false;
   const a = Buffer.from(expected);
   const b = Buffer.from(supplied);
-  return a.length === b.length && require("node:crypto").timingSafeEqual(a, b);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 function dbClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
