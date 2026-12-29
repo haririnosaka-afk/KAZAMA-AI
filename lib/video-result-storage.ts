@@ -233,7 +233,17 @@ export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
   let total = 0;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      let next: ReadableStreamReadResult<Uint8Array>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        const name = error instanceof Error ? error.name : "";
+        if (name === "TimeoutError" || name === "AbortError") {
+          throw new Error("Provider video download timeout");
+        }
+        throw new Error("Provider video download stream failed");
+      }
+      const { done, value } = next;
       if (done) break;
       if (!value) continue;
       total += value.byteLength;
@@ -243,6 +253,9 @@ export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
       }
       chunks.push(value);
     }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
   } finally { reader.releaseLock(); }
   if (!total) throw new Error("Provider returned an empty video");
   const bytes = new Uint8Array(total);
