@@ -56,13 +56,16 @@ export async function POST(request: NextRequest) {
     if (!key) throw new Error("Service unavailable");
     const db = dbClient();
     const now = new Date().toISOString();
+
+    // Include legacy task IDs and jobs whose provider output URL was already
+    // captured. A persistence retry must not depend on another provider poll.
     const { data: jobs, error } = await db.from("generation_jobs")
       .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,token_reference,reference_files")
       .eq("provider", "kupe_sml")
       .in("status", ["submitted", "processing"])
-      .not("provider_job_id", "is", null)
+      .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null")
       .order("updated_at", { ascending: true })
-      .limit(2);
+      .limit(1);
     if (error) throw new Error("Queue unavailable");
 
     let checked = 0;
@@ -70,49 +73,63 @@ export async function POST(request: NextRequest) {
     let failed = 0;
     let deferred = 0;
     for (const job of jobs || []) {
-      const remoteId = String(job.provider_job_id || job.provider_task_id || "");
-      if (!remoteId) continue;
       checked++;
-      const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+      const options = job.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options) ? job.generation_options : {};
+      const remoteId = String(job.provider_job_id || job.provider_task_id || "");
+      let url = /^https:\/\//i.test(String(options.provider_result_url || "")) ? String(options.provider_result_url) : "";
+      let remote: any = null;
       try {
-        const remote = await poll(remoteId, key);
-        const status = String(remote?.status || remote?.data?.status || "processing").toLowerCase();
-        const url = outputUrl(remote);
-        if (DONE.has(status) && url) {
-          let stored: any;
-          try {
-            stored = options.syln_result_path
-              ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
-              : await storeRemoteVideoInSyln(String(job.id), url);
-          } catch {
-            const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, progress: 99, progress_source: "provider", provider_completed_at: options.provider_completed_at || now };
-            await db.from("generation_jobs").update({ result_url: url, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
+        // First retry the exact completed output already recorded internally.
+        // Only query the provider if no completed result URL has been captured.
+        if (!url) {
+          if (!remoteId) { deferred++; continue; }
+          remote = await poll(remoteId, key);
+          const status = String(remote?.status || remote?.data?.status || "processing").toLowerCase();
+          url = outputUrl(remote);
+          if (FAILED.has(status)) {
+            const { data: updated, error: updateError } = await db.from("generation_jobs")
+              .update({ status: "failed", error_message: safeFailure(remote), updated_at: new Date().toISOString() })
+              .eq("id", job.id).eq("status", job.status).select("user_id,token_reference").maybeSingle();
+            if (updateError) throw updateError;
+            if (updated?.token_reference) {
+              const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: updated.user_id, p_reference_id: updated.token_reference, p_reason: "Pengembalian biaya generate video" });
+              if (refundError) console.error("[KAZAMA] Automatic refund needs review", { jobId: job.id, errorCode: refundError.code || "DatabaseError" });
+            }
+            if (updated) failed++;
+            continue;
+          }
+          if (!DONE.has(status) || !url) {
+            const nextOptions = { ...options, last_provider_status: status, progress: Math.min(99, Math.max(Number(options.progress || 1), 10)), progress_updated_at: now, progress_source: "provider" };
+            await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
             deferred++;
             continue;
           }
-          const finishedAt = new Date().toISOString();
-          const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: finishedAt };
-          const { data: updated, error: updateError } = await db.from("generation_jobs")
-            .update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: finishedAt })
-            .eq("id", job.id).eq("status", job.status).select("id").maybeSingle();
-          if (updateError) throw updateError;
-          if (updated?.id) {
-            await deliverSmlTelegramVideo(db, { ...job, status: "succeeded", result_url: url, generation_options: nextOptions });
-            completed++;
-          }
-        } else if (FAILED.has(status)) {
-          const { data: updated, error: updateError } = await db.from("generation_jobs")
-            .update({ status: "failed", error_message: safeFailure(remote), updated_at: new Date().toISOString() })
-            .eq("id", job.id).eq("status", job.status).select("user_id,token_reference").maybeSingle();
-          if (updateError) throw updateError;
-          if (updated?.token_reference) {
-            const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: updated.user_id, p_reference_id: updated.token_reference, p_reason: "Pengembalian biaya generate video" });
-            if (refundError) console.error("[KAZAMA] Automatic refund needs review", { jobId: job.id, errorCode: refundError.code || "DatabaseError" });
-          }
-          if (updated) failed++;
-        } else {
-          const nextOptions = { ...options, last_provider_status: status, progress: Math.min(99, Math.max(Number(options.progress || 1), 10)), progress_updated_at: now, progress_source: "provider" };
-          await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
+        }
+
+        let stored: any;
+        try {
+          stored = options.syln_result_path
+            ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
+            : await storeRemoteVideoInSyln(String(job.id), url);
+        } catch {
+          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, progress: 99, progress_source: "provider", provider_completed_at: options.provider_completed_at || now, persistence_retry_count: Number(options.persistence_retry_count || 0) + 1, persistence_last_attempt_at: now };
+          const { error: saveError } = await db.from("generation_jobs").update({ result_url: url, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
+          if (saveError) throw saveError;
+          deferred++;
+          continue;
+        }
+
+        const finishedAt = new Date().toISOString();
+        const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, persistence_last_error: null, progress: 100, progress_source: "provider", provider_completed_at: finishedAt };
+        const { data: updated, error: updateError } = await db.from("generation_jobs")
+          .update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: finishedAt })
+          .eq("id", job.id).eq("status", job.status).select("id").maybeSingle();
+        if (updateError) throw updateError;
+        if (updated?.id) {
+          // Telegram has its own durable retry lane in the dispatcher. A
+          // Telegram outage must never roll back a video already saved in Syln.
+          await deliverSmlTelegramVideo(db, { ...job, status: "succeeded", result_url: url, generation_options: nextOptions }).catch(() => false);
+          completed++;
         }
       } catch {
         deferred++;
