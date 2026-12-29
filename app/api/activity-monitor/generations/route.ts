@@ -34,6 +34,8 @@ function outputUrl(payload: any) {
 }
 function safePersistenceError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error || "UnknownError");
+  if (/provider video download timeout/i.test(message)) return "Pengambilan video dari sumber hasil render mengalami timeout.";
+  if (/syln upload timeout/i.test(message)) return "Upload video ke penyimpanan Syln mengalami timeout.";
   if (/timeout|abort/i.test(message)) return "Timeout saat mengambil atau menyimpan berkas video.";
   if (/unsafe|invalid/i.test(message)) return "Alamat sumber video tidak lolos pemeriksaan keamanan.";
   if (/exceeds|limit|large/i.test(message)) return "Ukuran video melebihi batas penyimpanan.";
