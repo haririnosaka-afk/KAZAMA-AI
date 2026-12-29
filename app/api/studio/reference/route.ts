@@ -45,7 +45,17 @@ export async function GET(req: NextRequest) {
     const list = mediaKind === "image" ? refs.images : mediaKind === "video" ? refs.videos : refs.audios;
     const raw = Array.isArray(list) ? String(list[index] || "") : "";
     const key = raw ? inputKey(raw, String(user.id)) : "";
-    if (!key) return NextResponse.json({ ok: false, error: "Referensi tidak tersedia di arsip." }, { status: 404 });
+    if (!key) {
+      try {
+        const url = new URL(raw);
+        const supabaseOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
+        if (url.origin === supabaseOrigin && url.pathname.includes("/storage/v1/object/sign/universeai-inputs/")) {
+          const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) });
+          if (response.ok && response.body) return new NextResponse(response.body, { headers: { "Content-Type": String(response.headers.get("content-type") || "application/octet-stream").split(";")[0], "Cache-Control": "private, no-store", "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" } });
+        }
+      } catch {}
+      return NextResponse.json({ ok: false, error: "Referensi tidak tersedia di arsip." }, { status: 404 });
+    }
     const stored = await readSylnVideo(key, req.headers.get("range"));
     if (!stored || !stored.body.byteLength) return NextResponse.json({ ok: false }, { status: 404 });
     const headers = new Headers({
