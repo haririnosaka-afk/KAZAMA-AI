@@ -77,7 +77,7 @@ export async function storeSylnVideo(jobId: string, bytes: ArrayBuffer, contentT
     headers: signedHeaders("PUT", url, sha256(payload), normalized),
     body: payload,
     cache: "no-store",
-    signal: AbortSignal.timeout(240000)
+    signal: AbortSignal.timeout(120000)
   });
   if (!response.ok) throw new Error("Syln storage upload failed");
   return { path: key, contentType: normalized, size: bytes.byteLength };
@@ -199,7 +199,7 @@ export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
   if (!isSafeTarget(target)) throw new Error("Unsafe provider video URL");
   let response: Response | null = null;
   for (let redirects = 0; redirects <= 5; redirects++) {
-    response = await fetch(target, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(180000) });
+    response = await fetch(target, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(90000) });
     if (response.status < 300 || response.status >= 400) break;
     const location = response.headers.get("location");
     await response.body?.cancel().catch(() => undefined);
