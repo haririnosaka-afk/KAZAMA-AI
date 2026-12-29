@@ -60,12 +60,12 @@ export async function POST(request: NextRequest) {
     // Include legacy task IDs and jobs whose provider output URL was already
     // captured. A persistence retry must not depend on another provider poll.
     const { data: jobs, error } = await db.from("generation_jobs")
-      .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,token_reference,reference_files")
+      .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,token_reference,reference_files,updated_at")
       .eq("provider", "kupe_sml")
       .in("status", ["submitted", "processing"])
       .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null")
       .order("updated_at", { ascending: true })
-      .limit(1);
+      .limit(8);
     if (error) throw new Error("Queue unavailable");
 
     let checked = 0;
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
       checked++;
       const options = job.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options) ? job.generation_options : {};
       const remoteId = String(job.provider_job_id || job.provider_task_id || "");
-      let url = /^https:\/\//i.test(String(options.provider_result_url || "")) ? String(options.provider_result_url) : "";
+      let url = /^https:\/\//i.test(String(options.provider_result_url || job.result_url || "")) ? String(options.provider_result_url || job.result_url) : "";
       let remote: any = null;
       try {
         // First retry the exact completed output already recorded internally.
