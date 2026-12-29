@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { verifySmlVideoShareToken } from "@/lib/sml-video-share-token";
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
-import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
+import { presignSylnGetUrl, readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -160,6 +160,14 @@ export async function GET(req: NextRequest) {
     const rangeRequest = req.headers.get("range");
     const storedKey = String(job.generation_options?.syln_result_path || "");
     if (storedKey) {
+      if (!storedKey.startsWith("results/" + id + "/")) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
+      if (req.nextUrl.searchParams.get("download") !== "1") {
+        const signedUrl = presignSylnGetUrl(storedKey, 300);
+        const response = NextResponse.redirect(signedUrl, 307);
+        response.headers.set("Cache-Control", "private, no-store, max-age=0");
+        response.headers.set("Referrer-Policy", "no-referrer");
+        return response;
+      }
       const stored = await readSylnVideo(storedKey, rangeRequest);
       if (stored) {
         const headers = new Headers({
