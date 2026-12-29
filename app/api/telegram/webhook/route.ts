@@ -1980,17 +1980,18 @@ export async function POST(req: NextRequest) {
           if((isSmlCallback&&activeFlow?.provider==="kupe_sml"||!isSmlCallback&&activeFlow?.provider==="posbot")&&activeFlow.step==="generating"){
             const monitorStarted=Number(activeFlow.monitor_started_at||Date.now());
             const monitorAction=isSmlCallback?"kupe_check":"pb_check";
-            if(Date.now()-monitorStarted<30*60*1000){
-              await new Promise(resolve=>setTimeout(resolve,15000));
-              const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
-              const nextUpdate={callback_query:{id:"kazama-auto-"+crypto.randomUUID(),data:monitorAction,from:callback.from||{},message:{message_id:callbackMessageId,chat:{id:chatId,type:"private"}}}};
-              try{
-                await fetch(origin+"/api/telegram/webhook",{method:"POST",headers:{"Content-Type":"application/json","x-telegram-bot-api-secret-token":secret},body:JSON.stringify(nextUpdate),cache:"no-store",signal:AbortSignal.timeout(15000)});
-              }catch(error){console.warn("[KAZAMA TELEGRAM] automatic monitor continuation could not be queued.",{errorName:error instanceof Error?error.name:"UnknownError"});}
-            }else{
-              const actionMarkup=isSmlCallback?{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Buka Riwayat",callback_data:"kupe_history"}]]}:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"Buka Riwayat",callback_data:"open_menu"}]]};
-              await sayVideoGenerator(chatId,"Video masih diproses. Pemantauan otomatis mencapai batas waktu; pekerjaan tetap tersimpan di Riwayat KAZAMA AI. Tekan Periksa Status untuk melanjutkan pemeriksaan.",actionMarkup).catch(()=>{});
+            // Renew the monitor lease instead of stopping after 30 minutes.
+            // Long renders and persistence recovery must remain monitored until
+            // the job reaches a terminal state or the user explicitly cancels it.
+            if(Date.now()-monitorStarted>=30*60*1000){
+              await saveFlow(callbackTelegramId,chatId,{...activeFlow,monitor_started_at:Date.now()}).catch(()=>{});
             }
+            await new Promise(resolve=>setTimeout(resolve,15000));
+            const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
+            const nextUpdate={callback_query:{id:"kazama-auto-"+crypto.randomUUID(),data:monitorAction,from:callback.from||{},message:{message_id:callbackMessageId,chat:{id:chatId,type:"private"}}}};
+            try{
+              await fetch(origin+"/api/telegram/webhook",{method:"POST",headers:{"Content-Type":"application/json","x-telegram-bot-api-secret-token":secret},body:JSON.stringify(nextUpdate),cache:"no-store",signal:AbortSignal.timeout(15000)});
+            }catch(error){console.warn("[KAZAMA TELEGRAM] automatic monitor continuation could not be queued.",{errorName:error instanceof Error?error.name:"UnknownError"});}
           }
         });
         return NextResponse.json({ ok: true });
