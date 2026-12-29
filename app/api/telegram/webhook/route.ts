@@ -781,7 +781,7 @@ async function currentPosbotPrice(modelId:string,fallback:number):Promise<number
  try {const db=dbAdmin();const {data,error}=await db.from("model_price_settings").select("price_idr").eq("model_id",modelId).maybeSingle();if(error)return fallback;const value=Number(data?.price_idr);return data&&Number.isSafeInteger(value)&&value>=0?value:fallback;}catch{return fallback;}
 }
 async function currentDisplayName(modelId:string,fallback:string):Promise<string>{
- try{const db=dbAdmin();const {data,error}=await db.from("model_display_name_settings").select("display_name").eq("model_id",modelId).maybeSingle();const value=String(data?.display_name||"").trim();return !error&&value?value:fallback;}catch{return fallback;}
+ try{const db=dbAdmin();const {data,error}=await db.from("model_display_name_settings").select("display_name").eq("model_id",modelId).maybeSingle();const value=String(data?.display_name||"").trim();const candidate=!error&&value?value:fallback;const safe=telegramVideoPublicName(candidate);return safe==="Video AI"?telegramVideoPublicName(fallback):safe;}catch{return telegramVideoPublicName(fallback);}
 }
 function smlQualityLabel(value:string){return value;}
 async function currentSmlPrice(modelId:string,quality:string,fallback:number):Promise<number>{
