@@ -57,14 +57,15 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
         body: JSON.stringify({
           chat_id: chatId,
           text: "✅ Video kamu sudah selesai dibuat dan tersimpan di KAZAMA AI. Pilih untuk memutar atau mengunduh:",
-          reply_markup: { inline_keyboard: [[{ text: "▶ PUTAR VIDEO", url: links.play }], [{ text: "⬇ UNDUH FILE", url: links.download }]] }
+          reply_markup: { inline_keyboard: [[{ text: "▶ PUTAR VIDEO", url: links.play }, { text: "⬇ UNDUH FILE", url: links.download }]] }
         }),
         cache: "no-store",
         signal: AbortSignal.timeout(30000)
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error("Telegram result link delivery failed.");
-      options = { ...claimed, _kazama_telegram_result_link_sent_at: new Date().toISOString(), _kazama_telegram_delivery_method: "kazama_secure_link" };
+      const deliveredAt = new Date().toISOString();
+      options = { ...claimed, _kazama_telegram_result_link_sent_at: deliveredAt, _kazama_telegram_video_sent_at: deliveredAt, _kazama_telegram_delivery_method: "kazama_secure_link" };
     } else {
       const stored = await readSylnVideo(key);
       if (!stored?.body?.byteLength || stored.body.byteLength > TELEGRAM_MAX_VIDEO_BYTES) throw new Error("Stored video is not available for Telegram delivery.");
@@ -74,13 +75,14 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
       form.append("caption", "VIDEO SELESAI · " + String(job.model || "KAZAMA AI"));
       form.append("supports_streaming", "true");
       form.append("video", new Blob([stored.body], { type: contentType.startsWith("video/") ? contentType : "video/mp4" }), "kazama-video.mp4");
-      form.append("reply_markup", JSON.stringify({ inline_keyboard: [[{ text: "⬇ UNDUH FILE", url: links.download }]] }));
+      form.append("reply_markup", JSON.stringify({ inline_keyboard: [[{ text: "▶ PUTAR VIDEO", url: links.play }, { text: "⬇ UNDUH FILE", url: links.download }]] }));
       const response = await fetch("https://api.telegram.org/bot" + token + "/sendVideo", {
         method: "POST", body: form, cache: "no-store", signal: AbortSignal.timeout(180000)
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error("Telegram video delivery failed.");
-      options = { ...claimed, _kazama_telegram_video_sent_at: new Date().toISOString(), _kazama_telegram_delivery_method: "telegram_video" };
+      const deliveredAt = new Date().toISOString();
+      options = { ...claimed, _kazama_telegram_video_sent_at: deliveredAt, _kazama_telegram_result_link_sent_at: deliveredAt, _kazama_telegram_delivery_method: "telegram_video" };
     }
 
     delete options._kazama_telegram_delivery_claimed_at;
