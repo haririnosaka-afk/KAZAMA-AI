@@ -1,7 +1,7 @@
 import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
 import { presignSylnGetUrl } from "@/lib/video-result-storage";
 
-const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const TELEGRAM_MAX_VIDEO_BYTES = 45 * 1024 * 1024;
 
 function shareLinks(jobId: string, userId: string) {
   const access = createSmlVideoShareToken(jobId, userId);
@@ -63,7 +63,7 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error("Telegram result link delivery failed.");
       const deliveredAt = new Date().toISOString();
-      options = { ...claimed, _kazama_telegram_result_link_sent_at: deliveredAt, _kazama_telegram_video_sent_at: deliveredAt, _kazama_telegram_delivery_method: "kazama_secure_link" };
+      options = { ...claimed, _kazama_telegram_result_link_sent_at: deliveredAt, _kazama_telegram_delivery_method: "kazama_secure_link" };
     } else {
       const videoUrl = presignSylnGetUrl(key, 600);
       const response = await fetch("https://api.telegram.org/bot" + token + "/sendVideo", {
@@ -82,7 +82,7 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error("Telegram video delivery failed.");
       const deliveredAt = new Date().toISOString();
-      options = { ...claimed, _kazama_telegram_video_sent_at: deliveredAt, _kazama_telegram_result_link_sent_at: deliveredAt, _kazama_telegram_delivery_method: "telegram_video" };
+      options = { ...claimed, _kazama_telegram_video_sent_at: deliveredAt, _kazama_telegram_result_link_sent_at: deliveredAt, _kazama_telegram_delivery_method: "telegram_video_with_secure_links" };
     }
 
     delete options._kazama_telegram_delivery_claimed_at;
