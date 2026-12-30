@@ -818,7 +818,7 @@ async function isModelVisible(modelId:string):Promise<boolean>{
  try{const db=dbAdmin();const {data,error}=await db.from("model_visibility_settings").select("is_enabled").eq("model_id",modelId).maybeSingle();return !error&&data?.is_enabled!==false;}catch{return false;}
 }
 const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
- id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,promptRequired:model.required_inputs.includes("prompt"),duration:model.duration,
+ id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,promptRequired:(model.required_inputs as readonly string[]).includes("prompt"),duration:model.duration,
  maxVideos:model.max_videos,maxAudio:model.max_audio,aspectRatios:[...((model as any).aspect_ratios||[])],requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
 }));
 type PosbotMenuData = { expiresAt: number; ready: boolean; data: any; disabledIds: Set<string>; displayNames: Map<string, string>; priceOverrides: Map<string, number> };
