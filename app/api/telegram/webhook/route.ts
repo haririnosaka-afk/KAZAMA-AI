@@ -2168,13 +2168,38 @@ export async function POST(req: NextRequest) {
           const checkAction = activeFlow.provider === "kupe_sml" ? "kupe_check" : "pb_check";
           // sayVideoGenerator edits the existing tracked message, preserving
           // its message_id so the background monitor can keep updating it.
-          await sayVideoGenerator(
+          const progressMessage = await sayVideoGenerator(
             chatId,
             "🎬 VIDEO SEDANG DIPROSES\\n\\n" + label + "\\n" + percent + "%\\n" +
               telegramProgressBar(percent) +
-              "\\n\\nPerintah /start tidak menghentikan pekerjaan. Progres akan terus diperbarui otomatis.",
+              "\\n\\nPerintah /start tidak menghentikan pekerjaan. Pemantauan akan disambungkan kembali otomatis.",
             { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: checkAction }]] }
           );
+          const monitorMessageId = Number(activeFlow.progress_message_id || progressMessage?.result?.message_id || 0);
+          // Reattach the existing job to the durable callback monitor after /start.
+          // This does not submit a new generation or charge the customer.
+          after(async () => {
+            const secret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
+            const resumedUpdate = {
+              callback_query: {
+                id: "kazama-resume-" + crypto.randomUUID(),
+                data: checkAction,
+                from: message.from || {},
+                message: { message_id: monitorMessageId, chat: { id: chatId, type: "private" } }
+              }
+            };
+            try {
+              await fetch(origin + "/api/telegram/webhook", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-telegram-bot-api-secret-token": secret },
+                body: JSON.stringify(resumedUpdate),
+                cache: "no-store",
+                signal: AbortSignal.timeout(15000)
+              });
+            } catch (error) {
+              console.warn("[KAZAMA TELEGRAM] monitor resume could not be queued.", { errorName: error instanceof Error ? error.name : "UnknownError" });
+            }
+          });
         } else {
           // A fresh /start should bring the menu to the bottom of the chat
           // without leaving multiple stale menu messages behind.
