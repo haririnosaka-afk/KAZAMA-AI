@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { monitoringDb } from "@/lib/kazama-monitoring";
 import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
-import { presignSylnGetUrl, readSylnVideo, sylnObjectKeyFromUrl } from "@/lib/video-result-storage";
+import { presignSylnGetUrl, readSylnVideo, storeRemoteVideoInSyln, sylnObjectKeyFromUrl } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 async function adminDb() {
   const auth = await supabaseServer();
@@ -46,8 +47,31 @@ export async function GET(req: NextRequest) {
     let contentType = "application/octet-stream";
     if (kind === "result") {
       key = String(job.generation_options?.syln_result_path || "");
-      if (!key || !key.startsWith("results/" + job.id + "/")) return NextResponse.json({ ok: false, error: "Hasil belum tersimpan di arsip." }, { status: 404 });
       contentType = String(job.generation_options?.syln_result_content_type || "video/mp4");
+      // Legacy successful jobs may have a valid render URL but no canonical
+      // Syln object yet. Persist that exact output on first admin playback.
+      if (!key && job.result_url && /^https:\/\//i.test(String(job.result_url))) {
+        try {
+          const stored = await storeRemoteVideoInSyln(String(job.id), String(job.result_url));
+          const nextOptions = {
+            ...(job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {}),
+            syln_result_path: stored.path,
+            syln_result_content_type: stored.contentType,
+            syln_result_size: stored.size,
+            _kazama_syln_saved_at: new Date().toISOString(),
+            _kazama_web_ready_at: new Date().toISOString()
+          };
+          const { error: persistError } = await db.from("generation_jobs")
+            .update({ generation_options: nextOptions, updated_at: new Date().toISOString() })
+            .eq("id", job.id).eq("user_id", job.user_id).eq("status", job.status);
+          if (persistError) throw persistError;
+          key = stored.path;
+          contentType = stored.contentType;
+        } catch {
+          return NextResponse.json({ ok: false, error: "Video lama sedang dipulihkan ke penyimpanan. Silakan coba kembali." }, { status: 503, headers: { "Retry-After": "30", "Cache-Control": "no-store" } });
+        }
+      }
+      if (!key || !key.startsWith("results/" + job.id + "/")) return NextResponse.json({ ok: false, error: "Hasil belum tersedia di arsip." }, { status: 404 });
     } else {
       const mediaKind = String(req.nextUrl.searchParams.get("media_kind") || "");
       const index = Number(req.nextUrl.searchParams.get("index"));
