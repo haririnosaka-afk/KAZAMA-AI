@@ -839,14 +839,14 @@ async function refreshPosbotMenuData(origin: string): Promise<PosbotMenuData> {
    (async () => { try { const { data, error } = await dbAdmin().from("model_display_name_settings").select("model_id,display_name"); return { ok: !error, rows: data || [] }; } catch { return { ok: false, rows: [] }; } })(),
    (async () => { try { const { data, error } = await dbAdmin().from("model_price_settings").select("model_id,price_idr"); return { ok: !error, rows: data || [] }; } catch { return { ok: false, rows: [] }; } })()
   ]);
-  const ready = Boolean(modelResult && visibilityResult.ok && namesResult.ok && pricesResult.ok);
+  const ready = Boolean(modelResult && visibilityResult.ok);
   const next: PosbotMenuData = {
    expiresAt: Date.now() + 15_000,
    ready,
    data: modelResult || {},
    disabledIds: new Set(ready ? (visibilityResult.rows || []).filter((row:any) => row.is_enabled === false).map((row:any) => String(row.model_id)) : POSBOT_MODELS.map(model => model.id)),
-   displayNames: new Map((namesResult.rows || []).map((row:any) => [String(row.model_id), String(row.display_name)])),
-   priceOverrides: new Map((pricesResult.rows || []).map((row:any) => [String(row.model_id), Number(row.price_idr)]))
+   displayNames: new Map((namesResult.ok ? namesResult.rows : []).map((row:any) => [String(row.model_id), String(row.display_name)])),
+   priceOverrides: new Map((pricesResult.ok ? pricesResult.rows : []).map((row:any) => [String(row.model_id), Number(row.price_idr)]))
   };
   posbotMenuDataCache = next;
   return next;
@@ -882,12 +882,11 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  for (const def of POSBOT_MODELS) {
   if (disabledIds.has(def.id)) continue;
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
-  const offline=String(item?.status||"").toLowerCase()==="offline";
   const currentPrice=Number(item?.price_idr??priceOverrides.get(def.id)??def.price);
   const rawName=String(displayNames.get(def.id)||def.name);
   const displayName=telegramVideoPublicName(rawName);
   const priceLabel=" · Rp"+Math.max(0,Math.round(currentPrice)).toLocaleString("id-ID");
-  entries.push({price:currentPrice,sort:entries.length,label:(offline?"🔴 ":"🎬 ")+displayName+priceLabel+(offline?" · OFFLINE":""),callback_data:offline?"pb_offline":"pb_select:"+def.id});
+  entries.push({price:currentPrice,sort:entries.length,label:"🎬 "+displayName+priceLabel,callback_data:"pb_select:"+def.id});
  }
  for (const model of CREATOR_MODELS) {
   if (disabledIds.has("sml:"+model.id)) continue;
