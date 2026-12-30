@@ -3,7 +3,7 @@ import { createVideoShareToken } from "@/lib/video-share-token";
 import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 const TELEGRAM_TEMP_BUCKET = "universeai-results";
-const TELEGRAM_MAX_VIDEO_BYTES = 45 * 1024 * 1024;
+const TELEGRAM_MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 const SYLN_MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 
 async function removeTelegramTempFile(db: any, job: any, options: any) {
