@@ -1043,9 +1043,13 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
   return;
  }
  if(status==="succeeded"||status==="completed") {
-  if(job.telegram_video_sent) {
+  if(job.telegram_video_sent||job.telegram_result_link_sent) {
    await saveFlow(telegramId,chatId,null);
-   await sayVideoGenerator(chatId,"✅ Video berhasil dibuat dan sudah dikirim ke Telegram.",{inline_keyboard:[[{text:"🔁 BUAT VIDEO LAGI",callback_data:"pb_again:"+String(flow.model_id)}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]});
+   const deliveredAsLink=!job.telegram_video_sent&&job.telegram_result_link_sent;
+   const completionText=deliveredAsLink
+    ?"✅ Video berhasil dibuat. Link putar dan unduh KAZAMA sudah dikirim ke Telegram."
+    :"✅ Video berhasil dibuat dan sudah dikirim ke Telegram.";
+   await sayVideoGenerator(chatId,completionText,{inline_keyboard:[[{text:"🔁 BUAT VIDEO LAGI",callback_data:"pb_again:"+String(flow.model_id)}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]});
    return;
   }
   if(job.telegram_video_delivery_pending)return;
