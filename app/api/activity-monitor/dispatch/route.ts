@@ -15,6 +15,7 @@ export const maxDuration = 55;
 
 const TABLE = "kazama_monitoring_outbox";
 const MAX_ATTEMPTS = 8;
+const ACTIVITY_FINAL_GENERATION_STATES = new Set(["succeeded", "failed", "blocked"]);
 
 async function loadLabels(db: any, rows: any[]) {
   const ids = [...new Set(rows.flatMap((row) => {
@@ -113,8 +114,26 @@ export async function POST(request: NextRequest) {
       if (claimError || !claimed) continue;
 
       try {
-        if (!token) throw new Error("Telegram unavailable");
         const isActivity = row.target_topic === "activity";
+        const eventType = String(row.event_type || "");
+        if (isActivity && eventType.startsWith("generation_")) {
+          const generationState = eventType.slice("generation_".length).toLowerCase();
+          if (!ACTIVITY_FINAL_GENERATION_STATES.has(generationState)) {
+            // Activity Center is a final-outcome feed. Mark intermediate lifecycle
+            // events as consumed so old queued rows are not retried or sent later.
+            const skippedAt = new Date().toISOString();
+            const { error: skipError } = await db.from(TABLE).update({
+              delivery_status: "sent",
+              sent_at: skippedAt,
+              telegram_message_id: null,
+              last_error: null,
+              updated_at: skippedAt
+            }).eq("id", row.id).eq("delivery_status", "sending");
+            if (skipError) throw new Error("Intermediate activity event could not be closed");
+            continue;
+          }
+        }
+        if (!token) throw new Error("Telegram unavailable");
         const chatId = Number(isActivity ? config.activity_group_chat_id : config.monitoring_group_chat_id);
         const threadId = Number(isActivity ? config.activity_group_thread_id : config.monitoring_group_thread_id);
         if (!Number.isSafeInteger(chatId) || chatId === 0 || !Number.isSafeInteger(threadId) || threadId <= 0) {
