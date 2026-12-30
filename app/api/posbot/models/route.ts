@@ -46,11 +46,11 @@ export async function GET() {
         db.from("model_visibility_settings").select("model_id,is_enabled"),
         db.from("model_display_name_settings").select("model_id,display_name")
       ]);
-      if(priceError||visibilityError||nameError) throw new Error("Model settings unavailable");
+      if(visibilityError) throw new Error("Model visibility settings unavailable");
       settingsReady=true;
-      priceOverrides=new Map((prices||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
+      priceOverrides=new Map((priceError ? [] : prices||[]).map((row:any)=>[String(row.model_id),Number(row.price_idr)]));
       disabledIds=new Set((visibility||[]).filter((row:any)=>row.is_enabled===false).map((row:any)=>String(row.model_id)));
-      displayNames=new Map((names||[]).map((row:any)=>[String(row.model_id),String(row.display_name)]));
+      displayNames=new Map((nameError ? [] : names||[]).map((row:any)=>[String(row.model_id),String(row.display_name)]));
     } catch { settingsReady=false; }
   }
   if(!settingsReady) return NextResponse.json({ok:false,error:"Daftar model sedang tidak dapat dimuat. Silakan coba kembali."},{status:503,headers:{"Cache-Control":"no-store"}});
