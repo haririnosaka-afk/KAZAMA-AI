@@ -3,7 +3,7 @@ import { createVideoShareToken } from "@/lib/video-share-token";
 import { readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
 
 const TELEGRAM_TEMP_BUCKET = "universeai-results";
-const TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const TELEGRAM_MAX_VIDEO_BYTES = 45 * 1024 * 1024;
 const SYLN_MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 
 async function removeTelegramTempFile(db: any, job: any, options: any) {
@@ -340,7 +340,11 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
       method: "POST", body: form, cache: "no-store", signal: AbortSignal.timeout(180000)
     });
     const sentData = await sent.json().catch(() => ({}));
-    if (!sent.ok || !sentData.ok) throw new Error("Telegram delivery failed");
+    if (!sent.ok || !sentData.ok) {
+      // The canonical result is already saved in Syln. Fall back immediately
+      // to authenticated KAZAMA playback/download links if Telegram rejects upload.
+      return await sendLargeVideoLink(db, job, options, chatId);
+    }
 
     const sentOptions = {
       ...options,
