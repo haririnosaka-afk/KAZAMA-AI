@@ -3,35 +3,8 @@ import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-const BASE = "https://api.posbot.web.id/api/v1";
-
-async function providerStatuses(): Promise<Record<string,string>> {
-  const key=String(process.env.POSBOT_API_KEY||"").trim();
-  if(!key)return {};
-  try {
-    const response=await fetch(BASE+"/models/status",{headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(5000)});
-    if(!response.ok)return {};
-    const payload:any=await response.json();
-    const candidates=[payload?.models,payload?.data?.models,payload?.data,payload?.statuses,payload?.result?.models];
-    const list=candidates.find(Array.isArray);
-    const map:Record<string,string>={};
-    if(Array.isArray(list)) {
-      for(const item of list) {
-        const id=String(item?.id||item?.model_id||item?.model_key||"");
-        if(id)map[id]=String(item?.status||item?.state||item?.availability||"unknown").toLowerCase();
-      }
-    } else {
-      const object=candidates.find(x=>x&&typeof x==="object"&&!Array.isArray(x));
-      if(object)for(const [id,value] of Object.entries(object))map[id]=String((value as any)?.status||(value as any)?.state||value||"unknown").toLowerCase();
-    }
-    return map;
-  } catch {
-    return {};
-  }
-}
 
 export async function GET() {
-  const statuses=await providerStatuses();
   const dbUrl=process.env.NEXT_PUBLIC_SUPABASE_URL, dbKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
   let priceOverrides=new Map<string,number>();
   let disabledIds=new Set<string>();
@@ -56,8 +29,6 @@ export async function GET() {
   if(!settingsReady) return NextResponse.json({ok:false,error:"Daftar model sedang tidak dapat dimuat. Silakan coba kembali."},{status:503,headers:{"Cache-Control":"no-store"}});
   const webModelIds=new Set(POSBOT_MODEL_CATALOG.map(model=>model.id));
   const models=POSBOT_MODEL_CATALOG.filter(model=>webModelIds.has(model.id)&&!disabledIds.has(model.id)).map(model=>{
-    const raw=statuses[model.id]||"unknown";
-    const status=/online|active|enabled|available|ready/.test(raw)?"online":/offline|maintenance|disabled|inactive|unavailable|paused/.test(raw)?"offline":"unknown";
     return {
       id:model.id,
       model_key:model.id,
@@ -78,11 +49,12 @@ export async function GET() {
       duration:model.duration,
       price_idr:Number.isSafeInteger(priceOverrides.get(model.id))?Number(priceOverrides.get(model.id)):model.price_idr,
       customer_credits:Number.isSafeInteger(priceOverrides.get(model.id))?Number(priceOverrides.get(model.id)):model.price_idr,
-      status,
+      // Availability is decided by the real submit response, not a preflight status request.
+      status:"ready",
       prompt_max:model.prompt_max,
-      available:status==="online",
+      available:true,
       sort_order:model.sort_order
     };
   }).sort((a,b)=>a.price_idr-b.price_idr||a.sort_order-b.sort_order);
-  return NextResponse.json({ok:true,models,checked_at:new Date().toISOString(),status_mode:"provider"}, {headers:{"Cache-Control":"no-store"}});
+  return NextResponse.json({ok:true,models,status_mode:"submit-time"}, {headers:{"Cache-Control":"no-store"}});
 }
