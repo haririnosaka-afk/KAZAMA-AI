@@ -63,7 +63,7 @@ export async function POST(req:NextRequest){
  const mode=String(body.mode||"");
  const requestedDuration=Number(body.duration||model.duration);
  const validUrl=(x:string)=>/^https?:\/\//i.test(x);
- if(model.required_inputs.includes("prompt")&&!prompt)return NextResponse.json({ok:false,error:"Prompt wajib diisi."},{status:400});
+ if((model.required_inputs as readonly string[]).includes("prompt")&&!prompt)return NextResponse.json({ok:false,error:"Prompt wajib diisi."},{status:400});
  if(prompt.length>Number(model.prompt_max||0))return NextResponse.json({ok:false,error:"Prompt melebihi batas model yang dipilih."},{status:400});
  if([...images,...videos,...(audioUrl?[audioUrl]:[])].some((x:string)=>!validUrl(x)))return NextResponse.json({ok:false,error:"Alamat referensi tidak valid."},{status:400});
  if(images.length>Number(model.max_images||0)||videos.length>Number(model.max_videos||0)||(audioUrl&&Number(model.max_audio||0)<1))return NextResponse.json({ok:false,error:"Jumlah atau jenis referensi melebihi batas model."},{status:400});
