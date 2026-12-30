@@ -129,7 +129,7 @@ async function sendUniverseAiVideo(chatId:number, videoUrl:string, caption:strin
   return data;
 }
 async function sendSmlTelegramVideo(chatId:number, videoUrl:string, caption:string, internalHeaders?:Record<string,string>) {
- const maxBytes=50*1024*1024;
+ const maxBytes=45*1024*1024;
  const response=await fetch(videoUrl,{headers:internalHeaders,cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(180000)});
  if(!response.ok||!response.body||response.status>=300)throw new Error("Video belum dapat diambil dari KAZAMA.");
  const contentType=String(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
