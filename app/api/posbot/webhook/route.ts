@@ -57,13 +57,13 @@ export async function POST(req: NextRequest) {
     let matchedJob: any = null;
     if (kazamaJobId) {
       const { data } = await db.from("generation_jobs")
-        .select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id")
+        .select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id,token_reference,request_idempotency_key")
         .eq("id", kazamaJobId).eq("provider", "posbot").maybeSingle();
       matchedJob = data;
     }
     if (!matchedJob && jobId) {
       const { data } = await db.from("generation_jobs")
-        .select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id")
+        .select("id,user_id,source,model,status,generation_options,reference_files,provider_job_id,token_reference,request_idempotency_key")
         .eq("provider_job_id", jobId).eq("provider", "posbot").maybeSingle();
       matchedJob = data;
     }
@@ -74,7 +74,32 @@ export async function POST(req: NextRequest) {
     const remote = await providerJob(jobId).catch(() => body);
     const rawStatus = remote.status || remote.data?.status || remote.job?.status || body.status || body.data?.status || "";
     const status = String(rawStatus).toLowerCase();
-    if (normalizeProviderStatus(status) !== "succeeded") {
+    const normalizedStatus = normalizeProviderStatus(status);
+    if (["failed", "cancelled", "canceled", "rejected", "error", "blocked"].includes(normalizedStatus)) {
+      const reason = "Video belum berhasil dibuat. Jika saldo terpotong, pengembalian diproses otomatis.";
+      const now = new Date().toISOString();
+      const { data: transition, error: transitionError } = await db.from("generation_jobs")
+        .update({ status: "failed", error_message: reason, updated_at: now,
+          generation_options: { ...(matchedJob.generation_options || {}), last_provider_status: normalizedStatus, progress: 99, progress_updated_at: now } })
+        .eq("id", matchedJob.id).eq("user_id", matchedJob.user_id)
+        .not("status", "in", "(failed,completed,succeeded)").select("id").maybeSingle();
+      if (transitionError) throw transitionError;
+      if (transition?.id) {
+        const reference = String(matchedJob.token_reference || (matchedJob.request_idempotency_key
+          ? "posbot-" + matchedJob.user_id + "-" + matchedJob.request_idempotency_key : ""));
+        if (reference) {
+          const { error: refundError } = await db.rpc("refund_rupiah", {
+            p_user_id: matchedJob.user_id, p_reference_id: reference,
+            p_reason: "Pengembalian biaya generate video"
+          });
+          if (refundError) console.error("[KAZAMA] Callback refund needs review", { errorName: refundError.code || "DatabaseError" });
+          else await db.from("generation_jobs").update({ token_reference: reference, wallet_settled_at: now }).eq("id", matchedJob.id).eq("user_id", matchedJob.user_id);
+        }
+        await cleanupProviderInputFiles(db, matchedJob.reference_files);
+      }
+      return NextResponse.json({ ok: true, received: true, status: "failed" });
+    }
+    if (normalizedStatus !== "succeeded") {
       return NextResponse.json({ ok: true, received: true, status: "processing" }, { status: 202 });
     }
     const url = extractResultUrl(remote) || extractResultUrl(body);
