@@ -513,19 +513,45 @@ async function claimPosbotGeneration(telegramId: number, chatId: number): Promis
   const db = dbAdmin();
   const { data, error } = await db.from("telegram_video_sessions")
     .select("pending_action").eq("telegram_user_id", telegramId).maybeSingle();
-  if (error) throw error;
+  if (error) {
+    console.error("[KAZAMA GENERATOR] session claim read failed", { errorCode: String((error as any)?.code || "DB_ERROR") });
+    throw error;
+  }
   const raw = String(data?.pending_action || "");
-  if (!raw) return null;
+  if (!raw) {
+    console.warn("[KAZAMA GENERATOR] submit blocked: no pending session", { telegramId });
+    return null;
+  }
   let flow: any;
-  try { flow = JSON.parse(raw); } catch { return null; }
-  if (!flow || flow.provider !== "posbot" || flow.step !== "confirm" || isVideoSessionExpired(flow)) return null;
+  try { flow = JSON.parse(raw); } catch {
+    console.error("[KAZAMA GENERATOR] submit blocked: invalid session payload", { telegramId });
+    return null;
+  }
+  if (!flow || flow.provider !== "posbot" || flow.step !== "confirm" || isVideoSessionExpired(flow)) {
+    console.warn("[KAZAMA GENERATOR] submit blocked: session state mismatch", {
+      telegramId, provider: String(flow?.provider || "none"), step: String(flow?.step || "none"),
+      expired: Boolean(flow && isVideoSessionExpired(flow))
+    });
+    return null;
+  }
   const claimed = { ...flow, step: "submitting", request_idempotency_key: String(flow.request_idempotency_key || crypto.randomUUID()), last_activity_at: Date.now() };
   const { data: updated, error: updateError } = await db.from("telegram_video_sessions")
     .update({ pending_action: JSON.stringify(claimed), telegram_chat_id: chatId })
     .eq("telegram_user_id", telegramId).eq("pending_action", raw)
     .select("telegram_user_id").maybeSingle();
-  if (updateError) throw updateError;
-  return updated ? claimed : null;
+  if (updateError) {
+    console.error("[KAZAMA GENERATOR] session claim update failed", { errorCode: String((updateError as any)?.code || "DB_ERROR") });
+    throw updateError;
+  }
+  if (!updated) {
+    console.warn("[KAZAMA GENERATOR] submit blocked: session claim conflict", { telegramId });
+    return null;
+  }
+  console.info("[KAZAMA GENERATOR] session claimed", {
+    telegramId, modelId: String(claimed.model_id || ""), imageCount: Array.isArray(claimed.refs?.images) ? claimed.refs.images.length : 0,
+    videoCount: Array.isArray(claimed.refs?.videos) ? claimed.refs.videos.length : 0, audioCount: Array.isArray(claimed.refs?.audios) ? claimed.refs.audios.length : 0
+  });
+  return claimed;
 }
 
 async function readFlow(telegramId: number): Promise<Flow | null> {
@@ -792,7 +818,7 @@ async function isModelVisible(modelId:string):Promise<boolean>{
  try{const db=dbAdmin();const {data,error}=await db.from("model_visibility_settings").select("is_enabled").eq("model_id",modelId).maybeSingle();return !error&&data?.is_enabled!==false;}catch{return false;}
 }
 const POSBOT_MODELS = POSBOT_MODEL_CATALOG.map((model) => ({
- id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,duration:model.duration,
+ id:model.id,name:telegramVideoPublicName(model.name),price:model.price_idr,cost:model.cost_idr,max:model.max_images,prompt:model.prompt_max,promptRequired:(model.required_inputs as readonly string[]).includes("prompt"),duration:model.duration,
  maxVideos:model.max_videos,maxAudio:model.max_audio,aspectRatios:[...((model as any).aspect_ratios||[])],requiredInputs:[...model.required_inputs],optionalInputs:[...model.optional_inputs],modes:[...model.modes],category:model.category
 }));
 type PosbotMenuData = { expiresAt: number; ready: boolean; data: any; disabledIds: Set<string>; displayNames: Map<string, string>; priceOverrides: Map<string, number> };
@@ -926,7 +952,7 @@ async function showPosbotModelCard(chatId:number,modelId:string) {
  "Siapkan 1–50 foto referensi dan prompt. Format video mengikuti media referensi.";
  const minImages=model.id==="wan3_ref_720p_30s"?0:(model.max>0?1:0);
  const minVideos=["kling4_ref_720p_15s","wan3_ref_720p_30s"].includes(model.id)?0:(model.maxVideos>0?1:0);
- const inputs=[model.id==="sd26_720p_30s"?"Foto: 1–10 file untuk mode gambar/referensi":"",model.id!=="sd26_720p_30s"&&model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.prompt>0?"Prompt: wajib diisi":"Prompt: tidak diperlukan","Ukuran maksimal setiap file: 20 MB",model.id==="sd26_720p_30s"?"Audio: sudah termasuk dalam hasil video":""].filter(Boolean).join("\n");
+ const inputs=[model.id==="sd26_720p_30s"?"Foto: 1–10 file untuk mode gambar/referensi":"",model.id!=="sd26_720p_30s"&&model.max>0?"Foto: "+minImages+"–"+model.max+" file":"",model.maxVideos>0?"Video: "+minVideos+"–"+model.maxVideos+" file":"",model.promptRequired?"Prompt: wajib diisi":model.prompt>0?"Prompt: opsional":"Prompt: tidak diperlukan","Ukuran maksimal setiap file: 20 MB",model.id==="sd26_720p_30s"?"Audio: sudah termasuk dalam hasil video":""].filter(Boolean).join("\n");
  const currentPrice=await currentPosbotPrice(model.id,model.price);
  const displayName=await currentDisplayName(model.id,model.name);
  await sayVideoGenerator(chatId,"KAZAMA AI · DETAIL MODEL\n\n"+displayName+"\nHarga: Rp"+currentPrice.toLocaleString("id-ID")+(model.id==="kling_30_std"?"\nDurasi video gerakan maksimal 30 detik":model.id==="upscale_video"?"\nDurasi video sumber maksimal 30 detik":"\nDurasi: "+model.duration+" detik")+"\n\nYANG PERLU DISIAPKAN\n"+inputs+"\n\nPANDUAN\n"+needs+"\n\nTekan Mulai jika semua bahan sudah siap.",{inline_keyboard:[[{text:"▶ MULAI",callback_data:"pb_start:"+model.id}],[{text:"← KEMBALI KE MODEL",callback_data:"open_video"}]]});
@@ -1012,14 +1038,51 @@ async function sendPosbotGenerate(chatId:number,telegramId:number,origin:string,
  const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
  const model=POSBOT_MODELS.find(x=>x.id===String(flow.model_id||""));
  if(!model) throw new Error("Model tidak tersedia.");
+ if(!secret) throw new Error("Konfigurasi internal KAZAMA belum tersedia.");
  const idem=String(flow.request_idempotency_key||crypto.randomUUID());
- await sayVideoGenerator(chatId,"Permintaan diterima. KAZAMA sedang menyiapkan pekerjaan video...");
- const response=await fetch(origin+"/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem},body:JSON.stringify({model:model.id,prompt:String(flow.prompt||""),images:Array.isArray(flow.refs?.images)?flow.refs.images:[],videos:Array.isArray(flow.refs?.videos)?flow.refs.videos:[],audio_url:Array.isArray(flow.refs?.audios)?flow.refs.audios[0]:"",mode:String(flow.mode||""),fps:Number(flow.fps||60),duration:Number(flow.duration||model.duration),total_video_duration:Number(flow.total_video_duration||0),...(flow.supports_aspect&&["9:16","16:9"].includes(String(flow.ratio||""))?{aspect_ratio:String(flow.ratio)}:{}),idempotency_key:idem,expected_price_idr:Number(flow.credits??model.price)}),cache:"no-store",signal:AbortSignal.timeout(45000)});
+ const images=Array.isArray(flow.refs?.images)?flow.refs.images:[];
+ const videos=Array.isArray(flow.refs?.videos)?flow.refs.videos:[];
+ const audios=Array.isArray(flow.refs?.audios)?flow.refs.audios:[];
+ const startedAt=Date.now();
+ console.info("[KAZAMA GENERATOR] submit request started", {
+  telegramId, modelId:model.id, imageCount:images.length, videoCount:videos.length, audioCount:audios.length,
+  hasPrompt:Boolean(String(flow.prompt||"")), hasIdempotencyKey:Boolean(idem)
+ });
+ let response:Response;
+ try {
+  response=await fetch(origin+"/api/posbot/generate",{method:"POST",headers:{"Content-Type":"application/json","x-kazama-internal-secret":secret,"x-kazama-telegram-user-id":String(telegramId),"Idempotency-Key":idem},body:JSON.stringify({model:model.id,prompt:String(flow.prompt||""),images,videos,audio_url:audios[0]||"",mode:String(flow.mode||""),fps:Number(flow.fps||60),duration:Number(flow.duration||model.duration),total_video_duration:Number(flow.total_video_duration||0),...(flow.supports_aspect&&["9:16","16:9"].includes(String(flow.ratio||""))?{aspect_ratio:String(flow.ratio)}:{}),idempotency_key:idem,expected_price_idr:Number(flow.credits??model.price)}),cache:"no-store",signal:AbortSignal.timeout(45000)});
+ } catch(error) {
+  console.error("[KAZAMA GENERATOR] internal submit transport failed", {
+   telegramId, modelId:model.id, errorName:error instanceof Error?error.name:"UnknownError", elapsedMs:Date.now()-startedAt,
+   // Keep the same idempotency key: the API may have accepted the request before the connection failed.
+   submissionOutcome:"unknown"
+  });
+  const failure:any=new Error("Permintaan belum mendapat konfirmasi dari sistem. Gunakan Coba Lagi untuk memeriksa request yang sama; sistem akan mencegah pekerjaan ganda.");
+  failure.submissionUnknown=true;
+  throw failure;
+ }
  const data=await response.json().catch(()=>({}));
- if(!response.ok||!data.ok) { const message=String(data.error||"Layanan video belum berhasil memproses permintaan. Periksa input lalu coba lagi."); const priceChanged=response.status===409&&/harga model berubah/i.test(message); const failure:any=new Error(response.status===402?"Saldo Rupiah tidak cukup. Silakan isi saldo terlebih dahulu.":message); failure.retryWithNewKey=!priceChanged; failure.priceChanged=priceChanged; throw failure; }
  const jobId=String(data.job_id||"");
- if(!jobId)throw new Error("Permintaan belum dapat dikonfirmasi. Silakan periksa riwayat sebelum mencoba ulang.");
- const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\nModel: "+String(flow.label||model.name)+"\nStatus: Menyiapkan proses\n10%\n"+telegramProgressBar(10)+"\n\n⏳ Progres akan diperbarui otomatis.");
+ console.info("[KAZAMA GENERATOR] internal submit response", {
+  telegramId, modelId:model.id, httpStatus:response.status, ok:Boolean(data.ok), hasJobId:Boolean(jobId),
+  duplicate:Boolean(data.duplicate), pendingConfirmation:Boolean(data.pending_confirmation), elapsedMs:Date.now()-startedAt
+ });
+ if(!response.ok||!data.ok) {
+  const message=String(data.error||"Layanan video belum berhasil memproses permintaan. Periksa input lalu coba lagi.");
+  const priceChanged=response.status===409&&/harga model berubah/i.test(message);
+  const failure:any=new Error(response.status===402?"Saldo Rupiah tidak cukup. Silakan isi saldo terlebih dahulu.":message);
+  // Preserve the idempotency key for every failure. The API may have created a job
+  // even if its response was lost or an intermediary returned an error.
+  failure.retryWithNewKey=false;
+  failure.priceChanged=priceChanged;
+  throw failure;
+ }
+ if(!jobId) {
+  const failure:any=new Error("Permintaan belum mendapat ID pekerjaan. Gunakan Coba Lagi untuk memeriksa request yang sama.");
+  failure.submissionUnknown=true;
+  throw failure;
+ }
+ const progressMessage=await sayVideoGenerator(chatId,"🎬 PERMINTAAN VIDEO BERHASIL DIKIRIM\n\nModel: "+String(flow.label||model.name)+"\nStatus: Menunggu proses\n10%\n"+telegramProgressBar(10)+"\n\n⏳ Progres akan diperbarui otomatis.");
  const progressMessageId=Number(progressMessage?.result?.message_id||callbackMessageContext.getStore()?.messageId||0);
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,model_label:String(flow.label||model.name),progress_message_id:progressMessageId,monitor_started_at:Date.now(),last_progress:10});
  if(progressMessageId)await rememberTelegramProgressMessage(telegramId,jobId,progressMessageId);
@@ -1879,7 +1942,7 @@ async function handleCallback(chatId: number, telegramId: number, origin: string
   if(action==="pb_prompt_text"||action==="pb_prompt_file"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="prompt")throw new Error("Tahap prompt sudah tidak berlaku.");await saveFlow(telegramId,chatId,f);await showPosbotPrompt(chatId,f);return;}
   if(action==="pb_check_balance"){const f=await readFlow(telegramId);if(!f||f.provider!=="posbot"||f.step!=="confirm")throw new Error("Ringkasan generate sudah tidak berlaku.");await showPosbotConfirmation(chatId,telegramId,f);return;}
   if(action==="pb_check"){await checkPosbotStatus(chatId,telegramId,origin);return;}
-  if(action==="pb_confirm"||action==="pb_retry"){const f=await claimPosbotGeneration(telegramId,chatId);if(!f){const current=await readFlow(telegramId);if(current?.provider==="posbot"&&current.step==="submitting"){await sayVideoGenerator(chatId,"Permintaan sedang diproses. Tunggu hasilnya, jangan tekan Buat Video berulang kali.");return;}throw new Error("Konfirmasi sudah tidak berlaku. Periksa sesi lalu mulai kembali.");}try{await sendPosbotGenerate(chatId,telegramId,origin,f);}catch(error){await saveFlow(telegramId,chatId,{...f,step:"confirm",request_idempotency_key:(error as any)?.retryWithNewKey?crypto.randomUUID():String(f.request_idempotency_key||crypto.randomUUID())});if((error as any)?.priceChanged){await showPosbotConfirmation(chatId,telegramId,f);return;}if(error instanceof Error&&/saldo rupiah tidak cukup/i.test(error.message)){await sayVideoGenerator(chatId,"⚠️ Saldo tidak mencukupi untuk generate ini.",{inline_keyboard:[[{text:"Isi Saldo",callback_data:"menu_credits"}],[{text:"Cek Saldo & Lanjut",callback_data:"pb_check_balance"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return;}await sayVideoGenerator(chatId,"Video belum berhasil dibuat. Input kamu tetap tersimpan. Jika biaya sudah terpotong, sistem memproses pengembalian otomatis.",{inline_keyboard:[[{text:"Coba Lagi",callback_data:"pb_retry"}],[{text:"Ubah Input",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return;}return;}
+  if(action==="pb_confirm"||action==="pb_retry"){const f=await claimPosbotGeneration(telegramId,chatId);if(!f){const current=await readFlow(telegramId);if(current?.provider==="posbot"&&current.step==="submitting"){await sayVideoGenerator(chatId,"Permintaan sedang diperiksa. Tunggu sebentar dan jangan membuat permintaan baru.");return;}throw new Error("Konfirmasi sudah tidak berlaku. Periksa sesi lalu mulai kembali.");}try{await sendPosbotGenerate(chatId,telegramId,origin,f);}catch(error){const raw=error instanceof Error?error.message:"";console.error("[KAZAMA GENERATOR] submit handler failed",{telegramId,modelId:String(f.model_id||""),errorName:error instanceof Error?error.name:"UnknownError",priceChanged:Boolean((error as any)?.priceChanged),submissionUnknown:Boolean((error as any)?.submissionUnknown)});await saveFlow(telegramId,chatId,{...f,step:"confirm",request_idempotency_key:String(f.request_idempotency_key||crypto.randomUUID())});if((error as any)?.priceChanged){await showPosbotConfirmation(chatId,telegramId,f);return;}if(/saldo rupiah tidak cukup/i.test(raw)){await sayVideoGenerator(chatId,"⚠️ Saldo tidak mencukupi untuk generate ini.",{inline_keyboard:[[{text:"Isi Saldo",callback_data:"menu_credits"}],[{text:"Cek Saldo & Lanjut",callback_data:"pb_check_balance"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return;}await sayVideoGenerator(chatId,(error as any)?.submissionUnknown?"⚠️ Request belum mendapat konfirmasi. Input tetap tersimpan. Tekan Coba Lagi untuk memeriksa request yang sama; sistem memakai ID permintaan yang sama agar tidak membuat pekerjaan ganda.":"⚠️ Permintaan belum berhasil dikirim. Input kamu tetap tersimpan. Periksa kembali atau coba lagi.",{inline_keyboard:[[{text:"Coba Lagi",callback_data:"pb_retry"}],[{text:"Ubah Input",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return;}return;}
   if (action === "video_models") { await showVideoModels(chatId, telegramId, origin); return; }
   throw new Error("Tombol generator tidak dikenali. Ketik /video untuk membuka ulang katalog.");
 }
