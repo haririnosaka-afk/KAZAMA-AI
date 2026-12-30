@@ -839,14 +839,14 @@ async function refreshPosbotMenuData(origin: string): Promise<PosbotMenuData> {
    (async () => { try { const { data, error } = await dbAdmin().from("model_display_name_settings").select("model_id,display_name"); return { ok: !error, rows: data || [] }; } catch { return { ok: false, rows: [] }; } })(),
    (async () => { try { const { data, error } = await dbAdmin().from("model_price_settings").select("model_id,price_idr"); return { ok: !error, rows: data || [] }; } catch { return { ok: false, rows: [] }; } })()
   ]);
-  const ready = Boolean(modelResult && visibilityResult.ok && namesResult.ok && pricesResult.ok);
+  const ready = Boolean(modelResult && visibilityResult.ok);
   const next: PosbotMenuData = {
    expiresAt: Date.now() + 15_000,
    ready,
    data: modelResult || {},
    disabledIds: new Set(ready ? (visibilityResult.rows || []).filter((row:any) => row.is_enabled === false).map((row:any) => String(row.model_id)) : POSBOT_MODELS.map(model => model.id)),
-   displayNames: new Map((namesResult.rows || []).map((row:any) => [String(row.model_id), String(row.display_name)])),
-   priceOverrides: new Map((pricesResult.rows || []).map((row:any) => [String(row.model_id), Number(row.price_idr)]))
+   displayNames: new Map((namesResult.ok ? namesResult.rows : []).map((row:any) => [String(row.model_id), String(row.display_name)])),
+   priceOverrides: new Map((pricesResult.ok ? pricesResult.rows : []).map((row:any) => [String(row.model_id), Number(row.price_idr)]))
   };
   posbotMenuDataCache = next;
   return next;
