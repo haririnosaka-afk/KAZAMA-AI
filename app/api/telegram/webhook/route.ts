@@ -882,12 +882,11 @@ async function showPosbotModels(chatId:number, origin:string, category:string) {
  for (const def of POSBOT_MODELS) {
   if (disabledIds.has(def.id)) continue;
   const item=(data.models||[]).find((x:any)=>String(x.id||x.model_key)===def.id);
-  const offline=String(item?.status||"").toLowerCase()==="offline";
   const currentPrice=Number(item?.price_idr??priceOverrides.get(def.id)??def.price);
   const rawName=String(displayNames.get(def.id)||def.name);
   const displayName=telegramVideoPublicName(rawName);
   const priceLabel=" · Rp"+Math.max(0,Math.round(currentPrice)).toLocaleString("id-ID");
-  entries.push({price:currentPrice,sort:entries.length,label:(offline?"🔴 ":"🎬 ")+displayName+priceLabel+(offline?" · OFFLINE":""),callback_data:offline?"pb_offline":"pb_select:"+def.id});
+  entries.push({price:currentPrice,sort:entries.length,label:"🎬 "+displayName+priceLabel,callback_data:"pb_select:"+def.id});
  }
  for (const model of CREATOR_MODELS) {
   if (disabledIds.has("sml:"+model.id)) continue;
