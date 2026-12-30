@@ -7,7 +7,7 @@ import { CREATOR_MODELS, getCreatorModel, qualityLabel } from "@/lib/creator-cat
 
 type Model = {
   id: string; name: string; max_images: number; max_videos: number; max_audio: number;
-  max_prompt_length: number; modes: string[]; duration: number; price_idr: number; status?: string;
+  max_prompt_length: number; required_inputs?: string[]; modes: string[]; duration: number; price_idr: number; status?: string;
   min_images?: number; min_videos?: number; aspect_ratios?: string[]; duration_options?: number[]; fps_options?: number[];
   creator?: boolean; qualities?: Array<"480p" | "720p" | "1080p">; default_quality?: "480p" | "720p" | "1080p"; retail_price?: Record<string, number>;
 };
@@ -168,7 +168,7 @@ export default function CustomerVideoGeneratorPage() {
     const fail=(message:string)=>{setError(message);setStatus("");if(isCreator)setBusy(false);};
     const id=selected.id,imageMax=Number(selected.max_images||0),videoMax=Number(selected.max_videos||0),audioMax=Number(selected.max_audio||0);
     if(prompt.length>selected.max_prompt_length){return fail("Prompt melebihi batas karakter model yang dipilih.");}
-    if((selected.max_prompt_length>0||isCreator)&&!prompt.trim()){return fail("Silakan isi prompt terlebih dahulu.");}
+    if((isCreator||selected.required_inputs?.includes("prompt"))&&!prompt.trim()){return fail("Silakan isi prompt terlebih dahulu.");}
     if(isCreator&&(!creatorModel||!creatorModel.durations.includes(Number(outputDuration))||!creatorModel.qualities.includes(creatorQuality))){return fail("Pilihan kualitas atau durasi belum sesuai.");}
     if(["wan3_ref_720p_30s","kling4_ref_720p_15s"].includes(id)&&prompt.trim().length<3){return fail("Prompt harus berisi minimal 3 karakter.");}
     if(images.length>imageMax||videos.length>videoMax||audios.length>audioMax){return fail("Jumlah file referensi melebihi batas model yang dipilih.");}
@@ -289,7 +289,7 @@ export default function CustomerVideoGeneratorPage() {
       {selected&&selected.id==="upscale_video"&&<label>FPS video hasil
         <select value={fps} onChange={event=>setFps(event.target.value)}><option value="60">60 FPS</option><option value="30">30 FPS</option></select>
       </label>}
-      {selected&&selected.max_prompt_length>0&&<label>Prompt
+      {selected&&selected.max_prompt_length>0&&<label>Prompt {selected.required_inputs?.includes("prompt")||selected.creator?"":"(opsional)"}
         <textarea rows={5} value={prompt} onChange={event=>setPrompt(event.target.value)} maxLength={selected.max_prompt_length} placeholder="Ceritakan video yang ingin dibuat: subjek, suasana, gerakan, dan gaya visual."/>
         <span className="notice">{prompt.length.toLocaleString("id-ID")} / {selected.max_prompt_length.toLocaleString("id-ID")} karakter</span>
         {selected.id==="kling4_ref_720p_15s"&&<span className="notice">Gunakan @Image1, @Image2, @Video1, dan seterusnya untuk menunjuk file referensi.</span>}
