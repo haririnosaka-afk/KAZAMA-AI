@@ -1095,6 +1095,14 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
  const state=await response.json().catch(()=>({}));
  if(!response.ok||!state.ok||!state.job)throw new Error("Status video belum dapat diperbarui. Pemantauan akan dicoba kembali.");
  const job=state.job;
+ if(job.pending_confirmation){
+  const messageId=Number(flow.progress_message_id||0);
+  if(messageId){
+   const pendingText="⏳ VIDEO SEDANG DIKONFIRMASI\n\n"+String(flow.model_label||"KAZAMA AI")+"\nPermintaan sudah tercatat, tetapi ID proses belum diterima. Sistem sedang menunggu konfirmasi agar tidak mengirim generate ulang atau memotong saldo dua kali.\n\nTekan Periksa Status beberapa saat lagi.";
+   await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:pendingText,reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]}}).catch(()=>{});
+  }
+  return;
+ }
  const status=String(job.status||"processing").toLowerCase();
  if(status==="failed") {
   const retryFlow:any={...flow,step:"confirm",request_idempotency_key:crypto.randomUUID()};
