@@ -142,7 +142,7 @@ export async function GET(req: NextRequest) {
     if (action === "activity") {
       const limit = Math.min(200, Math.max(1, Number(req.nextUrl.searchParams.get("limit") || 100)));
       const { data: jobs, error } = await db.from("generation_jobs")
-        .select("id,user_id,provider_job_id,provider_task_id,source,model,status,duration_seconds,error_message,created_at,token_reference,customer_price_idr,result_url")
+        .select("id,user_id,provider,provider_job_id,provider_task_id,source,model,status,duration_seconds,error_message,created_at,token_reference,customer_price_idr,result_url")
         .order("created_at", { ascending: false }).limit(limit);
       if (error) throw error;
       const ids = [...new Set((jobs || []).map((j: any) => String(j.user_id || "")).filter(Boolean))];
@@ -171,7 +171,7 @@ export async function GET(req: NextRequest) {
         const totals = money.get(String(job.token_reference || "")) || { charged: 0, refunded: 0 };
         const state = String(job.status || "").toLowerCase();
         const refund_status = ["failed", "blocked"].includes(state) ? (totals.charged <= 0 ? "not_charged" : totals.refunded >= totals.charged ? "refunded" : "pending") : ["queued", "processing", "submitted"].includes(state) ? "pending" : "not_applicable";
-        return { ...job, account_label: tg?.telegram_username ? "@" + String(tg.telegram_username).replace(/^@/, "") : (profile?.email || "Akun tidak diketahui"), display_name: profile?.display_name || "", charged_amount_idr: totals.charged, refunded_amount_idr: totals.refunded, refund_status, error_message: job.error_message ? String(job.error_message).replace(/https?:\/\/\S+/g, "").replace(/(api[_-]?key|token|secret)(\s*[:=]\s*)\S+/ig, "$1$2[disembunyikan]").replace(/posbot|sml/ig, "layanan").slice(0, 500) : null };
+        return { ...job, account_label: tg?.telegram_username ? "@" + String(tg.telegram_username).replace(/^@/, "") : (profile?.email || "Akun tidak diketahui"), display_name: profile?.display_name || "", charged_amount_idr: totals.charged, refunded_amount_idr: totals.refunded, refund_status, result_url: ["posbot", "kupe_sml"].includes(String(job.provider || "")) ? "/api/admin/monitoring/media?job_id=" + encodeURIComponent(String(job.id)) + "&kind=result" : (typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null), error_message: job.error_message ? String(job.error_message).replace(/https?:\/\/\S+/g, "").replace(/(api[_-]?key|token|secret)(\s*[:=]\s*)\S+/ig, "$1$2[disembunyikan]").replace(/posbot|sml/ig, "layanan").slice(0, 500) : null };
       });
       return NextResponse.json({ ok: true, activities }, { headers: { "Cache-Control": "no-store" } });
     }
