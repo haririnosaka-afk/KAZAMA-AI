@@ -181,7 +181,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ ok: false, error: "Pilih pelanggan yang valid." }, { status: 400 });
       }
       const { data: jobs, error } = await db.from("generation_jobs")
-        .select("id,user_id,provider,model,status,source,prompt,reference_files,created_at,duration_seconds,result_url")
+        .select("id,user_id,provider,model,status,source,prompt,reference_files,created_at,duration_seconds,customer_price_idr,result_url")
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(100);
@@ -212,6 +212,7 @@ export async function GET(req: NextRequest) {
           prompt: String(job.prompt || ""),
           created_at: String(job.created_at || ""),
           duration_seconds: Number(job.duration_seconds || 0),
+          customer_price_idr: Number(job.customer_price_idr || 0),
           result_url: [ "posbot", "kupe_sml" ].includes(String(job.provider || ""))
             ? "/api/admin/monitoring/media?job_id=" + encodeURIComponent(String(job.id)) + "&kind=result"
             : (typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null),

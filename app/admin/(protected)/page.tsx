@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 type User = { id: string; email: string; display_name: string; balance: number; created_at: string; account_type: string; label: string; detail: string; is_admin: boolean };
 type Activity = { id: string; account_label: string; model: string; status: string; source: string; created_at: string; duration_seconds: number; customer_price_idr: number; charged_amount_idr: number; refunded_amount_idr: number; refund_status: string; error_message?: string | null; result_url?: string | null };
 type CustomerMedia = { kind: string; name: string; available: boolean; url: string | null };
-type CustomerActivity = { id: string; model: string; status: string; source: string; prompt: string; created_at: string; duration_seconds: number; result_url: string | null; media: CustomerMedia[] };
+type CustomerActivity = { id: string; model: string; status: string; source: string; prompt: string; created_at: string; duration_seconds: number; customer_price_idr: number; result_url: string | null; media: CustomerMedia[] };
 type Ticket = { id: string; user_id: string; email: string; subject: string; message: string; category: string; status: string; admin_reply?: string | null; created_at: string };
 type LedgerEntry = { id: string; user_id: string; account_label: string; email: string; amount_idr: number; entry_type: string; reference_id: string | null; note: string | null; created_at: string };
 type AdminAudit = { id: string; admin_label: string; action: string; target_type: string; target_id: string | null; description: string | null; before_value: any; after_value: any; created_at: string };
@@ -242,6 +242,10 @@ export default function AdminDashboardPage() {
         <article key={job.id} style={{ borderTop: "1px solid var(--border)", padding: "16px 0" }}>
           <strong>{job.model} · {String(job.status).toUpperCase()}</strong>
           <p className="notice">{date(job.created_at)} · {job.source === "telegram" ? "Telegram" : "Website"}</p>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", margin: "10px 0 14px", padding: "12px 14px", border: "1px solid var(--border)", borderRadius: 10 }}>
+            <div><div className="eyebrow">HARGA GENERATE PELANGGAN</div><strong style={{ fontSize: 22, color: "var(--foreground)" }}>{money(job.customer_price_idr)}</strong></div>
+            <span className="notice">Durasi: {Number(job.duration_seconds || 0)} detik</span>
+          </div>
           <h3>Bahan yang dimasukkan</h3>
           {job.media.length === 0 ? <p className="notice">Tidak menggunakan foto, video, atau audio referensi.</p> : job.media.map((file, index) => (
             <div key={job.id + "-" + file.kind + "-" + index} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 10, margin: "8px 0" }}>
