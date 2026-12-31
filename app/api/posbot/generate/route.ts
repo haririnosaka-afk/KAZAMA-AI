@@ -139,7 +139,12 @@ export async function GET(req:NextRequest){
  const {data:job,error}=await db.from("generation_jobs").select("id,provider_job_id,provider_task_id,model,status,result_url,user_id,source,reference_files,generation_options,created_at,error_message,token_reference,request_idempotency_key,duration_seconds").eq("id",id).eq("user_id",user.id).eq("provider","posbot").maybeSingle();
  if(error||!job)return NextResponse.json({ok:false,error:"Tugas tidak ditemukan."},{status:404});
  if(job.status==="succeeded"&&job.result_url){await deliverTelegramVideo(db,job,job.result_url);const {data:latest}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();const latestOptions=latest?.generation_options||{};return NextResponse.json({ok:true,job:{id:job.id,status:"succeeded",progress:100,url:new URL(internalVideoResultUrl(job.id),req.nextUrl.origin).toString(),telegram_video_sent:Boolean(latestOptions._kazama_telegram_video_sent_at),telegram_result_link_sent:Boolean(latestOptions._kazama_telegram_large_link_sent_at),telegram_delivery_method:String(latestOptions._kazama_telegram_delivery_method||''),telegram_video_delivery_pending:Boolean(latestOptions._kazama_telegram_delivery_claimed_at&&!latestOptions._kazama_telegram_video_sent_at&&!latestOptions._kazama_telegram_large_link_sent_at)}});}
-  if(job.status==="submission_unknown"&&!job.provider_job_id&&!job.provider_task_id)return NextResponse.json({ok:true,job:{id:job.id,status:"processing",progress:Number(job.generation_options?.progress||20),pending_confirmation:true}});if(job.status==="failed"){
+  const providerTaskId=String(job.provider_job_id||job.provider_task_id||"").trim();
+  if(!providerTaskId){
+   const waiting=["submitted","submission_unknown","queued","processing"].includes(String(job.status||"").toLowerCase());
+   if(waiting)return NextResponse.json({ok:true,job:{id:job.id,status:"processing",progress:Number(job.generation_options?.progress||10),pending_confirmation:true,submission_state:"awaiting_provider_task_id"}});
+  }
+  if(job.status==="failed"){
   const reference=String(job.token_reference||("posbot-"+job.user_id+"-"+String(job.request_idempotency_key||"")));
   if(reference){
    const {data:charge}=await db.from("rupiah_ledger").select("id").eq("user_id",job.user_id).eq("reference_id",reference).eq("entry_type","generate_charge").maybeSingle();
@@ -152,7 +157,7 @@ export async function GET(req:NextRequest){
   return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:"Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis."}});
 }
  try{
-  const remote=await fetchProviderStatus(String(job.provider_job_id||job.provider_task_id||""));
+  const remote=await fetchProviderStatus(providerTaskId);
   const status=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||remote.job?.status||remote.data?.job?.status||"processing").toLowerCase();
   const done=["completed","complete","done","success","succeeded","finished"].includes(status);
   const failed=["failed","error","cancelled","canceled","rejected","blocked"].includes(status);
