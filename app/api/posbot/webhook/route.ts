@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
 
   let body: any = {};
   try { body = await req.json(); } catch {}
-  let jobId = String(body.job_id || body.job_code || body.task_id || body.id || body.data?.job_id || "");
+  let jobId = String(body.job_id || body.job_code || body.task_id || body.task_code || body.id || body.data?.job_id || body.data?.job_code || body.data?.task_id || body.data?.task_code || body.data?.id || body.job?.id || body.task?.id || body.data?.job?.id || body.data?.task?.id || "");
   const kazamaJobId = String(req.nextUrl.searchParams.get("kazama_job_id") || "");
   if (!jobId && !kazamaJobId) return NextResponse.json({ ok: false, error: "Missing job reference" }, { status: 400 });
 
