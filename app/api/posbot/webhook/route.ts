@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
 
   let body: any = {};
   try { body = await req.json(); } catch {}
-  let jobId = String(body.job_id || body.job_code || body.task_id || body.id || body.data?.job_id || "");
+  let jobId = String(body.job_id || body.job_code || body.task_id || body.task_code || body.id || body.data?.job_id || body.data?.job_code || body.data?.task_id || body.data?.task_code || body.data?.id || body.job?.id || body.task?.id || body.data?.job?.id || body.data?.task?.id || "");
   const kazamaJobId = String(req.nextUrl.searchParams.get("kazama_job_id") || "");
   if (!jobId && !kazamaJobId) return NextResponse.json({ ok: false, error: "Missing job reference" }, { status: 400 });
 
@@ -70,6 +70,22 @@ export async function POST(req: NextRequest) {
     if (!matchedJob) return NextResponse.json({ ok: false, error: "Task not found" }, { status: 404 });
     jobId = jobId || String(matchedJob.provider_job_id || "");
     if (!jobId) return NextResponse.json({ ok: true, received: true, status: "waiting_for_task_id" }, { status: 202 });
+
+    // Persist the provider task ID as soon as the callback identifies it.
+    // The browser/Telegram status endpoint relies on this field to resume polling
+    // after an ambiguous submit response or a server restart.
+    const knownTaskId = String(matchedJob.provider_job_id || "").trim();
+    if (!knownTaskId) {
+      const { error: linkError } = await db.from("generation_jobs")
+        .update({ provider_job_id: jobId, updated_at: new Date().toISOString() })
+        .eq("id", matchedJob.id).eq("user_id", matchedJob.user_id)
+        .is("provider_job_id", null);
+      if (linkError) throw linkError;
+      matchedJob.provider_job_id = jobId;
+    } else if (knownTaskId !== jobId) {
+      console.warn("[KAZAMA] Callback task ID mismatch", { jobId: matchedJob.id });
+      return NextResponse.json({ ok: false, error: "Task reference mismatch" }, { status: 409 });
+    }
 
     const remote = await providerJob(jobId).catch(() => body);
     const rawStatus = remote.status || remote.data?.status || remote.job?.status || body.status || body.data?.status || "";

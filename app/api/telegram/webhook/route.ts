@@ -509,6 +509,28 @@ async function saveFlow(telegramId: number, chatId: number, flow: Flow | null) {
   }
 }
 
+async function claimMonitorResume(telegramId: number, chatId: number, expectedJobId: string): Promise<boolean> {
+  const db = dbAdmin();
+  const { data, error } = await db.from("telegram_video_sessions")
+    .select("pending_action").eq("telegram_user_id", telegramId).maybeSingle();
+  if (error) throw error;
+  const raw = String(data?.pending_action || "");
+  if (!raw) return false;
+  let flow: any;
+  try { flow = JSON.parse(raw); } catch { return false; }
+  if (!flow || !["posbot", "kupe_sml"].includes(String(flow.provider || "")) ||
+      flow.step !== "generating" || String(flow.job_id || "") !== expectedJobId) return false;
+  const lastResume = Number(flow.monitor_resume_at || 0);
+  if (Date.now() - lastResume < 45000) return false;
+  const claimed = { ...flow, monitor_resume_at: Date.now() };
+  const { data: updated, error: updateError } = await db.from("telegram_video_sessions")
+    .update({ pending_action: JSON.stringify(claimed), telegram_chat_id: chatId })
+    .eq("telegram_user_id", telegramId).eq("pending_action", raw)
+    .select("telegram_user_id").maybeSingle();
+  if (updateError) throw updateError;
+  return Boolean(updated);
+}
+
 async function claimPosbotGeneration(telegramId: number, chatId: number): Promise<any | null> {
   const db = dbAdmin();
   const { data, error } = await db.from("telegram_video_sessions")
@@ -2057,9 +2079,14 @@ export async function POST(req: NextRequest) {
             // Renew the monitor lease instead of stopping after 30 minutes.
             // Long renders and persistence recovery must remain monitored until
             // the job reaches a terminal state or the user explicitly cancels it.
-            if(Date.now()-monitorStarted>=30*60*1000){
-              await saveFlow(callbackTelegramId,chatId,{...activeFlow,monitor_started_at:Date.now()}).catch(()=>{});
-            }
+            // Refresh the resume lease on every monitor cycle. Repeated /start messages
+             // cannot spawn parallel monitor chains; a crashed chain can be resumed
+             // after its lease expires.
+             await saveFlow(callbackTelegramId,chatId,{
+               ...activeFlow,
+               monitor_resume_at:Date.now(),
+               ...(Date.now()-monitorStarted>=30*60*1000?{monitor_started_at:Date.now()}: {})
+             }).catch(()=>{});
             await new Promise(resolve=>setTimeout(resolve,15000));
             const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
             const nextUpdate={callback_query:{id:"kazama-auto-"+crypto.randomUUID(),data:monitorAction,from:callback.from||{},message:{message_id:callbackMessageId,chat:{id:chatId,type:"private"}}}};
@@ -2250,30 +2277,33 @@ export async function POST(req: NextRequest) {
             { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: checkAction }]] }
           );
           const monitorMessageId = Number(activeFlow.progress_message_id || progressMessage?.result?.message_id || 0);
-          // Reattach the existing job to the durable callback monitor after /start.
-          // This does not submit a new generation or charge the customer.
-          after(async () => {
-            const secret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
-            const resumedUpdate = {
-              callback_query: {
-                id: "kazama-resume-" + crypto.randomUUID(),
-                data: checkAction,
-                from: message.from || {},
-                message: { message_id: monitorMessageId, chat: { id: chatId, type: "private" } }
+          // Compare-and-swap a short resume lease so repeated /start messages do
+          // not launch parallel monitor chains for the same generation.
+          const shouldResumeMonitor = await claimMonitorResume(telegramId, chatId, String(activeFlow.job_id || ""));
+          if (shouldResumeMonitor) {
+            after(async () => {
+              const secret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
+              const resumedUpdate = {
+                callback_query: {
+                  id: "kazama-resume-" + crypto.randomUUID(),
+                  data: checkAction,
+                  from: message.from || {},
+                  message: { message_id: monitorMessageId, chat: { id: chatId, type: "private" } }
+                }
+              };
+              try {
+                await fetch(origin + "/api/telegram/webhook", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "x-telegram-bot-api-secret-token": secret },
+                  body: JSON.stringify(resumedUpdate),
+                  cache: "no-store",
+                  signal: AbortSignal.timeout(15000)
+                });
+              } catch (error) {
+                console.warn("[KAZAMA TELEGRAM] monitor resume could not be queued.", { errorName: error instanceof Error ? error.name : "UnknownError" });
               }
-            };
-            try {
-              await fetch(origin + "/api/telegram/webhook", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "x-telegram-bot-api-secret-token": secret },
-                body: JSON.stringify(resumedUpdate),
-                cache: "no-store",
-                signal: AbortSignal.timeout(15000)
-              });
-            } catch (error) {
-              console.warn("[KAZAMA TELEGRAM] monitor resume could not be queued.", { errorName: error instanceof Error ? error.name : "UnknownError" });
-            }
-          });
+            });
+          }
         } else {
           // A fresh /start should bring the menu to the bottom of the chat
           // without leaving multiple stale menu messages behind.
