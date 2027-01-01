@@ -290,8 +290,8 @@ export async function POST(req: NextRequest) {
       const [{ data: capabilities }, { data: allowed }] = await Promise.all([getUnifiedVideoCapabilities(), getUnifiedVideoAllowedModels()]);
       const capabilityRows = Array.isArray(capabilities) ? capabilities : Array.isArray(capabilities?.data) ? capabilities.data : Array.isArray(capabilities?.models) ? capabilities.models : Array.isArray(capabilities?.data?.models) ? capabilities.data.models : Array.isArray(capabilities?.result?.models) ? capabilities.result.models : [];
       const allowedRows = Array.isArray(allowed) ? allowed : Array.isArray(allowed?.data) ? allowed.data : Array.isArray(allowed?.models) ? allowed.models : Array.isArray(allowed?.data?.models) ? allowed.data.models : Array.isArray(allowed?.result?.models) ? allowed.result.models : [];
-      unifiedCapability = capabilityRows.find((item: any) => String(item?.id) === model.apiType);
-      const permitted = allowedRows.some((item: any) => String(typeof item === "string" ? item : item?.id) === model.apiType);
+      unifiedCapability = capabilityRows.find((item: any) => String(item?.id || item?.model || item?.model_id) === model.apiType);
+      const permitted = allowedRows.some((item: any) => String(typeof item === "string" ? item : item?.id || item?.model || item?.model_id) === model.apiType);
       if (!unifiedCapability || !permitted || !Array.isArray(unifiedCapability.durations) || !unifiedCapability.durations.map(Number).includes(duration) ||
           !Array.isArray(unifiedCapability.resolutions) || !unifiedCapability.resolutions.map(String).includes(resolution)) {
         throw new Error("Model atau spesifikasi tidak tersedia untuk akun.");
