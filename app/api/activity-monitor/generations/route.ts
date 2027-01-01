@@ -428,9 +428,16 @@ export async function POST(request: NextRequest) {
       .not("generation_options->>provider_result_url", "is", null)
       .neq("generation_options->>provider_result_url", "")
       .order("updated_at", { ascending: true })
-      .limit(1);
+      .limit(20);
     if (persistenceQueryError) throw new Error("Syln recovery queue unavailable");
-    const recoveryJob = persistenceJobs?.[0];
+    // Expired upstream links must not be hammered every minute. Keep retrying
+    // with bounded exponential backoff while allowing newer recoverable jobs
+    // to move through the queue.
+    const recoveryNow = Date.now();
+    const recoveryJob = (persistenceJobs || []).find((candidate: any) => {
+      const nextAttempt = Date.parse(String(candidate.generation_options?.persistence_next_attempt_at || ""));
+      return !Number.isFinite(nextAttempt) || nextAttempt <= recoveryNow;
+    });
     if (recoveryJob) {
       checked++;
       const recoveryOptions = recoveryJob.generation_options && typeof recoveryJob.generation_options === "object" && !Array.isArray(recoveryJob.generation_options)
@@ -467,7 +474,8 @@ export async function POST(request: NextRequest) {
           _kazama_syln_saved_at: savedAt,
           _kazama_web_ready_at: savedAt,
           result_persistence_pending: false,
-          persistence_last_error: null
+          persistence_last_error: null,
+          persistence_next_attempt_at: null
         };
         const resultUrl = recoveryJob.provider === "kupe_sml"
           ? "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(recoveryJob.id)
@@ -490,12 +498,16 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (recoveryError) {
+        const retryCount = Number(recoveryOptions.persistence_retry_count || 0) + 1;
+        const attemptedAt = Date.now();
+        const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60 * 1000 * (2 ** Math.min(retryCount - 1, 8)));
         const retryOptions = {
           ...recoveryOptions,
           result_persistence_pending: true,
-          persistence_retry_count: Number(recoveryOptions.persistence_retry_count || 0) + 1,
+          persistence_retry_count: retryCount,
           persistence_last_error: safePersistenceError(recoveryError),
-          persistence_last_attempt_at: new Date().toISOString()
+          persistence_last_attempt_at: new Date(attemptedAt).toISOString(),
+          persistence_next_attempt_at: new Date(attemptedAt + retryDelayMs).toISOString()
         };
         await db.from("generation_jobs")
           .update({ generation_options: retryOptions, updated_at: new Date().toISOString() })
