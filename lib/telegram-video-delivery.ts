@@ -376,7 +376,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     const failureCount = Math.max(0, Number(options._kazama_telegram_delivery_failures || 0)) + 1;
     const baseDelayMs = sourceHttpStatus === 404 ? 15 * 60 * 1000 : 5 * 60 * 1000;
     const retryDelayMs = Math.min(6 * 60 * 60 * 1000, baseDelayMs * (2 ** Math.min(5, failureCount - 1)));
-    const terminalSourceFailure = sourceHttpStatus === 404 || sourceHttpStatus === 410 || (sourceHttpStatus === 403 && failureCount >= 3);
+    const terminalSourceFailure = sourceHttpStatus === 404 || sourceHttpStatus === 410 || ([401, 403].includes(sourceHttpStatus) && failureCount >= 3);
     const failedOptions = {
       ...options,
       _kazama_telegram_delivery_claimed_at: null,
