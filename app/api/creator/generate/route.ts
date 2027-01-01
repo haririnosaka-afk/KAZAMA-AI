@@ -449,7 +449,21 @@ export async function GET(req: NextRequest) {
         remoteId = String(receipt?.remote_id || receipt?.task_id || receipt?.data?.remote_id || receipt?.data?.task_id || "");
         const receiptStatus = String(receipt?.receipt_status || receipt?.status || "").toLowerCase();
         if (remoteId) await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", generation_options: { ...options, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
-        else return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true, next_action: String(receipt?.next_action || "") } });
+        else {
+          const billing = String(receipt?.billing_status || receipt?.data?.billing_status || "").toLowerCase();
+          if (["rejected", "failed", "error"].includes(receiptStatus) && ["not_charged", "refunded"].includes(billing)) {
+            const reason = "Video tidak dapat diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
+            const { data: transition, error: transitionError } = await db.from("generation_jobs").update({ status: "failed", error_message: reason, generation_options: { ...options, unified_receipt_status: receiptStatus, unified_billing_status: billing }, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)").select("token_reference").maybeSingle();
+            if (transitionError) throw transitionError;
+            if (transition?.token_reference) {
+              const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
+              if (refundError) console.error("[KAZAMA] Creator receipt refund needs review", { errorCode: refundError.code || "DatabaseError" });
+            }
+            await cleanupInputs(db, job.reference_files);
+            return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
+          }
+          return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true, next_action: String(receipt?.next_action || "") } });
+        }
       }
       if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
       const taskResponse = await getUnifiedVideoTask(remoteId);
