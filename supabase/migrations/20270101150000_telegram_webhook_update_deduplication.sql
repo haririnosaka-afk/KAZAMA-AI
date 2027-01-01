@@ -11,4 +11,4 @@ revoke all on table public.telegram_webhook_updates from anon, authenticated;
 grant all on table public.telegram_webhook_updates to service_role;
 
 comment on table public.telegram_webhook_updates is
-  'Persistent Telegram webhook update deduplication. Rows are pruned by the webhook after 30 days.';
+  'Persistent Telegram webhook update deduplication records.';
