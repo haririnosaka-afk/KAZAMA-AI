@@ -259,7 +259,7 @@ export async function POST(request: NextRequest) {
         const bytes = await video.arrayBuffer();
         if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_INVALID");
         const contentType = String(video.headers.get("content-type") || "video/mp4").split(";")[0];
-        if (!/^video\\//i.test(contentType) && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
+        if (!contentType.toLowerCase().startsWith("video/") && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
         const saved = options.syln_result_path ? { path: options.syln_result_path, contentType: options.syln_result_content_type || contentType, size: options.syln_result_size || bytes.byteLength } : await storeSylnVideo(job.id, bytes, contentType);
         const finishedAt = new Date().toISOString();
         const nextOptions = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: finishedAt, unified_task_status: status };
