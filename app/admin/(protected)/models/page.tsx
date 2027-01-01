@@ -82,9 +82,9 @@ export default function AdminModelsPage() {
       <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
         <h2>Daftar model</h2><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="button secondary" type="button" onClick={()=>void checkCapabilities()} disabled={checking||loading||!!busy}>{checking?"Memeriksa...":"Periksa Akses & Spesifikasi"}</button><button className="button secondary" type="button" onClick={()=>void refresh()} disabled={loading||!!busy}>Muat ulang</button></div>
       </div>
-      {loading?<p className="notice">Memuat daftar model...</p>:domains.map(domain=>{
-        const group=models.filter(m=>m.domain===domain);
-        return <div key={domain} style={{display:"grid",gap:14,marginTop:20}}>
+      {loading?<p className="notice">Memuat daftar model...</p>:providers.map(provider=>{
+        const group=models.filter(m=>m.provider===provider);
+        return <div key={provider} style={{display:"grid",gap:14,marginTop:20}}>
           <h3>{provider} · {group.length} model</h3>
           {group.map((model,index)=><div key={model.id} style={{borderTop:"1px solid var(--border)",paddingTop:14,display:"grid",gap:10}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
