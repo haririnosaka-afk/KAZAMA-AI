@@ -56,7 +56,7 @@ function outputUrl(payload: any) {
 function safePersistenceError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error || "UnknownError");
   // These labels are internal diagnostics only; never return them in customer-facing APIs.
-  const http = /^PROVIDER_HTTP_(\\d{3})$/.exec(message);
+  const http = /^PROVIDER_HTTP_(\d{3})$/.exec(message);
   if (http) {
     const status = Number(http[1]);
     if (status === 401 || status === 403) return "Sumber video menolak akses; tautan mungkin kedaluwarsa (HTTP " + status + ").";
