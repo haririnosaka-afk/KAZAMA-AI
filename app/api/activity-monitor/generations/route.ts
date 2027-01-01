@@ -55,6 +55,16 @@ function outputUrl(payload: any) {
 }
 function safePersistenceError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error || "UnknownError");
+  // These labels are internal diagnostics only; never return them in customer-facing APIs.
+  const http = /^PROVIDER_HTTP_(\\d{3})$/.exec(message);
+  if (http) {
+    const status = Number(http[1]);
+    if (status === 401 || status === 403) return "Sumber video menolak akses; tautan mungkin kedaluwarsa (HTTP " + status + ").";
+    if (status === 404 || status === 410) return "Sumber video sudah tidak tersedia (HTTP " + status + ").";
+    return "Sumber video gagal diambil (HTTP " + status + ").";
+  }
+  if (message.startsWith("PROVIDER_CONTENT_TYPE_")) return "Sumber hasil bukan berkas video; tipe konten tidak sesuai.";
+  if (message === "PROVIDER_EMPTY_BODY") return "Sumber hasil mengembalikan berkas kosong.";
   if (/provider video download timeout/i.test(message)) return "Pengambilan video dari sumber hasil render mengalami timeout.";
   if (/syln upload timeout/i.test(message)) return "Upload video ke penyimpanan Syln mengalami timeout.";
   if (/timeout|abort/i.test(message)) return "Timeout saat mengambil atau menyimpan berkas video.";
