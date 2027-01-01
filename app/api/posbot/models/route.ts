@@ -49,24 +49,29 @@ export async function GET() {
   const unifiedModels=CREATOR_MODELS.filter(model=>model.transport==="unified").flatMap(model=>{
     const enabled=visibilityRows.get("sml:"+model.id)===true;
     if(!enabled)return [];
-    return model.qualities.flatMap(quality=>{
+    const configured=model.qualities.map(quality=>{
       const key="sml:"+model.id+":"+quality;
       const price=priceOverrides.get(key);
       const cost=providerCosts.get(key);
-      if(!Number.isSafeInteger(price)||Number(price)<=0||!Number.isSafeInteger(cost)||Number(cost)<=0)return [];
-      const display=displayNames.get("sml:"+model.id)||model.label;
-      return [{
-        id:model.id, model_key:model.id, name:display+" · "+quality, category:"Creator Video",
-        resolution:quality, resolution_options:[quality], price_by_resolution:{[quality]:Number(price)},
-        max_images:model.maxImages, max_videos:model.maxVideos, max_audio:model.maxAudios,
-        min_images:Number(model.minImages||0), min_videos:0, aspect_ratios:[...model.aspectRatios],
-        duration_options:[...model.durations], fps_options:[], max_prompt_length:model.promptMax,
-        required_inputs:["prompt"], optional_inputs:["images","videos","audios","aspect_ratio","duration","resolution"],
-        modes:["t2v","i2v","r2v"], duration:model.defaultDuration,
-        price_idr:Number(price), customer_credits:Number(price), status:"ready", prompt_max:model.promptMax,
-        available:true, sort_order:1000+CREATOR_MODELS.indexOf(model)
-      }];
-    });
+      return Number.isSafeInteger(price)&&Number(price)>0&&Number.isSafeInteger(cost)&&Number(cost)>0
+        ? {quality,price:Number(price),cost:Number(cost)} : null;
+    }).filter((item):item is {quality:string;price:number;cost:number}=>Boolean(item));
+    if(!configured.length)return [];
+    const priceByResolution=Object.fromEntries(configured.map(item=>[item.quality,item.price]));
+    const lowestPrice=Math.min(...configured.map(item=>item.price));
+    const display=displayNames.get("sml:"+model.id)||model.label;
+    return [{
+      id:model.id, model_key:model.id, name:display, category:"Creator Video",
+      resolution_options:configured.map(item=>item.quality), quality_options:configured.map(item=>item.quality),
+      price_by_resolution:priceByResolution, default_resolution:model.defaultQuality,
+      max_images:model.maxImages, max_videos:model.maxVideos, max_audio:model.maxAudios,
+      min_images:Number(model.minImages||0), min_videos:0, aspect_ratios:[...model.aspectRatios],
+      duration_options:[...model.durations], fps_options:[], max_prompt_length:model.promptMax,
+      required_inputs:["prompt"], optional_inputs:["images","videos","audios","aspect_ratio","duration","resolution"],
+      modes:["t2v","i2v","r2v"], duration:model.defaultDuration,
+      price_idr:lowestPrice, customer_credits:lowestPrice, status:"ready", prompt_max:model.promptMax,
+      available:true, sort_order:1000+CREATOR_MODELS.indexOf(model)
+    }];
   });
   const models=[...legacyModels,...unifiedModels].sort((a,b)=>a.price_idr-b.price_idr||a.sort_order-b.sort_order);
   return NextResponse.json({ok:true,models,status_mode:"submit-time"}, {headers:{"Cache-Control":"no-store"}});
