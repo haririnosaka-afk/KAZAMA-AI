@@ -362,6 +362,68 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Recover completed legacy jobs whose provider output was captured but whose
+    // canonical Syln object was never confirmed. Process one per scheduler cycle
+    // to bound runtime and avoid re-polling or re-submitting paid generations.
+    const { data: persistenceJobs, error: persistenceQueryError } = await db.from("generation_jobs")
+      .select("id,user_id,provider,status,result_url,model,source,reference_files,generation_options")
+      .in("provider", ["kupe_sml", "posbot"])
+      .eq("status", "succeeded")
+      .is("generation_options->>syln_result_path", null)
+      .not("generation_options->>provider_result_url", "is", null)
+      .order("updated_at", { ascending: true })
+      .limit(1);
+    if (persistenceQueryError) throw new Error("Syln recovery queue unavailable");
+    const recoveryJob = persistenceJobs?.[0];
+    if (recoveryJob) {
+      checked++;
+      const recoveryOptions = recoveryJob.generation_options && typeof recoveryJob.generation_options === "object" && !Array.isArray(recoveryJob.generation_options)
+        ? recoveryJob.generation_options : {};
+      const sourceUrl = String(recoveryOptions.provider_result_url || "");
+      try {
+        const saved = await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
+        const savedAt = new Date().toISOString();
+        const nextOptions = {
+          ...recoveryOptions,
+          syln_result_path: saved.path,
+          syln_result_content_type: saved.contentType,
+          syln_result_size: saved.size,
+          _kazama_syln_saved_at: savedAt,
+          _kazama_web_ready_at: savedAt,
+          result_persistence_pending: false,
+          persistence_last_error: null
+        };
+        const resultUrl = String(recoveryJob.result_url || (
+          recoveryJob.provider === "kupe_sml"
+            ? "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(recoveryJob.id)
+            : "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(recoveryJob.id)
+        ));
+        const { data: persisted, error: persistError } = await db.from("generation_jobs")
+          .update({ generation_options: nextOptions, result_url: resultUrl, updated_at: savedAt })
+          .eq("id", recoveryJob.id)
+          .eq("status", "succeeded")
+          .is("generation_options->>syln_result_path", null)
+          .select("id")
+          .maybeSingle();
+        if (persistError) throw persistError;
+        if (persisted?.id) {
+          if (recoveryJob.provider === "kupe_sml") {
+            await deliverSmlTelegramVideo(db, { ...recoveryJob, result_url: resultUrl, generation_options: nextOptions }).catch(() => false);
+          } else {
+            await deliverTelegramVideo(db, { ...recoveryJob, result_url: resultUrl, generation_options: nextOptions }, resultUrl).catch(() => false);
+          }
+          await cleanupProviderInputFiles(db, recoveryJob.reference_files);
+          completed++;
+        }
+      } catch (recoveryError) {
+        console.error("[KAZAMA] Syln result recovery deferred", {
+          jobId: recoveryJob.id,
+          errorName: recoveryError instanceof Error ? recoveryError.name : "UnknownError"
+        });
+        deferred++;
+      }
+    }
+
     return NextResponse.json({ ok: true, checked, completed, failed, deferred, checked_at: new Date().toISOString() }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ ok: false, error: "Pemantauan pekerjaan belum dapat dijalankan." }, { status: 503 });
