@@ -1,5 +1,5 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
-import { internalVideoResultUrl, storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+import { internalVideoResultUrl, storeRemoteVideoInSyln, verifySylnVideoObject } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
@@ -201,10 +201,12 @@ export async function GET(req:NextRequest){
   const expired=false;
   if(failed||expired){
    const reason=failed?"Video tidak berhasil diproses oleh layanan.":"Proses video melewati batas waktu. Silakan coba kembali.";
-   const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status},updated_at:new Date(now).toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("token_reference").maybeSingle();
+   const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status},updated_at:new Date(now).toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("id,token_reference").maybeSingle();
    if(transitionError)throw transitionError;
-   const ref=String(transition?.token_reference||job.token_reference||("posbot-"+job.user_id+"-"+String(job.request_idempotency_key||"")));
-   if(ref){const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(refundError)console.error("[KAZAMA] Background refund needs review", { errorName: refundError.code || "DatabaseError" });else await db.from("generation_jobs").update({token_reference:ref,wallet_settled_at:new Date().toISOString()}).eq("id",job.id).eq("user_id",user.id);}
+   if(transition?.id){
+    const ref=String(transition.token_reference||job.token_reference||("posbot-"+job.user_id+"-"+String(job.request_idempotency_key||"")));
+    if(ref){const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:user.id,p_reference_id:ref,p_reason:"Pengembalian biaya generate video"});if(refundError)console.error("[KAZAMA] Background refund needs review", { errorName: refundError.code || "DatabaseError" });else await db.from("generation_jobs").update({token_reference:ref,wallet_settled_at:new Date().toISOString()}).eq("id",job.id).eq("user_id",user.id);}
+   }
    await cleanupPosbotReferences(db,job.reference_files);
    return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:reason}});
   }
@@ -213,7 +215,9 @@ export async function GET(req:NextRequest){
   let completedInSyln=false;
   if(reportedDone){
    try{
-    const saved=options.syln_result_path?{path:options.syln_result_path,contentType:options.syln_result_content_type||"video/mp4",size:options.syln_result_size||0}:await storeRemoteVideoInSyln(job.id,url);
+    const existingPath=String(options.syln_result_path||"");
+    const existingReadable=existingPath?await verifySylnVideoObject(existingPath):false;
+    const saved=existingReadable?{path:existingPath,contentType:options.syln_result_content_type||"video/mp4",size:options.syln_result_size||0}:await storeRemoteVideoInSyln(job.id,url);
     const savedAt=new Date(now).toISOString();
     newOptions={...newOptions,_kazama_web_ready_at:savedAt,provider_result_url:url,syln_result_path:saved.path,syln_result_content_type:saved.contentType,syln_result_size:saved.size,result_storage_path:null,result_persistence_pending:false,progress:100,progress_source:"provider"};
     storedResultUrl=url;
@@ -224,8 +228,15 @@ export async function GET(req:NextRequest){
    }
   }
   const update:any={status:completedInSyln?"succeeded":"processing",result_url:reportedDone?url:null,error_message:null,generation_options:newOptions,updated_at:new Date(now).toISOString()};
-  const {error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id);
+  const {data:updatedJob,error:updateError}=await db.from("generation_jobs").update(update).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("id").maybeSingle();
   if(updateError)throw updateError;
+  if(!updatedJob?.id){
+   const {data:currentJob,error:currentJobError}=await db.from("generation_jobs").select("status,result_url,generation_options").eq("id",job.id).eq("user_id",user.id).maybeSingle();
+   if(currentJobError)throw currentJobError;
+   if(currentJob?.status==="failed")return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:"Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis."}});
+   if(currentJob?.status==="succeeded"&&currentJob.result_url)return NextResponse.json({ok:true,job:{id:job.id,status:"succeeded",progress:100,url:new URL(internalVideoResultUrl(job.id),req.nextUrl.origin).toString()}});
+   return NextResponse.json({ok:true,job:{id:job.id,status:"processing",progress:99,storage_pending:true}});
+  }
   if(completedInSyln){job.generation_options=newOptions;await cleanupPosbotReferences(db,job.reference_files);await deliverTelegramVideo(db,job,storedResultUrl||url);}
   const {data:latestMeta}=await db.from("generation_jobs").select("generation_options").eq("id",job.id).maybeSingle();
   const telegramVideoSent=Boolean(latestMeta?.generation_options?._kazama_telegram_video_sent_at);

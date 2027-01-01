@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
 import { verifyVideoShareToken } from "@/lib/video-share-token";
-import { presignSylnGetUrl, readSylnVideo, storeSylnVideo } from "@/lib/video-result-storage";
+import { presignSylnGetUrl, readSylnVideo, readBoundedVideoResponse, storeSylnVideo, verifySylnVideoObject } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -150,7 +150,7 @@ export async function GET(req: NextRequest) {
     const sylnPath = String(job.generation_options?.syln_result_path || "");
     if (sylnPath) {
       if (!sylnPath.startsWith("results/" + id + "/")) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
-      if (req.nextUrl.searchParams.get("download") !== "1") {
+      if (req.nextUrl.searchParams.get("download") !== "1" && await verifySylnVideoObject(sylnPath)) {
         const signedUrl = presignSylnGetUrl(sylnPath, 300);
         const response = NextResponse.redirect(signedUrl, 307);
         response.headers.set("Cache-Control", "private, no-store, max-age=0");
@@ -177,7 +177,7 @@ export async function GET(req: NextRequest) {
     if (legacyPath) {
       const { data: legacy, error: legacyError } = await db.storage.from("universeai-results").download(legacyPath);
       if (legacyError || !legacy) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
-      const bytes = await legacy.arrayBuffer();
+      const bytes = await readBoundedVideoResponse(new Response(legacy.stream(), { headers: { "content-length": String(legacy.size), "content-type": legacy.type || "video/mp4" } }), 300 * 1024 * 1024);
       if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) {
         return NextResponse.json({ ok: false, error: "Hasil video belum dapat dipindahkan ke penyimpanan utama." }, { status: 503 });
       }

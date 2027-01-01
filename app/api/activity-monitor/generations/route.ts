@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { timingSafeEqual } from "node:crypto";
-import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 import { recoverUnifiedVideoReceipt, getUnifiedVideoTask, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
-import { readBoundedVideoResponse, storeSylnVideo } from "@/lib/video-result-storage";
+import { readBoundedVideoResponse, storeRemoteVideoInSyln, storeSylnVideo, verifySylnVideoObject } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 
@@ -220,8 +220,10 @@ export async function POST(request: NextRequest) {
 
         let stored: any;
         try {
-          stored = options.syln_result_path
-            ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
+          const existingPath = String(options.syln_result_path || "");
+          const existingReadable = existingPath ? await verifySylnVideoObject(existingPath) : false;
+          stored = existingReadable
+            ? { path: existingPath, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
             : await storeRemoteVideoInSyln(String(job.id), url);
         } catch (storageError) {
           const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options), progress: 99, progress_source: "provider", provider_completed_at: options.provider_completed_at || now };
@@ -324,7 +326,9 @@ export async function POST(request: NextRequest) {
         const bytes = await readBoundedVideoResponse(video, 300 * 1024 * 1024);
         const contentType = String(video.headers.get("content-type") || "video/mp4").split(";")[0];
         if (!contentType.toLowerCase().startsWith("video/") && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
-        const saved = options.syln_result_path ? { path: options.syln_result_path, contentType: options.syln_result_content_type || contentType, size: options.syln_result_size || bytes.byteLength } : await storeSylnVideo(job.id, bytes, contentType);
+        const existingPath = String(options.syln_result_path || "");
+        const existingReadable = existingPath ? await verifySylnVideoObject(existingPath) : false;
+        const saved = existingReadable ? { path: existingPath, contentType: options.syln_result_content_type || contentType, size: options.syln_result_size || bytes.byteLength } : await storeSylnVideo(job.id, bytes, contentType);
         const finishedAt = new Date().toISOString();
         const nextOptions = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, persistence_next_attempt_at: null, progress: 100, progress_source: "provider", provider_completed_at: finishedAt, unified_task_status: status };
         const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id);

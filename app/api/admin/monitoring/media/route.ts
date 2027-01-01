@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { monitoringDb } from "@/lib/kazama-monitoring";
 import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
-import { presignSylnGetUrl, readSylnVideo, storeRemoteVideoInSyln, sylnObjectKeyFromUrl } from "@/lib/video-result-storage";
+import { presignSylnGetUrl, readSylnVideo, storeRemoteVideoInSyln, sylnObjectKeyFromUrl, verifySylnVideoObject } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
     if (kind === "result") {
       key = String(job.generation_options?.syln_result_path || "");
       contentType = String(job.generation_options?.syln_result_content_type || "video/mp4");
+      if (key && !(await verifySylnVideoObject(key))) key = "";
       // Legacy successful jobs may have a valid render URL but no canonical
       // Syln object yet. Persist that exact output on first admin playback.
       if (!key && job.result_url && /^https:\/\//i.test(String(job.result_url))) {
@@ -97,6 +98,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (kind === "result") {
+      if (!(await verifySylnVideoObject(key))) return NextResponse.json({ ok: false, error: "Hasil video belum dapat dibaca dari arsip." }, { status: 503, headers: { "Retry-After": "30", "Cache-Control": "no-store" } });
       const signedUrl = presignSylnGetUrl(key, 300);
       const response = NextResponse.redirect(signedUrl, 307);
       response.headers.set("Cache-Control", "private, no-store, max-age=0");

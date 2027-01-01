@@ -1,6 +1,6 @@
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
-import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+import { storeRemoteVideoInSyln, verifySylnVideoObject } from "@/lib/video-result-storage";
 import { fetchWithRetry, normalizeProviderStatus } from "@/lib/universal-provider-engine";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -121,12 +121,24 @@ export async function POST(req: NextRequest) {
     const url = extractResultUrl(remote) || extractResultUrl(body);
     if (!url) return NextResponse.json({ ok: true, received: true, status: "waiting_for_result_url" }, { status: 202 });
 
+    if (["failed", "completed", "succeeded"].includes(String(matchedJob.status || "").toLowerCase())) {
+      return NextResponse.json({ ok: true, received: true, status: "terminal_job_ignored" }, { status: 202 });
+    }
+    const refundReference = String(matchedJob.token_reference || (matchedJob.request_idempotency_key ? "posbot-" + matchedJob.user_id + "-" + matchedJob.request_idempotency_key : ""));
+    if (refundReference) {
+      const { data: refundEntry, error: refundCheckError } = await db.from("rupiah_ledger").select("id")
+        .eq("user_id", matchedJob.user_id).eq("reference_id", refundReference).eq("entry_type", "refund").maybeSingle();
+      if (refundCheckError) throw refundCheckError;
+      if (refundEntry) return NextResponse.json({ ok: true, received: true, status: "refund_already_issued" }, { status: 202 });
+    }
     const now = new Date().toISOString();
     const options = matchedJob.generation_options && typeof matchedJob.generation_options === "object" ? { ...matchedJob.generation_options } : {};
     let saved: { path: string; contentType: string; size: number };
     try {
-      saved = options.syln_result_path
-        ? { path: String(options.syln_result_path), contentType: String(options.syln_result_content_type || "video/mp4"), size: Number(options.syln_result_size || 0) }
+      const existingPath = String(options.syln_result_path || "");
+      const existingReadable = existingPath ? await verifySylnVideoObject(existingPath) : false;
+      saved = existingReadable
+        ? { path: existingPath, contentType: String(options.syln_result_content_type || "video/mp4"), size: Number(options.syln_result_size || 0) }
         : await storeRemoteVideoInSyln(matchedJob.id, url);
     } catch (storageError) {
       const pendingOptions = {
@@ -139,14 +151,15 @@ export async function POST(req: NextRequest) {
         last_provider_status: status,
         progress_updated_at: now
       };
-      const { error } = await db.from("generation_jobs").update({
+      const { data: pendingUpdate, error } = await db.from("generation_jobs").update({
         status: "processing",
         result_url: null,
         error_message: null,
         generation_options: pendingOptions,
         updated_at: now
-      }).eq("id", matchedJob.id).eq("user_id", matchedJob.user_id);
+      }).eq("id", matchedJob.id).eq("user_id", matchedJob.user_id).not("status", "in", "(failed,completed,succeeded)").select("id").maybeSingle();
       if (error) throw error;
+      if (!pendingUpdate?.id) return NextResponse.json({ ok: true, received: true, status: "terminal_job_ignored" }, { status: 202 });
       console.error("[KAZAMA] Callback result persistence pending", {
         jobId: matchedJob.id,
         errorName: storageError instanceof Error ? storageError.name : "UnknownError"
@@ -169,14 +182,15 @@ export async function POST(req: NextRequest) {
       provider_completed_at: now,
       progress_updated_at: now
     };
-    const { error: updateError } = await db.from("generation_jobs").update({
+    const { data: updated, error: updateError } = await db.from("generation_jobs").update({
       status: "succeeded",
       result_url: url,
       error_message: null,
       generation_options: storedOptions,
       updated_at: now
-    }).eq("id", matchedJob.id).eq("user_id", matchedJob.user_id);
+    }).eq("id", matchedJob.id).eq("user_id", matchedJob.user_id).not("status", "in", "(failed,completed,succeeded)").select("id").maybeSingle();
     if (updateError) throw updateError;
+    if (!updated?.id) return NextResponse.json({ ok: true, received: true, status: "terminal_job_ignored" }, { status: 202 });
 
     matchedJob.generation_options = storedOptions;
     const deliveredToTelegram = await deliverTelegramVideo(db, matchedJob, url);

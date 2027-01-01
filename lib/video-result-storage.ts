@@ -207,6 +207,14 @@ export async function readSylnVideo(key: string, range?: string | null): Promise
 }
 
 
+/** Confirm a canonical result object can be read before issuing a playback/download link. */
+export async function verifySylnVideoObject(key: string): Promise<boolean> {
+  if (!key || !key.startsWith("results/")) return false;
+  const probe = await readSylnVideo(key, "bytes=0-0");
+  const validRange = /^bytes 0-0\/(\d+)$/.exec(String(probe?.contentRange || ""));
+  return Boolean(probe && probe.status === 206 && probe.contentLength === 1 && validRange && Number(validRange[1]) > 0);
+}
+
 function awsEncode(value: string) {
   return encodeURIComponent(value).replace(/[!'()*]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase());
 }

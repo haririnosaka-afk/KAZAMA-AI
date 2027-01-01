@@ -5,6 +5,7 @@ import { fetchWithRetry, extractProviderResultUrl, normalizeProviderStatus } fro
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
 import { createVideoShareToken } from "@/lib/video-share-token";
+import { verifySylnVideoObject } from "@/lib/video-result-storage";
 
 const PROVIDER_BASE = "https://api.posbot.web.id/api/v1";
 const SML_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
@@ -48,7 +49,7 @@ function dbAdmin() {
 
 async function ensureResultStoredInSyln(db: any, job: any, provider: "posbot" | "kupe_sml") {
   const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
-  if (options.syln_result_path) return true;
+  if (options.syln_result_path && await verifySylnVideoObject(String(options.syln_result_path))) return true;
   const access = provider === "posbot"
     ? createVideoShareToken(String(job.id), String(job.user_id))
     : createSmlVideoShareToken(String(job.id), String(job.user_id));
@@ -71,7 +72,7 @@ async function ensureResultStoredInSyln(db: any, job: any, provider: "posbot" | 
     .select("generation_options").eq("id", job.id).eq("user_id", job.user_id).eq("provider", provider).maybeSingle();
   if (error) throw error;
   const latestOptions = latest?.generation_options && typeof latest.generation_options === "object" ? latest.generation_options : {};
-  if (!latestOptions.syln_result_path) throw new Error("Syln result pointer is missing");
+  if (!latestOptions.syln_result_path || !(await verifySylnVideoObject(String(latestOptions.syln_result_path)))) throw new Error("Syln result pointer is missing or unreadable");
   return true;
 }
 
@@ -195,36 +196,17 @@ export async function POST(req: NextRequest) {
       continue;
     }
 
-    if (job.status === "failed" && job.provider_job_id) {
-      try {
-        const remote = await fetchProviderResult(String(job.provider_job_id));
-        checked++;
-        const state = normalizeProviderStatus(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status);
-        const resultUrl = extractProviderResultUrl(remote);
-        if (state === "succeeded" && resultUrl) {
-          const savedAt = new Date().toISOString();
-          options = { ...options, provider_result_url: resultUrl, result_storage_path: null, _kazama_web_ready_at: savedAt, progress: 100, progress_source: "provider", last_provider_status: "succeeded", provider_completed_at: savedAt };
-          const { error: recoverError } = await db.from("generation_jobs").update({
-            status: "succeeded", result_url: resultUrl, error_message: null, generation_options: options, updated_at: savedAt
-          }).eq("id", job.id).eq("status", "failed");
-          if (recoverError) throw recoverError;
-          job.status = "succeeded";
-          job.result_url = resultUrl;
-          job.generation_options = options;
-          await cleanupProviderInputFiles(db, job.reference_files);
-          if (await deliverTelegramVideo(db, job, resultUrl)) retried++;
-          recovered++;
-          continue;
-        }
-      } catch (error) {
-        console.error("[KAZAMA] Video recovery check deferred");
-      }
-      await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "failed");
+    // Failed jobs are terminal: a refund may already have been issued. Never revive them from a late provider response.
+    if (job.status === "failed") {
+      await cleanupProviderInputFiles(db, job.reference_files);
       continue;
     }
 
     if (job.status !== "succeeded" || !job.result_url) continue;
-    let sylnReady = Boolean(options.syln_result_path);
+    let sylnReady = false;
+    if (options.syln_result_path) {
+      try { sylnReady = await verifySylnVideoObject(String(options.syln_result_path)); } catch { sylnReady = false; }
+    }
     if (!sylnReady && sylnStorageAttempts < 1) {
       sylnStorageAttempts++;
       try {

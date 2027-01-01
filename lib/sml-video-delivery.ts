@@ -1,5 +1,5 @@
 import { createSmlVideoShareToken } from "@/lib/sml-video-share-token";
-import { presignSylnGetUrl } from "@/lib/video-result-storage";
+import { presignSylnGetUrl, verifySylnVideoObject } from "@/lib/video-result-storage";
 
 const TELEGRAM_MAX_VIDEO_BYTES = 45 * 1024 * 1024;
 
@@ -44,6 +44,7 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
     if (!token) throw new Error("Telegram delivery is not configured.");
     const key = String(options.syln_result_path || "");
     if (!key) throw new Error("Stored video is not ready.");
+    if (!(await verifySylnVideoObject(key))) throw new Error("Stored video is not readable.");
     const size = Math.max(0, Number(options.syln_result_size || 0));
     if (!size) throw new Error("Stored video size is not available.");
     const links = shareLinks(String(job.id), String(job.user_id));
