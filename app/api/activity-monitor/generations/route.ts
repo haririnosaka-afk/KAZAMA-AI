@@ -459,11 +459,10 @@ export async function POST(request: NextRequest) {
     // to bound runtime and avoid re-polling or re-submitting paid generations.
     const { data: persistenceJobs, error: persistenceQueryError } = await db.from("generation_jobs")
       .select("id,user_id,provider,provider_job_id,provider_task_id,status,result_url,model,source,reference_files,generation_options")
-      .in("provider", ["kupe_sml", "posbot"])
+      .in("provider", ["kupe_sml", "posbot", "universeai", "seedanceoflegends"])
       .eq("status", "succeeded")
       .is("generation_options->>syln_result_path", null)
-      .not("generation_options->>provider_result_url", "is", null)
-      .neq("generation_options->>provider_result_url", "")
+      .or("generation_options->>provider_result_url.not.is.null,result_url.not.is.null")
       .order("updated_at", { ascending: true })
       .limit(20);
     if (persistenceQueryError) throw new Error("Syln recovery queue unavailable");
@@ -479,7 +478,7 @@ export async function POST(request: NextRequest) {
       checked++;
       const recoveryOptions = recoveryJob.generation_options && typeof recoveryJob.generation_options === "object" && !Array.isArray(recoveryJob.generation_options)
         ? recoveryJob.generation_options : {};
-      let sourceUrl = String(recoveryOptions.provider_result_url || "");
+      let sourceUrl = String(recoveryOptions.provider_result_url || recoveryJob.result_url || "");
       try {
         // SML result URLs are signed and can expire while a completed job waits
         // for Syln persistence. Refresh from the task status endpoint before
@@ -498,6 +497,17 @@ export async function POST(request: NextRequest) {
           const remoteId = String(recoveryJob.provider_job_id || recoveryJob.provider_task_id || "");
           const refreshed = await refreshedPosbotUrl(remoteId, String(process.env.POSBOT_API_KEY || "").trim());
           if (refreshed) sourceUrl = refreshed;
+        } else if (recoveryJob.provider === "universeai" || recoveryJob.provider === "seedanceoflegends") {
+          const parsed = new URL(sourceUrl);
+          const host = parsed.hostname.toLowerCase();
+          const allowed = parsed.protocol === "https:" && !parsed.username && !parsed.password && (
+            (recoveryJob.provider === "universeai" && (
+              (host === "b2.universeai.id" && /^\/videos\/result_[a-f0-9-]+\.mp4$/i.test(parsed.pathname)) ||
+              (host === "api.universeai.id" && /^\/v1\/tasks\/[a-f0-9-]+\/output$/i.test(parsed.pathname))
+            )) ||
+            (recoveryJob.provider === "seedanceoflegends" && host === "seedanceoflegends.com" && /^\/mxout\/[a-f0-9]{32}\.mp4$/i.test(parsed.pathname))
+          );
+          if (!allowed) throw new Error("LEGACY_RESULT_SOURCE_NOT_ALLOWED");
         }
         if (!sourceUrl) throw new Error("PROVIDER_RESULT_URL_UNAVAILABLE");
         const saved = await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
