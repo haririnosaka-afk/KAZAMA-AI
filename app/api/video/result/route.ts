@@ -255,7 +255,7 @@ export async function GET(req: NextRequest) {
     finalUrl = upstream.url || source;
     if (!upstream.ok || !upstream.body) {
       const responseHeaders = new Headers({ "Cache-Control": "no-store" });
-      if ([403, 404, 410].includes(Number(upstream.status))) responseHeaders.set("X-Kazama-Source-Status", String(upstream.status));
+      if ([401, 403, 404, 410].includes(Number(upstream.status))) responseHeaders.set("X-Kazama-Source-Status", String(upstream.status));
       return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503, headers: responseHeaders });
     }
     finalHost = new URL(finalUrl).hostname.toLowerCase();
