@@ -39,17 +39,19 @@ export async function GET() {
         const createdAt = Date.parse(String(job.created_at || ""));
         const legacyReview = !["kupe_sml", "posbot"].includes(String(job.provider || "")) && activeStatus && Number.isFinite(createdAt) && Date.now() - createdAt >= 24 * 60 * 60 * 1000;
         const sourceUnavailable = options.persistence_terminal === true && !options.syln_result_path;
-        const hasResult = !sourceUnavailable && Boolean(job.result_url || job.result_storage_path || options.syln_result_path);
+        const supportedResultRoute = ["kupe_sml", "posbot", "universeai", "seedanceoflegends"].includes(String(job.provider || ""));
+        const unsupportedLegacyResult = job.status === "succeeded" && !supportedResultRoute;
+        const hasResult = supportedResultRoute && !sourceUnavailable && Boolean(job.result_url || job.result_storage_path || options.syln_result_path);
         const statusMessage = sourceUnavailable
           ? "Video berhasil diproses, tetapi file sumber sudah tidak dapat diakses sehingga tidak dapat dipulihkan."
-          : legacyReview
-            ? "Permintaan lama perlu pemeriksaan admin. Perubahan saldo tidak dilakukan otomatis."
+          : legacyReview || unsupportedLegacyResult
+            ? "Hasil lama perlu pemeriksaan admin. Perubahan saldo tidak dilakukan otomatis."
             : null;
         return {
           id: job.id,
           job_kind: creator ? "creator" : job.provider === "posbot" ? "video" : "legacy",
           model: job.model,
-          status: legacyReview ? "legacy_review" : job.status,
+          status: legacyReview || unsupportedLegacyResult ? "legacy_review" : job.status,
           status_message: statusMessage,
           result_url: hasResult ? "/api/studio/result?id=" + encodeURIComponent(job.id) : null,
           created_at: job.created_at,
@@ -57,7 +59,7 @@ export async function GET() {
           duration_seconds: job.duration_seconds,
           prompt: job.prompt,
           reference_counts: { images: Array.isArray(job.reference_files?.images) ? job.reference_files.images.length : 0, videos: Array.isArray(job.reference_files?.videos) ? job.reference_files.videos.length : 0, audios: Array.isArray(job.reference_files?.audios) ? job.reference_files.audios.length : 0 },
-          progress: legacyReview ? 0 : job.status === "succeeded" ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
+          progress: legacyReview || unsupportedLegacyResult ? 0 : job.status === "succeeded" ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
           recovery_available: false
         };
       }),

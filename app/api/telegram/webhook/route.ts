@@ -1350,9 +1350,9 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
 async function showSmlVideoHistory(chatId:number,telegramId:number,origin:string){
  const userId=await telegramUserId(telegramId);
  const {data,error}=await dbAdmin().from("generation_jobs")
-  .select("id,provider,model,status,created_at,result_url,duration_seconds")
-  .eq("user_id",userId).in("provider",["kupe_sml","posbot"])
-  .order("created_at",{ascending:false}).limit(10);
+  .select("id,provider,model,status,created_at,result_url,result_storage_path,generation_options,duration_seconds")
+  .eq("user_id",userId).in("provider",["kupe_sml","posbot","universeai","seedanceoflegends","nexabot","sunnyside-telegram"])
+  .order("created_at",{ascending:false}).limit(15);
  if(error)throw new Error("Riwayat video belum dapat dimuat.");
  const jobs=data||[];
  if(!jobs.length){await say(chatId,"Belum ada aktivitas video di akun ini. Hasil generate dari website maupun Telegram akan tercatat di riwayat yang sama.");return;}
@@ -1361,21 +1361,32 @@ async function showSmlVideoHistory(chatId:number,telegramId:number,origin:string
  for(const job of jobs){
   const label=String(job.model||"Video KAZAMA AI").slice(0,42);
   const state=String(job.status||"").toLowerCase();
-  if(state==="succeeded"&&job.result_url){
-   const isPosbot=job.provider==="posbot";
-   const token=isPosbot?createVideoShareToken(String(job.id),userId):createSmlVideoShareToken(String(job.id),userId);
-   const route=isPosbot?"/api/video/result":"/api/creator/result";
+  const options=job.generation_options&&typeof job.generation_options==="object"?job.generation_options:{};
+  const provider=String(job.provider||"");
+  const sourceUnavailable=options.persistence_terminal===true&&!options.syln_result_path;
+  const supported=provider==="kupe_sml"||provider==="posbot"||provider==="universeai"||provider==="seedanceoflegends";
+  const hasResult=Boolean(job.result_url||job.result_storage_path||options.syln_result_path);
+  const createdAt=Date.parse(String(job.created_at||""));
+  const staleLegacy=!["kupe_sml","posbot"].includes(provider)&&["queued","submitted","submission_unknown","processing","running","pending"].includes(state)&&Number.isFinite(createdAt)&&Date.now()-createdAt>=24*60*60*1000;
+  if(state==="succeeded"&&hasResult&&!sourceUnavailable&&supported){
+   const isSml=provider==="kupe_sml";
+   const isPosbot=provider==="posbot";
+   const token=isSml?createSmlVideoShareToken(String(job.id),userId):createVideoShareToken(String(job.id),userId);
+   const route=isSml?"/api/creator/result":isPosbot?"/api/video/result":"/api/studio/result";
    const url=origin+route+"?id="+encodeURIComponent(String(job.id))+"&access="+encodeURIComponent(token);
    rows.push([{text:"▶ "+label,url},{text:"⬇ Unduh",url:url+"&download=1"}]);
    notes.push("✅ "+label+" — selesai");
+  }else if(sourceUnavailable){
+   notes.push("⚠️ "+label+" — sumber hasil sudah tidak tersedia; pemulihan otomatis dihentikan");
+  }else if(staleLegacy||state==="succeeded"&&!supported||state==="succeeded"&&!hasResult){
+   notes.push("⚠️ "+label+" — perlu pemeriksaan admin");
   }else if(state==="failed"){
    notes.push("❌ "+label+" — gagal");
   }else{
    notes.push("⏳ "+label+" — sedang diproses");
   }
  }
- const summary=notes.join("\n");
- await say(chatId,"RIWAYAT VIDEO · WEBSITE + TELEGRAM\n\n"+summary+"\n\nPilih hasil yang selesai untuk diputar atau diunduh melalui KAZAMA AI.",rows.length?{inline_keyboard:rows}:undefined);
+ await say(chatId,"RIWAYAT VIDEO · WEBSITE + TELEGRAM\n\n"+notes.join("\n")+"\n\nPilih hasil yang tersedia untuk diputar atau diunduh melalui KAZAMA AI.",rows.length?{inline_keyboard:rows}:undefined);
 }
 async function showVideoModels(chatId: number, telegramId: number, origin: string) {
   await showPosbotModels(chatId, origin, "all");

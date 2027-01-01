@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
+import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import {
   formatMonitoringTime,
   maskMonitoringName,
@@ -184,6 +185,23 @@ export async function POST(request: NextRequest) {
     for (const job of (pendingVideoJobs || []).filter((item: any) => item.generation_options?.persistence_terminal !== true).slice(0, 10)) {
       videoChecked++;
       if (await deliverSmlTelegramVideo(db, job)) videoSent++;
+    }
+    // Durable retry lane for completed Telegram-originated POSBOT jobs.
+    // This covers a failed send after the job already reached succeeded state.
+    const { data: pendingPosbotJobs, error: posbotJobsError } = await db.from("generation_jobs")
+      .select("id,user_id,provider_job_id,model,status,result_url,generation_options")
+      .eq("provider", "posbot")
+      .eq("source", "telegram")
+      .eq("status", "succeeded")
+      .is("generation_options->>_kazama_telegram_video_sent_at", null)
+      .is("generation_options->>_kazama_telegram_large_link_sent_at", null)
+      .or("generation_options->>_kazama_telegram_delivery_retry_after.is.null,generation_options->>_kazama_telegram_delivery_retry_after.lte." + nowIso)
+      .order("created_at", { ascending: true })
+      .limit(100);
+    if (posbotJobsError) throw new Error("Video delivery queue unavailable");
+    for (const job of (pendingPosbotJobs || []).filter((item: any) => item.generation_options?.persistence_terminal !== true).slice(0, 10)) {
+      videoChecked++;
+      if (await deliverTelegramVideo(db, job, String(job.result_url || ""))) videoSent++;
     }
 
     return NextResponse.json({
