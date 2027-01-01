@@ -371,6 +371,7 @@ export async function POST(request: NextRequest) {
       .eq("status", "succeeded")
       .is("generation_options->>syln_result_path", null)
       .not("generation_options->>provider_result_url", "is", null)
+      .neq("generation_options->>provider_result_url", "")
       .order("updated_at", { ascending: true })
       .limit(1);
     if (persistenceQueryError) throw new Error("Syln recovery queue unavailable");
@@ -393,11 +394,9 @@ export async function POST(request: NextRequest) {
           result_persistence_pending: false,
           persistence_last_error: null
         };
-        const resultUrl = String(recoveryJob.result_url || (
-          recoveryJob.provider === "kupe_sml"
-            ? "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(recoveryJob.id)
-            : "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(recoveryJob.id)
-        ));
+        const resultUrl = recoveryJob.provider === "kupe_sml"
+          ? "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(recoveryJob.id)
+          : "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(recoveryJob.id);
         const { data: persisted, error: persistError } = await db.from("generation_jobs")
           .update({ generation_options: nextOptions, result_url: resultUrl, updated_at: savedAt })
           .eq("id", recoveryJob.id)
