@@ -1383,7 +1383,7 @@ async function getTelegramVideoDurationSeconds(bytes:Buffer):Promise<number>{
   child.stderr.on("data",(chunk:Buffer)=>{stderr=(stderr+chunk.toString("utf8")).slice(-24000);});
   child.on("error",()=>finish(0));
   child.on("close",()=>{
-   const match=stderr.match(/Duration:\\s*(\\d+):(\\d+):([\\d.]+)/i);
+   const match=stderr.match(/Duration:\s*(\d+):(\d+):([\d.]+)/i);
    if(!match)return finish(0);
    const seconds=Number(match[1])*3600+Number(match[2])*60+Number(match[3]);
    finish(Number.isFinite(seconds)&&seconds>0?seconds:0);
