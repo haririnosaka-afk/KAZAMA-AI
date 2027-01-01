@@ -402,6 +402,57 @@ export async function GET(req: NextRequest) {
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
   const options = job.generation_options || {};
+  if (options.transport === "unified") {
+    try {
+      const requestId = String(options.unified_request_id || "");
+      if (!remoteId && requestId) {
+        const receipt = await recoverUnifiedVideoReceipt(requestId);
+        remoteId = String(receipt?.remote_id || receipt?.task_id || receipt?.data?.remote_id || receipt?.data?.task_id || "");
+        const receiptStatus = String(receipt?.receipt_status || receipt?.status || "").toLowerCase();
+        if (remoteId) await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", generation_options: { ...options, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
+        else return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true, next_action: String(receipt?.next_action || "") } });
+      }
+      if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+      const taskResponse = await getUnifiedVideoTask(remoteId);
+      const remote = taskResponse?.data && typeof taskResponse.data === "object" ? taskResponse.data : taskResponse;
+      const status = String(remote?.status || remote?.state || remote?.data?.status || "processing").toLowerCase();
+      if (["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
+        const videoResponse = await downloadUnifiedVideo(remoteId);
+        const declaredSize = Number(videoResponse.headers.get("content-length") || 0);
+        if (declaredSize > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_TOO_LARGE");
+        const bytes = await videoResponse.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_INVALID");
+        const contentType = String(videoResponse.headers.get("content-type") || "video/mp4").split(";")[0];
+        const stored = await storeSylnVideo(job.id, bytes, contentType);
+        const now = new Date().toISOString();
+        const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id);
+        const nextOptions = { ...options, provider_result_url: resultUrl, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: now, _kazama_web_ready_at: now, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now, unified_task_status: status };
+        const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: resultUrl, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
+        if (updateError) throw updateError;
+        const completedJob = { ...job, status: "succeeded", result_url: resultUrl, generation_options: nextOptions };
+        await deliverSmlTelegramVideo(db, completedJob);
+        await cleanupInputs(db, job.reference_files);
+        return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
+      }
+      if (["failed", "error", "cancelled", "canceled", "rejected"].includes(status)) {
+        const reason = "Video belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
+        const { data: transition, error: transitionError } = await db.from("generation_jobs").update({ status: "failed", error_message: reason, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)").select("token_reference").maybeSingle();
+        if (transitionError) throw transitionError;
+        if (transition?.token_reference) {
+          const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
+          if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
+        }
+        await cleanupInputs(db, job.reference_files);
+        return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
+      }
+      const progress = Math.min(99, Math.max(Number(options.progress || 1), Number(remote?.progress || 0) || estimateProgress(job)));
+      await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, progress, progress_updated_at: new Date().toISOString(), progress_source: remote?.progress ? "provider" : "estimated", unified_task_status: status }, updated_at: new Date().toISOString() }).eq("id", job.id);
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress } });
+    } catch (error: any) {
+      console.error("[KAZAMA] Unified Creator status check failed", { jobId: job.id, status: Number(error?.status || 0), errorName: error instanceof Error ? error.name : "UnknownError" });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+    }
+  }
   if (!remoteId && options.request_payload) {
     try {
       const replay = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": String(job.request_idempotency_key || "") }, body: JSON.stringify(options.request_payload) }, 30000);
