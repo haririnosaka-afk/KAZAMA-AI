@@ -63,9 +63,12 @@ async function ensureResultStoredInSyln(db: any, job: any, provider: "posbot" | 
     cache: "no-store",
     signal: AbortSignal.timeout(240000)
   });
-  if (!response.ok && response.status !== 206) {
+  if (response.status !== 206) {
+    const sourceStatus = Number(response.headers.get("x-kazama-source-status") || 0);
     await response.body?.cancel().catch(() => undefined);
-    throw new Error("Syln result persistence is not confirmed");
+    const failure: any = new Error("Syln result persistence is not confirmed");
+    if (sourceStatus) failure.status = sourceStatus;
+    throw failure;
   }
   await response.body?.cancel().catch(() => undefined);
   const { data: latest, error } = await db.from("generation_jobs")
@@ -177,6 +180,7 @@ export async function POST(req: NextRequest) {
 
   for (const job of jobs || []) {
     let options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+    if (options.persistence_terminal === true) continue;
 
     if (job.status === "submission_unknown") {
       const createdAt = Date.parse(String(job.created_at || ""));
@@ -219,9 +223,14 @@ export async function POST(req: NextRequest) {
         }
         sylnReady = true;
       } catch (storageError) {
-        await db.from("generation_jobs").update({ updated_at: new Date().toISOString() })
-          .eq("id", job.id).eq("status", "succeeded");
-        console.error("[KAZAMA] PosBot result persistence deferred", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
+        const retryCount = Number(options.persistence_retry_count || 0) + 1;
+        const sourceStatus = Number((storageError as any)?.status || 0);
+        const terminal = sourceStatus === 404 || sourceStatus === 410 || (sourceStatus === 403 && retryCount >= 3);
+        const attemptedAt = new Date().toISOString();
+        const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60_000 * Math.pow(2, Math.min(8, retryCount - 1)));
+        const nextOptions = { ...options, persistence_retry_count: retryCount, persistence_last_attempt_at: attemptedAt, persistence_next_attempt_at: terminal ? null : new Date(Date.now() + retryDelayMs).toISOString(), result_persistence_pending: !terminal, persistence_last_error: terminal ? "Sumber video sudah tidak tersedia." : "Penyimpanan video belum berhasil.", ...(terminal ? { persistence_terminal: true, persistence_terminal_status: sourceStatus, persistence_terminal_at: attemptedAt, persistence_terminal_reason: "source_unavailable" } : {}) };
+        await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: attemptedAt }).eq("id", job.id).eq("status", "succeeded");
+        console.error("[KAZAMA] PosBot result persistence deferred", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError", sourceStatus, terminal });
       }
     }
     await cleanupProviderInputFiles(db, job.reference_files);

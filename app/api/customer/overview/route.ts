@@ -18,7 +18,7 @@ export async function GET() {
 
     const [profileResult, jobsResult, ledgerResult, jobsCount, ledgerCount] = await Promise.all([
       db.from("profiles").select("id,email,balance,created_at").eq("id", user.id).single(),
-      db.from("generation_jobs").select("id,provider,provider_job_id,provider_task_id,model,status,result_url,created_at,customer_price_idr,duration_seconds,prompt,generation_options,reference_files").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
+      db.from("generation_jobs").select("id,provider,provider_job_id,provider_task_id,model,status,result_url,result_storage_path,created_at,customer_price_idr,duration_seconds,prompt,generation_options,reference_files").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
       db.from("rupiah_ledger").select("amount_idr,note,entry_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
       db.from("generation_jobs").select("id", { count: "exact", head: true }).eq("user_id", user.id),
       db.from("rupiah_ledger").select("id", { count: "exact", head: true }).eq("user_id", user.id)
@@ -32,26 +32,33 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       profile: { id: profileResult.data.id, email: profileResult.data.email || user.email || "", balance: Number(profileResult.data.balance || 0), created_at: profileResult.data.created_at },
-      jobs: (jobsResult.data || []).map((job:any)=>{
+      jobs: (jobsResult.data || []).map((job: any) => {
         const creator = job.provider === "kupe_sml";
         const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+        const activeStatus = ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(job.status || "").toLowerCase());
+        const createdAt = Date.parse(String(job.created_at || ""));
+        const legacyReview = !["kupe_sml", "posbot"].includes(String(job.provider || "")) && activeStatus && Number.isFinite(createdAt) && Date.now() - createdAt >= 24 * 60 * 60 * 1000;
+        const sourceUnavailable = options.persistence_terminal === true && !options.syln_result_path;
+        const hasResult = !sourceUnavailable && Boolean(job.result_url || job.result_storage_path || options.syln_result_path);
+        const statusMessage = sourceUnavailable
+          ? "Video berhasil diproses, tetapi file sumber sudah tidak dapat diakses sehingga tidak dapat dipulihkan."
+          : legacyReview
+            ? "Permintaan lama perlu pemeriksaan admin. Perubahan saldo tidak dilakukan otomatis."
+            : null;
         return {
           id: job.id,
           job_kind: creator ? "creator" : job.provider === "posbot" ? "video" : "legacy",
           model: job.model,
-          status: job.status,
-          result_url: job.result_url
-            ? creator
-              ? "/api/studio/result?id=" + encodeURIComponent(job.id)
-              : "/api/studio/result?id=" + encodeURIComponent(job.id)
-            : null,
+          status: legacyReview ? "legacy_review" : job.status,
+          status_message: statusMessage,
+          result_url: hasResult ? "/api/studio/result?id=" + encodeURIComponent(job.id) : null,
           created_at: job.created_at,
           customer_price_idr: job.customer_price_idr,
           duration_seconds: job.duration_seconds,
           prompt: job.prompt,
           reference_counts: { images: Array.isArray(job.reference_files?.images) ? job.reference_files.images.length : 0, videos: Array.isArray(job.reference_files?.videos) ? job.reference_files.videos.length : 0, audios: Array.isArray(job.reference_files?.audios) ? job.reference_files.audios.length : 0 },
-          progress: job.status === "succeeded" && job.result_url ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
-          recovery_available: job.provider === "posbot" && Boolean(job.provider_job_id || job.provider_task_id)
+          progress: legacyReview ? 0 : job.status === "succeeded" ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
+          recovery_available: false
         };
       }),
       ledger: (ledgerResult.data || []).map((entry: any) => ({

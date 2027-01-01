@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { monitoringDb } from "@/lib/kazama-monitoring";
 import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
-import { presignSylnGetUrl, readSylnVideo, storeRemoteVideoInSyln, sylnObjectKeyFromUrl, verifySylnVideoObject } from "@/lib/video-result-storage";
+import { presignSylnGetUrl, readBoundedVideoResponse, readSylnVideo, storeRemoteVideoInSyln, storeSylnVideo, sylnObjectKeyFromUrl, verifySylnVideoObject } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
     const kind = String(req.nextUrl.searchParams.get("kind") || "");
     if (!jobId || !["reference", "result"].includes(kind)) return NextResponse.json({ ok: false }, { status: 400 });
     const { data: job, error } = await db.from("generation_jobs")
-      .select("id,user_id,status,reference_files,generation_options,result_url")
+      .select("id,user_id,status,reference_files,generation_options,result_url,result_storage_path")
       .eq("id", jobId).maybeSingle();
     if (error || !job) return NextResponse.json({ ok: false }, { status: 404 });
 
@@ -49,6 +49,18 @@ export async function GET(req: NextRequest) {
       key = String(job.generation_options?.syln_result_path || "");
       contentType = String(job.generation_options?.syln_result_content_type || "video/mp4");
       if (key && !(await verifySylnVideoObject(key))) key = "";
+      if (!key && job.result_storage_path) {
+        const { data: legacyFile, error: legacyError } = await db.storage.from("universeai-results").download(String(job.result_storage_path));
+        if (!legacyError && legacyFile) {
+          const bytes = await readBoundedVideoResponse(new Response(legacyFile.stream(), { headers: { "content-length": String(legacyFile.size), "content-type": legacyFile.type || "video/mp4" } }), 300 * 1024 * 1024);
+          const stored = await storeSylnVideo(String(job.id), bytes, legacyFile.type || "video/mp4");
+          const nextOptions = { ...(job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {}), syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: new Date().toISOString(), _kazama_web_ready_at: new Date().toISOString() };
+          const { error: persistError } = await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", job.user_id).eq("status", job.status);
+          if (persistError) throw persistError;
+          key = stored.path;
+          contentType = stored.contentType;
+        }
+      }
       // Legacy successful jobs may have a valid render URL but no canonical
       // Syln object yet. Persist that exact output on first admin playback.
       if (!key && job.result_url && /^https:\/\//i.test(String(job.result_url))) {

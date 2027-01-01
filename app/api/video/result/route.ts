@@ -224,7 +224,8 @@ export async function GET(req: NextRequest) {
     if ((!upstream.ok || !upstream.body || !upstreamIsSafe) && (expiredOrUnavailable || !upstreamIsSafe)) {
       await upstream.body?.cancel().catch(() => undefined);
       const taskId = String(job.provider_job_id || job.provider_task_id || "");
-      const remote = job.provider === "posbot" ? await fetchProviderStatus(taskId) : null;
+      let remote: any = null;
+      if (job.provider === "posbot") { try { remote = await fetchProviderStatus(taskId); } catch { /* Preserve the original source HTTP status for recovery policy. */ } }
       const refreshedUrl = extractResultUrl(remote);
       if (refreshedUrl && isAllowedResultUrl(refreshedUrl) && refreshedUrl !== source) {
         const refreshed = await fetchVideo(refreshedUrl, headers);
@@ -253,7 +254,9 @@ export async function GET(req: NextRequest) {
 
     finalUrl = upstream.url || source;
     if (!upstream.ok || !upstream.body) {
-      return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503 });
+      const responseHeaders = new Headers({ "Cache-Control": "no-store" });
+      if ([403, 404, 410].includes(Number(upstream.status))) responseHeaders.set("X-Kazama-Source-Status", String(upstream.status));
+      return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503, headers: responseHeaders });
     }
     finalHost = new URL(finalUrl).hostname.toLowerCase();
     if (!isAllowedResultUrl(finalUrl)) {

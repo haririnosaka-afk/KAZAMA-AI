@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 export type CustomerOverview = {
   profile: { id: string; email: string; balance: number; created_at: string };
-  jobs: Array<{ id: string; job_kind?: "video" | "creator" | "legacy"; recovery_available?: boolean; model: string | null; status: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; reference_counts?: { images: number; videos: number; audios: number }; progress?: number }>;
+  jobs: Array<{ id: string; job_kind?: "video" | "creator" | "legacy"; recovery_available?: boolean; model: string | null; status: string | null; status_message?: string | null; result_url: string | null; created_at: string; customer_price_idr: number | null; duration_seconds: number | null; prompt: string | null; reference_counts?: { images: number; videos: number; audios: number }; progress?: number }>;
   ledger: Array<{ amount_idr: number; note: string | null; entry_type: string | null; created_at: string }>;
   totals: { jobs: number; ledger: number };
 };
@@ -64,7 +64,7 @@ export function customerResultUrl(job: { id: string; job_kind?: "video" | "creat
 export function customerDownloadUrl(job: { id: string; job_kind?: "video" | "creator" | "legacy"; result_url?: string | null }) {
   const url = customerResultUrl(job);
   if (!url) return "";
-  return job.job_kind === "creator" || job.job_kind === "video" ? url + "&download=1" : url;
+  return url + (url.includes("?") ? "&" : "?") + "download=1";
 }
 
 export function formatRupiah(value: number) {
@@ -78,7 +78,7 @@ export function formatModelName(value: string | null) {
   return String(value || "Video AI").replace(/\s+(?:480p|720p|1080p)\b/gi, "").replace(/\s+/g, " ").trim();
 }
 export function formatStatus(value: string | null) {
-  const labels: Record<string, string> = { completed: "Berhasil", succeeded: "Berhasil", processing: "Diproses", submission_unknown: "Memeriksa permintaan", queued: "Menunggu", submitted: "Dikirim", failed: "Gagal", cancelled: "Dibatalkan" };
+  const labels: Record<string, string> = { completed: "Berhasil", succeeded: "Berhasil", processing: "Diproses", submission_unknown: "Memeriksa permintaan", queued: "Menunggu", submitted: "Dikirim", failed: "Gagal", cancelled: "Dibatalkan", legacy_review: "Perlu pemeriksaan admin" };
   const key = String(value || "").toLowerCase();
   return labels[key] || "Diproses";
 }

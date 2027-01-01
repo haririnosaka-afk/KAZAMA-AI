@@ -14,6 +14,7 @@ export async function deliverSmlTelegramVideo(db: any, job: any) {
   let options = job?.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options)
     ? { ...job.generation_options } : {};
   if (options._kazama_telegram_video_sent_at || options._kazama_telegram_result_link_sent_at) return true;
+  if (options.persistence_terminal === true) return false;
 
   const retryAfter = Date.parse(String(options._kazama_telegram_delivery_retry_after || ""));
   if (Number.isFinite(retryAfter) && retryAfter > Date.now()) return false;

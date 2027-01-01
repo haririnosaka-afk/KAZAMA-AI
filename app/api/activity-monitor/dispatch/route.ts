@@ -177,11 +177,11 @@ export async function POST(request: NextRequest) {
       .is("generation_options->>_kazama_telegram_result_link_sent_at", null)
       .or("generation_options->>_kazama_telegram_delivery_retry_after.is.null,generation_options->>_kazama_telegram_delivery_retry_after.lte." + nowIso)
       .order("created_at", { ascending: true })
-      .limit(10);
+      .limit(100);
     if (videoJobsError) throw new Error("Video delivery queue unavailable");
     let videoSent = 0;
     let videoChecked = 0;
-    for (const job of pendingVideoJobs || []) {
+    for (const job of (pendingVideoJobs || []).filter((item: any) => item.generation_options?.persistence_terminal !== true).slice(0, 10)) {
       videoChecked++;
       if (await deliverSmlTelegramVideo(db, job)) videoSent++;
     }

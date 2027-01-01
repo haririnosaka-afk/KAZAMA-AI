@@ -128,6 +128,7 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
   }
 
   // Avoid hammering an unavailable source file from both the progress monitor and cleanup worker.
+  if (options.persistence_terminal === true || options._kazama_telegram_delivery_terminal === true) return false;
   const retryAfter = Date.parse(String(options._kazama_telegram_delivery_retry_after || ""));
   if (Number.isFinite(retryAfter) && retryAfter > Date.now()) return false;
 
@@ -375,12 +376,15 @@ export async function deliverTelegramVideo(db: any, job: any, videoUrl: string) 
     const failureCount = Math.max(0, Number(options._kazama_telegram_delivery_failures || 0)) + 1;
     const baseDelayMs = sourceHttpStatus === 404 ? 15 * 60 * 1000 : 5 * 60 * 1000;
     const retryDelayMs = Math.min(6 * 60 * 60 * 1000, baseDelayMs * (2 ** Math.min(5, failureCount - 1)));
+    const terminalSourceFailure = sourceHttpStatus === 404 || sourceHttpStatus === 410 || (sourceHttpStatus === 403 && failureCount >= 3);
     const failedOptions = {
       ...options,
       _kazama_telegram_delivery_claimed_at: null,
       _kazama_telegram_delivery_error_at: new Date().toISOString(),
       _kazama_telegram_delivery_failures: failureCount,
-      _kazama_telegram_delivery_retry_after: new Date(Date.now() + retryDelayMs).toISOString()
+      _kazama_telegram_delivery_terminal: terminalSourceFailure,
+      _kazama_telegram_delivery_retry_after: terminalSourceFailure ? null : new Date(Date.now() + retryDelayMs).toISOString(),
+      ...(terminalSourceFailure ? { persistence_terminal: true, persistence_terminal_status: sourceHttpStatus, persistence_terminal_at: new Date().toISOString(), persistence_terminal_reason: "source_unavailable" } : {})
     };
     await db.from("generation_jobs").update({ generation_options: failedOptions })
       .eq("id", job.id).eq("user_id", job.user_id);

@@ -90,15 +90,15 @@ function safePersistenceError(error: unknown) {
   if (/video|content|empty/i.test(message)) return "Sumber video kosong atau formatnya tidak valid.";
   return "Penyimpanan video belum berhasil. Sistem akan mencoba kembali.";
 }
-function persistenceRetry(options: any, attemptedAt = Date.now()) {
+function persistenceRetry(options: any, attemptedAt = Date.now(), error?: unknown) {
   const retryCount = Number(options?.persistence_retry_count || 0) + 1;
+  const message = error instanceof Error ? error.message : String(error || "");
+  const match = /(?:PROVIDER_HTTP_|HTTP\\s*)(\\d{3})/i.exec(message);
+  const sourceStatus = Number((error as any)?.status || match?.[1] || 0);
+  const terminal = sourceStatus === 404 || sourceStatus === 410 || (sourceStatus === 403 && retryCount >= 3);
   const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60_000 * Math.pow(2, Math.min(8, retryCount - 1)));
   const attemptedIso = new Date(attemptedAt).toISOString();
-  return {
-    persistence_retry_count: retryCount,
-    persistence_last_attempt_at: attemptedIso,
-    persistence_next_attempt_at: new Date(attemptedAt + retryDelayMs).toISOString()
-  };
+  return { persistence_retry_count: retryCount, persistence_last_attempt_at: attemptedIso, persistence_next_attempt_at: terminal ? null : new Date(attemptedAt + retryDelayMs).toISOString(), result_persistence_pending: !terminal, ...(terminal ? { persistence_terminal: true, persistence_terminal_status: sourceStatus, persistence_terminal_at: attemptedIso, persistence_terminal_reason: "source_unavailable" } : {}) };
 }
 function safeFailure(payload: any) {
   const raw = String(payload?.error_message || payload?.message || payload?.error || payload?.reason || "").toLowerCase();
@@ -149,7 +149,7 @@ export async function POST(request: NextRequest) {
       return Number(bHasOutput) - Number(aHasOutput) || String(a.updated_at || "").localeCompare(String(b.updated_at || ""));
     }).filter((job: any) => {
       const nextAttempt = Date.parse(String(job.generation_options?.persistence_next_attempt_at || ""));
-      return !Number.isFinite(nextAttempt) || nextAttempt <= Date.now();
+      return job.generation_options?.persistence_terminal !== true && (!Number.isFinite(nextAttempt) || nextAttempt <= Date.now());
     }).slice(0, 3);
     for (const job of candidates) {
       checked++;
@@ -226,7 +226,7 @@ export async function POST(request: NextRequest) {
             ? { path: existingPath, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
             : await storeRemoteVideoInSyln(String(job.id), url);
         } catch (storageError) {
-          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options), progress: 99, progress_source: "provider", provider_completed_at: options.provider_completed_at || now };
+          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options, Date.now(), storageError), progress: 99, progress_source: "provider", provider_completed_at: options.provider_completed_at || now };
           const { error: saveError } = await db.from("generation_jobs").update({ result_url: url, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
           if (saveError) throw saveError;
           deferred++;
@@ -246,7 +246,7 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (jobError) {
-        const nextOptions = { ...options, persistence_last_error: safePersistenceError(jobError), ...persistenceRetry(options) };
+        const nextOptions = { ...options, persistence_last_error: safePersistenceError(jobError), ...persistenceRetry(options, Date.now(), jobError) };
         try {
           await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
         } catch {
@@ -261,11 +261,11 @@ export async function POST(request: NextRequest) {
       .eq("provider", "kupe_sml")
       .eq("generation_options->>transport", "unified")
       .in("status", ["submitted", "queued", "processing", "submission_unknown"])
-      .order("updated_at", { ascending: true }).limit(20);
+      .order("updated_at", { ascending: true }).limit(100);
     if (unifiedError) throw new Error("Unified queue unavailable");
     const dueUnifiedJobs = (unifiedJobs || []).filter((job: any) => {
       const nextAttempt = Date.parse(String(job.generation_options?.persistence_next_attempt_at || ""));
-      return !Number.isFinite(nextAttempt) || nextAttempt <= Date.now();
+      return job.generation_options?.persistence_terminal !== true && (!Number.isFinite(nextAttempt) || nextAttempt <= Date.now());
     }).slice(0, 3);
     for (const job of dueUnifiedJobs) {
       checked++;
@@ -371,12 +371,12 @@ export async function POST(request: NextRequest) {
       .eq("provider", "posbot")
       .in("status", ["submitted", "queued", "processing"])
       .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null")
-      .order("updated_at", { ascending: true }).limit(20);
+      .order("updated_at", { ascending: true }).limit(100);
     if (posbotError) throw new Error("POSBOT queue unavailable");
     const posbotKey = String(process.env.POSBOT_API_KEY || "").trim();
     const duePosbotJobs = (posbotJobs || []).filter((job: any) => {
       const nextAttempt = Date.parse(String(job.generation_options?.persistence_next_attempt_at || ""));
-      return !Number.isFinite(nextAttempt) || nextAttempt <= Date.now();
+      return job.generation_options?.persistence_terminal !== true && (!Number.isFinite(nextAttempt) || nextAttempt <= Date.now());
     }).slice(0, 3);
     for (const job of duePosbotJobs) {
       checked++;
@@ -427,7 +427,7 @@ export async function POST(request: NextRequest) {
             ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
             : await storeRemoteVideoInSyln(String(job.id), url);
         } catch (storageError) {
-          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options), progress: 99, progress_source: "provider" };
+          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options, Date.now(), storageError), progress: 99, progress_source: "provider" };
           const { error: saveError } = await db.from("generation_jobs").update({ status: "processing", result_url: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
           if (saveError) throw saveError;
           deferred++;
@@ -444,7 +444,7 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (posbotJobError) {
-        const nextOptions = { ...options, persistence_last_error: safePersistenceError(posbotJobError), ...persistenceRetry(options) };
+        const nextOptions = { ...options, persistence_last_error: safePersistenceError(posbotJobError), ...persistenceRetry(options, Date.now(), posbotJobError) };
         try { await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status); } catch { /* best-effort diagnostic update */ }
         console.error("[KAZAMA] POSBOT background monitor deferred", {
           jobId: job.id,
@@ -465,7 +465,7 @@ export async function POST(request: NextRequest) {
       .is("generation_options->>syln_result_path", null)
       .or("generation_options->>provider_result_url.not.is.null,result_url.not.is.null")
       .order("updated_at", { ascending: true })
-      .limit(20);
+      .limit(100);
     if (persistenceQueryError) throw new Error("Syln recovery queue unavailable");
     // Expired upstream links must not be hammered every minute. Keep retrying
     // with bounded exponential backoff while allowing newer recoverable jobs
