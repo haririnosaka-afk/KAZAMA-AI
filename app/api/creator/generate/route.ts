@@ -159,9 +159,9 @@ export async function POST(req: NextRequest) {
   const duration = Number(body.duration);
   const resolution = String(body.resolution || "");
   const aspect = String(body.aspect_ratio || model.defaultAspect || "9:16");
-  let images = Array.isArray(body.images) ? body.images.map(String) : [];
-  let videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
-  let audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
+  let images: string[] = Array.isArray(body.images) ? body.images.map(String) : [];
+  let videos: string[] = Array.isArray(body.videos) ? body.videos.map(String) : [];
+  let audios: string[] = Array.isArray(body.audios) ? body.audios.map(String) : [];
   const videoReferenceDurations = Array.isArray(body.video_reference_durations) ? body.video_reference_durations.map(Number) : [];
   const audioReferenceDurations = Array.isArray(body.audio_reference_durations) ? body.audio_reference_durations.map(Number) : [];
   const catalogPrice = getCreatorPrice(model, resolution);
