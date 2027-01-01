@@ -484,6 +484,7 @@ export async function GET(req: NextRequest) {
         const bytes = await videoResponse.arrayBuffer();
         if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_INVALID");
         const contentType = String(videoResponse.headers.get("content-type") || "video/mp4").split(";")[0];
+        if (!/^video\//i.test(contentType) && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
         const stored = await storeSylnVideo(job.id, bytes, contentType);
         const now = new Date().toISOString();
         const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id);
