@@ -215,9 +215,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "File referensi belum dapat disiapkan. Silakan unggah ulang." }, { status: 502 });
   }
   const db = adminDb();
-  try { apiKey(); } catch (error: any) {
-    await cleanupInputs(db, { images, videos, audios });
-    return NextResponse.json({ ok: false, error: "Layanan video KAZAMA AI belum siap digunakan. Silakan coba kembali nanti." }, { status: 503 });
+  if (model.transport !== "unified") {
+    try { apiKey(); } catch (error: any) {
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Layanan video KAZAMA AI belum siap digunakan. Silakan coba kembali nanti." }, { status: 503 });
+    }
   }
   const visibilityKey = "sml:" + model.id;
   const settingsKey = visibilityKey + ":" + resolution;
