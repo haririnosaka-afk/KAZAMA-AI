@@ -216,7 +216,8 @@ export async function GET(req: NextRequest) {
 
     // CDN links can expire or become unavailable after the generation completed.
     // Refresh the task status and try its latest result URL before returning an error.
-    if ((!upstream.ok || !upstream.body || !upstreamIsSafe) && (upstream.status === 404 || !upstreamIsSafe)) {
+    const expiredOrUnavailable = [401, 403, 404, 410].includes(upstream.status);
+    if ((!upstream.ok || !upstream.body || !upstreamIsSafe) && (expiredOrUnavailable || !upstreamIsSafe)) {
       await upstream.body?.cancel().catch(() => undefined);
       const taskId = String(job.provider_job_id || job.provider_task_id || "");
       const remote = await fetchProviderStatus(taskId);
