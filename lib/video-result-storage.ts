@@ -217,11 +217,14 @@ export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
     target = new URL(location, target);
     if (!isSafeTarget(target)) throw new Error("Unsafe provider video redirect");
   }
-  if (!response || !response.ok || !response.body) throw new Error("Provider video could not be downloaded");
+  if (!response || !response.ok || !response.body) {
+    const status = response?.status || 0;
+    throw new Error("PROVIDER_HTTP_" + status);
+  }
   const contentType = String(response.headers.get("content-type") || "").split(";")[0].toLowerCase();
   if (!(contentType.startsWith("video/") || contentType === "application/octet-stream")) {
     await response.body.cancel().catch(() => undefined);
-    throw new Error("Provider result is not a video");
+    throw new Error("PROVIDER_CONTENT_TYPE_" + (contentType || "missing").replace(/[^a-z0-9.+-]/gi, "_").slice(0, 48));
   }
   const declared = Number(response.headers.get("content-length") || 0);
   if (declared > VIDEO_RESULT_MAX_BYTES) {
@@ -257,7 +260,7 @@ export async function storeRemoteVideoInSyln(jobId: string, sourceUrl: string) {
     await reader.cancel().catch(() => undefined);
     throw error;
   } finally { reader.releaseLock(); }
-  if (!total) throw new Error("Provider returned an empty video");
+  if (!total) throw new Error("PROVIDER_EMPTY_BODY");
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
