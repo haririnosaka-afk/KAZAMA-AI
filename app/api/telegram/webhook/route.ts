@@ -998,8 +998,9 @@ async function startPosbotFlow(chatId:number,telegramId:number,origin:string,mod
  if(id==="happywan_480p_25s"){await promptPosbotReferences(chatId,flow);return;}
  await promptPosbotReferences(chatId,flow);
 }
-async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio") {
- const file=await telegramFile(fileId,kind);
+async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio",onProgress?:(percent:number,status:string)=>void) {
+ const file=await telegramFile(fileId,kind,onProgress);
+ onProgress?.(94,"Menyimpan file...");
  if(file.bytes.length>20*1024*1024) throw new Error("Ukuran referensi maksimal 20 MB.");
  const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
  const ext=extByType[file.contentType]||(kind==="image"?"jpg":kind==="video"?"mp4":"mp3");
@@ -1166,8 +1167,9 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
 }
 
 
-async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio") {
- const file=await telegramFile(fileId,kind);
+async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio",onProgress?:(percent:number,status:string)=>void) {
+ const file=await telegramFile(fileId,kind,onProgress);
+ onProgress?.(94,"Menyimpan file...");
  if(file.bytes.length>50*1024*1024)throw new Error("Ukuran file maksimal 50 MB.");
  const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
  const ext=extByType[file.contentType];if(!ext)throw new Error("Format file tidak didukung model.");
@@ -1573,8 +1575,11 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const priorVideoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
     const priorAudioDurations=Array.isArray(flow.audio_reference_durations)?flow.audio_reference_durations.map((value:any)=>Number(value)||0):[];
     await removeTrackedGeneratorMessage(chatId);
-    await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIPROSES\n\nJenis file: "+kind.toUpperCase()+"\nBot sedang mengunduh dan menyimpan file ke Syln S3.\nJangan kirim ulang file yang sama.");
-    const uploaded:any=await uploadKupeTelegramMedia(telegramId,fileId,kind);const url=uploaded.url;
+    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+kind.toUpperCase()+"\nProgres: 5%\n"+telegramProgressBar(5)+"\n\nMenyiapkan file...");
+    const progressId=Number(progress?.result?.message_id||0);
+    const onUploadProgress=(percent:number,status:string)=>{if(progressId)updateTelegramUploadProgress(chatId,progressId,percent,kind.toUpperCase(),status);};
+    const uploaded:any=await uploadKupeTelegramMedia(telegramId,fileId,kind,onUploadProgress);const url=uploaded.url;
+    if(progressId)updateTelegramUploadProgress(chatId,progressId,98,kind.toUpperCase(),"Memeriksa file...");
     const resolvedVideoDuration=kind==="video"?(videoDuration||Number(uploaded?.durationSeconds||0)):videoDuration;
     if(kind==="video"&&m.id==="seedance26_flash_vip"&&!resolvedVideoDuration)throw new Error("Durasi video referensi belum dapat dibaca dari file. Kirim ulang sebagai Video Telegram atau gunakan video dengan metadata durasi yang valid.");
     if(kind==="video"&&m.maxVideoReferenceSecondsPerFile&&(!resolvedVideoDuration||resolvedVideoDuration>m.maxVideoReferenceSecondsPerFile))throw new Error("Setiap video referensi maksimal "+m.maxVideoReferenceSecondsPerFile+" detik.");
@@ -1606,9 +1611,10 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     if(limit<1){await sayVideoGenerator(chatId,kind==="video"?"Model ini tidak menerima video referensi. Kirim gambar sesuai instruksi.":kind==="image"?"Model ini tidak menerima gambar referensi. Kirim video sesuai instruksi.":"Jenis file ini tidak didukung oleh model.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}if(current.length>=limit){await sayVideoGenerator(chatId,"Batas "+(kind==="image"?"gambar":kind==="video"?"video":"audio")+" sudah tercapai: "+current.length+"/"+limit+".",{inline_keyboard:[[{text:"Selesai Kirim",callback_data:flow.step==="videos"?"pb_skip_videos":"pb_refs_done"}],[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
     const label=kind==="image"?"Foto":kind==="video"?"Video":"Audio";
      await removeTrackedGeneratorMessage(chatId);
-    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIPROSES\n\nJenis file: "+label+"\nBot sedang mengunduh dan menyimpan file ke Syln S3.\nJangan kirim ulang file yang sama.");
+    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+label+"\nProgres: 5%\n"+telegramProgressBar(5)+"\n\nMenyiapkan file...");
     const progressId=Number(progress?.result?.message_id||0);
-    const uploaded:any=await uploadPosbotTelegramMedia(telegramId,fileId,kind);
+    const onUploadProgress=(percent:number,status:string)=>{if(progressId)updateTelegramUploadProgress(chatId,progressId,percent,label.toUpperCase(),status);};
+    const uploaded:any=await uploadPosbotTelegramMedia(telegramId,fileId,kind,onUploadProgress);
     const url=uploaded.url;
     const resolvedDurationSeconds=kind==="video"?(durationSeconds||Number(uploaded.durationSeconds||0)):durationSeconds;
     if(kind==="video"&&["motion_video","upscale_video"].includes(String(flow.step))&&(!resolvedDurationSeconds||resolvedDurationSeconds>30)){await sayVideoGenerator(chatId,"Durasi video tidak terbaca atau melebihi 30 detik. Kirim video/dokumen dengan durasi maksimal 30 detik.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
