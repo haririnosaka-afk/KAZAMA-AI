@@ -169,6 +169,13 @@ export async function GET(req: NextRequest) {
     if (storedKey) {
       if (!storedKey.startsWith("results/" + id + "/")) return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
       if (req.nextUrl.searchParams.get("download") !== "1") {
+        // Never issue a presigned link based only on database metadata. Confirm
+        // the canonical object is readable before redirecting the customer.
+        const probe = await readSylnVideo(storedKey, "bytes=0-0");
+        const validRange = /^bytes 0-0\\/(\\d+)$/.exec(String(probe?.contentRange || ""));
+        if (!probe || probe.status !== 206 || probe.contentLength !== 1 || !validRange) {
+          return NextResponse.json({ ok: false, error: "Hasil video sedang diperiksa di penyimpanan. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
+        }
         const signedUrl = presignSylnGetUrl(storedKey, 300);
         const response = NextResponse.redirect(signedUrl, 307);
         response.headers.set("Cache-Control", "private, no-store, max-age=0");
@@ -180,7 +187,7 @@ export async function GET(req: NextRequest) {
         const headers = new Headers({
           "Cache-Control": "private, no-store, max-age=0, no-transform",
           "Accept-Ranges": "bytes",
-          "Content-Disposition": req.nextUrl.searchParams.get("download") === "1" ? 'attachment; filename="kazama-video.mp4"' : 'inline; filename="kazama-video.mp4"',
+          "Content-Disposition": 'attachment; filename="kazama-video.mp4"',
           "X-Accel-Buffering": "no",
           "Content-Type": stored.contentType
         });
@@ -188,6 +195,12 @@ export async function GET(req: NextRequest) {
         headers.set("Content-Length", String(stored.contentLength));
         return new NextResponse(stored.body, { status: stored.status, headers });
       }
+      return NextResponse.json({ ok: false, error: "Hasil video belum dapat dibaca dari penyimpanan. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
+    }
+    // Unified jobs use an internal KAZAMA result URL. Never fetch that URL
+    // recursively as if it were an upstream provider video.
+    if (job.generation_options?.transport === "unified") {
+      return NextResponse.json({ ok: false, error: "Hasil video sedang dipulihkan dari penyimpanan. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
     }
     let target = safeHttps(String(job.result_url));
     let upstream = await fetchMediaWithRedirects(target, null);
