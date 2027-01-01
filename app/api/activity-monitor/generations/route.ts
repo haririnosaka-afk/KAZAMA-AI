@@ -313,7 +313,23 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (unifiedJobError) {
-        console.error("[KAZAMA] Unified monitor deferred", { jobId: job.id, errorName: unifiedJobError instanceof Error ? unifiedJobError.name : "UnknownError" });
+        const retryAt = new Date().toISOString();
+        const retryOptions = {
+          ...options,
+          result_persistence_pending: true,
+          persistence_retry_count: Number(options.persistence_retry_count || 0) + 1,
+          persistence_last_error: safePersistenceError(unifiedJobError),
+          persistence_last_attempt_at: retryAt
+        };
+        const { error: retrySaveError } = await db.from("generation_jobs")
+          .update({ generation_options: retryOptions, updated_at: retryAt })
+          .eq("id", job.id).eq("status", job.status);
+        console.error("[KAZAMA] Unified monitor deferred", {
+          jobId: job.id,
+          errorName: unifiedJobError instanceof Error ? unifiedJobError.name : "UnknownError",
+          reason: safePersistenceError(unifiedJobError),
+          retryMarkerSaved: !retrySaveError
+        });
         deferred++;
       }
     }
@@ -392,7 +408,11 @@ export async function POST(request: NextRequest) {
       } catch (posbotJobError) {
         const nextOptions = { ...options, persistence_last_error: safePersistenceError(posbotJobError), persistence_last_attempt_at: now };
         try { await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status); } catch { /* best-effort diagnostic update */ }
-        console.error("[KAZAMA] POSBOT background monitor deferred", { jobId: job.id, errorName: posbotJobError instanceof Error ? posbotJobError.name : "UnknownError" });
+        console.error("[KAZAMA] POSBOT background monitor deferred", {
+          jobId: job.id,
+          errorName: posbotJobError instanceof Error ? posbotJobError.name : "UnknownError",
+          reason: safePersistenceError(posbotJobError)
+        });
         deferred++;
       }
     }
