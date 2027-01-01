@@ -42,7 +42,14 @@ function posbotOutputUrl(payload: any) {
   return String(candidates.find((item) => typeof item === "string" && item.startsWith("https://")) || "");
 }
 function outputUrl(payload: any) {
-  const candidates = [payload?.output_url, payload?.data?.output_url, payload?.result?.output_url, payload?.data?.result?.output_url];
+  const candidates = [
+    payload?.output_url, payload?.result_url, payload?.video_url, payload?.download_url, payload?.file_url, payload?.url,
+    payload?.data?.output_url, payload?.data?.result_url, payload?.data?.video_url, payload?.data?.download_url, payload?.data?.url,
+    payload?.result?.output_url, payload?.result?.result_url, payload?.result?.video_url, payload?.result?.url,
+    payload?.data?.result?.output_url, payload?.data?.result?.result_url, payload?.data?.result?.video_url, payload?.data?.result?.url,
+    payload?.task?.output_url, payload?.task?.result_url, payload?.task?.video_url, payload?.task?.result?.url,
+    payload?.data?.task?.output_url, payload?.data?.task?.result_url, payload?.data?.task?.video_url, payload?.data?.task?.result?.url
+  ];
   const value = candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item));
   return value ? String(value) : "";
 }
