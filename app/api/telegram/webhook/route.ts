@@ -1550,19 +1550,20 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     if(list.length>=max)throw new Error("Batas "+kind+" sudah tercapai untuk model ini.");
     const videoDuration=kind==="video"?Number(message.video?.duration||message.video_note?.duration||message.animation?.duration||message.document?.duration||0):0;
     const audioDuration=kind==="audio"?Number(message.audio?.duration||message.voice?.duration||message.document?.duration||0):0;
-    if(kind==="video"&&m.id==="seedance26_flash_vip"&&!videoDuration)throw new Error("Durasi video referensi belum dapat diverifikasi. Kirim video sebagai Video Telegram, bukan Dokumen.");
-    if(kind==="video"&&m.maxVideoReferenceSecondsPerFile&&(!videoDuration||videoDuration>m.maxVideoReferenceSecondsPerFile))throw new Error("Setiap video referensi maksimal "+m.maxVideoReferenceSecondsPerFile+" detik. Kirim video dengan durasi yang dapat dibaca Telegram.");
-    if(kind==="audio"&&m.maxAudioReferenceSecondsPerFile&&(!audioDuration||audioDuration>m.maxAudioReferenceSecondsPerFile))throw new Error("Setiap audio referensi maksimal "+m.maxAudioReferenceSecondsPerFile+" detik. Kirim audio dengan durasi yang dapat dibaca Telegram.");
+    if(kind==="audio"&&m.maxAudioReferenceSecondsPerFile&&(!audioDuration||audioDuration>m.maxAudioReferenceSecondsPerFile))throw new Error("Setiap video referensi maksimal "+m.maxAudioReferenceSecondsPerFile+" detik.");
     const priorVideoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
     const priorAudioDurations=Array.isArray(flow.audio_reference_durations)?flow.audio_reference_durations.map((value:any)=>Number(value)||0):[];
-    const nextVideoDuration=priorVideoDurations.reduce((sum:number,value:number)=>sum+value,0)+videoDuration;
-    if(kind==="video"&&!m.maxVideoReferenceSecondsPerFile&&m.maxVideoReferenceSeconds&&videoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
     await removeTrackedGeneratorMessage(chatId);
     const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\n"+kind.toUpperCase()+"\n"+telegramProgressBar(5));
     const mid=Number(progress?.result?.message_id||0);let url="";let pct=5;
     const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(mid)updateTelegramUploadProgress(chatId,mid,pct,kind.toUpperCase());},700);
-    try{url=await uploadKupeTelegramMedia(telegramId,fileId,kind);}finally{clearInterval(ticker);}
-    const refs={...(flow.refs||{}),[field]:[...list,url]};const video_reference_durations=kind==="video"?[...priorVideoDurations,videoDuration]:priorVideoDurations;const audio_reference_durations=kind==="audio"?[...priorAudioDurations,audioDuration]:priorAudioDurations;await saveFlow(telegramId,chatId,{...flow,refs,video_reference_durations,audio_reference_durations,lastRefField:field,last_activity_at:Date.now()});
+    let uploaded:any;try{uploaded=await uploadKupeTelegramMedia(telegramId,fileId,kind);url=uploaded.url;}finally{clearInterval(ticker);}
+    const resolvedVideoDuration=kind==="video"?(videoDuration||Number(uploaded?.durationSeconds||0)):videoDuration;
+    if(kind==="video"&&m.id==="seedance26_flash_vip"&&!resolvedVideoDuration)throw new Error("Durasi video referensi belum dapat dibaca dari file. Kirim ulang sebagai Video Telegram atau gunakan video dengan metadata durasi yang valid.");
+    if(kind==="video"&&m.maxVideoReferenceSecondsPerFile&&(!resolvedVideoDuration||resolvedVideoDuration>m.maxVideoReferenceSecondsPerFile))throw new Error("Setiap video referensi maksimal "+m.maxVideoReferenceSecondsPerFile+" detik.");
+    const nextVideoDuration=priorVideoDurations.reduce((sum:number,value:number)=>sum+value,0)+resolvedVideoDuration;
+    if(kind==="video"&&!m.maxVideoReferenceSecondsPerFile&&m.maxVideoReferenceSeconds&&resolvedVideoDuration>0&&nextVideoDuration>m.maxVideoReferenceSeconds)throw new Error("Total durasi video referensi maksimal "+m.maxVideoReferenceSeconds+" detik untuk model ini.");
+    const refs={...(flow.refs||{}),[field]:[...list,url]};const video_reference_durations=kind==="video"?[...priorVideoDurations,resolvedVideoDuration]:priorVideoDurations;const audio_reference_durations=kind==="audio"?[...priorAudioDurations,audioDuration]:priorAudioDurations;await saveFlow(telegramId,chatId,{...flow,refs,video_reference_durations,audio_reference_durations,lastRefField:field,last_activity_at:Date.now()});
     await removeTrackedGeneratorMessage(chatId);
     await sayVideoGenerator(chatId,"✅ Referensi ditambahkan.\nFoto: "+refs.images.length+"/"+m.maxImages+" · Video: "+refs.videos.length+"/"+m.maxVideos+" · Audio: "+refs.audios.length+"/"+m.maxAudios+"\n\nKirim file lain atau lanjut ke prompt.",{inline_keyboard:[[{text:"Lanjut ke Prompt",callback_data:"kupe_refs_done"}],[{text:"Hapus File Terakhir",callback_data:"kupe_remove_last"}],[{text:"Batalkan",callback_data:"kupe_cancel"}]]});return true;
   }
