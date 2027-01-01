@@ -1,5 +1,6 @@
 export type CreatorModel = {
   id: string;
+  transport?: "legacy" | "unified";
   label: string;
   apiType: string;
   providerCost: Record<string, number>;
@@ -73,6 +74,35 @@ export const CREATOR_MODELS: CreatorModel[] = [
     maxImages: 10, maxVideos: 5, maxAudios: 5, maxVideoReferenceSeconds: 30, promptMax: 10000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9", "4:5"]
   }
+  ,
+  // The following selected models use the unified transport inside this
+  // existing Creator catalog and billing/history pipeline. Retail prices
+  // remain disabled until configured by an administrator, except Muse.
+  ...([
+    { id: "seedance-2.5-line-k-value", label: "Seedance 2.5", apiType: "seedance-2.5-line-k-value", durations: Array.from({ length: 27 }, (_, i) => i + 4), qualities: ["480p", "720p"], defaultQuality: "720p" },
+    { id: "seedance-2.6-line-t-fixed", label: "Seedance 2.6", apiType: "seedance-2.6-line-t-fixed", durations: Array.from({ length: 27 }, (_, i) => i + 4), qualities: ["720p", "1080p"], defaultQuality: "1080p" },
+    { id: "seedance-2.6-flash-line-l", label: "Seedance 2.6 Flash", apiType: "seedance-2.6-flash-line-l", durations: Array.from({ length: 27 }, (_, i) => i + 4), qualities: ["480p", "720p"], defaultQuality: "720p" },
+    { id: "seedance-2.6-flash-line-t-fixed", label: "Seedance 2.6 Flash", apiType: "seedance-2.6-flash-line-t-fixed", durations: Array.from({ length: 27 }, (_, i) => i + 4), qualities: ["720p", "1080p"], defaultQuality: "1080p" },
+    { id: "kling-v4.5-preview", label: "Kling 4.5 Preview", apiType: "kling-v4.5-preview", durations: [16], qualities: ["480p"], defaultQuality: "480p" },
+    { id: "kling-v4.5-preview-line-t", label: "Kling 4.5 Preview", apiType: "kling-v4.5-preview-line-t", durations: Array.from({ length: 26 }, (_, i) => i + 4), qualities: ["480p"], defaultQuality: "480p" },
+    { id: "happywan-line-w-q", label: "HappyWan", apiType: "happywan-line-w-q", durations: Array.from({ length: 42 }, (_, i) => i + 4), qualities: ["480p", "720p", "1080p"], defaultQuality: "720p" },
+    { id: "magi-2.5-line-t", label: "Magi 2.5", apiType: "magi-2.5-line-t", durations: Array.from({ length: 27 }, (_, i) => i + 4), qualities: ["1080p"], defaultQuality: "1080p" },
+    { id: "muse-video-2.0-hd-v", label: "Muse Video 2.0 HD", apiType: "muse-video-2.0-hd-v", durations: [30], qualities: ["1080p"], defaultQuality: "1080p" }
+  ] as const).map((item) => ({
+    ...item,
+    transport: "unified" as const,
+    providerCost: {},
+    retailPrice: item.id === "muse-video-2.0-hd-v" ? { "1080p": 5000 } : {},
+    defaultDuration: item.durations[0] === 16 ? 16 : item.durations[item.durations.length - 1] === 45 ? 30 : 30,
+    defaultAspect: "16:9",
+    maxImages: 50,
+    maxVideos: 10,
+    maxAudios: 10,
+    maxVideoReferenceSeconds: 45,
+    promptMax: 20000,
+    aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9"]
+  }))
+
 ];
 
 export function getCreatorModel(id: string) {
