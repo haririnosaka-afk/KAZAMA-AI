@@ -1002,7 +1002,7 @@ async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"i
  const file=await telegramFile(fileId,kind,onProgress);
  onProgress?.(94,"Menyimpan file...");
  if(file.bytes.length>20*1024*1024) throw new Error("Ukuran referensi maksimal 20 MB.");
- const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
+ const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav","audio/flac":"flac"};
  const ext=extByType[file.contentType]||(kind==="image"?"jpg":kind==="video"?"mp4":"mp3");
  const userId=await telegramUserId(telegramId);
  const fileName=crypto.randomUUID()+"."+ext;
@@ -1170,7 +1170,7 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
 async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio",onProgress?:(percent:number,status:string)=>void) {
  const file=await telegramFile(fileId,kind,onProgress);
  onProgress?.(94,"Menyimpan file...");
- if(file.bytes.length>50*1024*1024)throw new Error("Ukuran file maksimal 50 MB.");
+ if(file.bytes.length>20*1024*1024)throw new Error("Ukuran file Telegram maksimal 20 MB. Untuk file lebih besar, gunakan unggah melalui website.");
  const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
  const ext=extByType[file.contentType];if(!ext)throw new Error("Format file tidak didukung model.");
  const userId=await telegramUserId(telegramId);
@@ -1565,7 +1565,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const audioId=message.audio?.file_id||message.voice?.file_id||(String(message.document?.mime_type||"").startsWith("audio/")?message.document?.file_id:"");
     const doc=message.document||{},documentId=String(doc.file_id||"");
     let kind:"image"|"video"|"audio"|""="",fileId="";
-    if(photoId){kind="image";fileId=photoId;}else if(videoId){kind="video";fileId=videoId;}else if(audioId){kind="audio";fileId=String(audioId);}else if(documentId){const mime=String(doc.mime_type||"").toLowerCase(),name=String(doc.file_name||"").toLowerCase();if(mime.startsWith("image/")||/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(name)){kind="image";fileId=documentId;}else if(mime.startsWith("video/")||/\.(mp4|mov|m4v|webm)$/i.test(name)){kind="video";fileId=documentId;}else if(mime.startsWith("audio/")||/\.(mp3|m4a|aac|ogg|wav)$/i.test(name)){kind="audio";fileId=documentId;}}
+    if(photoId){kind="image";fileId=photoId;}else if(videoId){kind="video";fileId=videoId;}else if(audioId){kind="audio";fileId=String(audioId);}else if(documentId){const mime=String(doc.mime_type||"").toLowerCase(),name=String(doc.file_name||"").toLowerCase();if(mime.startsWith("image/")||/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(name)){kind="image";fileId=documentId;}else if(mime.startsWith("video/")||/\.(mp4|mov|m4v|webm)$/i.test(name)){kind="video";fileId=documentId;}else if(mime.startsWith("audio/")||/\.(mp3|m4a|aac|ogg|wav|flac)$/i.test(name)){kind="audio";fileId=documentId;}}
     if(!kind||!fileId)throw new Error("Jenis file tidak didukung.");
     const field=kind==="image"?"images":kind==="video"?"videos":"audios";const max=Number(kind==="image"?m.maxImages:kind==="video"?m.maxVideos:m.maxAudios);const list=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
     if(list.length>=max)throw new Error("Batas "+kind+" sudah tercapai untuk model ini.");
