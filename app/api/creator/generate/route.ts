@@ -5,7 +5,8 @@ import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
 import { isOperationalStockError, OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE } from "@/lib/operational-stock-status";
 import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
-import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+import { storeRemoteVideoInSyln, storeSylnVideo } from "@/lib/video-result-storage";
+import { submitUnifiedVideo, recoverUnifiedVideoReceipt, getUnifiedVideoTask, getUnifiedVideoCapabilities, getUnifiedVideoAllowedModels, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 
 export const dynamic = "force-dynamic";
@@ -154,9 +155,7 @@ export async function POST(req: NextRequest) {
   const model = getCreatorModel(String(body.model || ""));
   console.info("[KAZAMA] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
   if (!model) return NextResponse.json({ ok: false, error: "Model tidak ditemukan." }, { status: 400 });
-  // Unified models stay fail-closed until submit, receipt recovery, polling and authenticated SYLN download are integrated in this existing route.
-  if (model.transport === "unified") return NextResponse.json({ ok: false, error: "Model ini sedang disiapkan dan belum tersedia untuk pembuatan video." }, { status: 503 });
-  const prompt = String(body.prompt || "").trim();
+   const prompt = String(body.prompt || "").trim();
   const duration = Number(body.duration);
   const resolution = String(body.resolution || "");
   const aspect = String(body.aspect_ratio || model.defaultAspect || "9:16");
@@ -167,7 +166,7 @@ export async function POST(req: NextRequest) {
   const audioReferenceDurations = Array.isArray(body.audio_reference_durations) ? body.audio_reference_durations.map(Number) : [];
   const catalogPrice = getCreatorPrice(model, resolution);
   if (!prompt || prompt.length > model.promptMax) return NextResponse.json({ ok: false, error: "Prompt wajib diisi dan harus sesuai batas karakter." }, { status: 400 });
-  if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !catalogPrice.cost || !catalogPrice.retail) {
+  if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || (model.transport !== "unified" && (!catalogPrice.cost || !catalogPrice.retail))) {
     return NextResponse.json({ ok: false, error: "Pilihan durasi atau kualitas tidak tersedia." }, { status: 400 });
   }
   if (!model.aspectRatios.includes(aspect)) return NextResponse.json({ ok: false, error: "Rasio video tidak tersedia." }, { status: 400 });
@@ -217,7 +216,7 @@ export async function POST(req: NextRequest) {
   const settingsKey = visibilityKey + ":" + resolution;
   const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }, { data: nameSetting, error: nameError }] = await Promise.all([
     db.from("model_visibility_settings").select("is_enabled").eq("model_id", visibilityKey).maybeSingle(),
-    db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle(),
+    db.from("model_price_settings").select("price_idr,provider_cost_idr").eq("model_id", settingsKey).maybeSingle(),
     db.from("model_display_name_settings").select("display_name").eq("model_id", visibilityKey).maybeSingle()
   ]);
   if (visibilityError || priceSettingError || nameError) {
@@ -225,23 +224,30 @@ export async function POST(req: NextRequest) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
   }
-  if (visibilitySetting?.is_enabled === false) {
+  if (visibilitySetting?.is_enabled === false || (model.transport === "unified" && !visibilitySetting)) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
   }
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
   let providerCost = 0;
-  try {
-    // The official price endpoint is key-specific. Resolve every model's
-    // internal cost before charging the customer or submitting a job.
-    const pricePayload = await providerRequest("/prices", {}, 12000);
-    providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
-    if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
-  } catch (error: any) {
-    console.error("[KAZAMA] Model cost verification failed", { status: Number(error?.status || 0), modelId: model.id });
-    await cleanupInputs(db, { images, videos, audios });
-    return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
+  if (model.transport === "unified") {
+    const configuredCost = Number(priceSetting?.provider_cost_idr);
+    if (!Number.isSafeInteger(configuredCost) || configuredCost <= 0 || !Number.isSafeInteger(retailPrice) || retailPrice <= 0) {
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Harga jual dan biaya provider model ini harus diverifikasi dan diatur Admin terlebih dahulu." }, { status: 503 });
+    }
+    providerCost = configuredCost;
+  } else {
+    try {
+      const pricePayload = await providerRequest("/prices", {}, 12000);
+      providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
+      if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
+    } catch (error: any) {
+      console.error("[KAZAMA] Model cost verification failed", { status: Number(error?.status || 0), modelId: model.id });
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
+    }
   }
   const price = { cost: providerCost, retail: retailPrice };
   const modelDisplayName = String(nameSetting?.display_name || model.label);
@@ -257,14 +263,21 @@ export async function POST(req: NextRequest) {
   const isAdmin = profile?.is_admin === true || String(user.email || "").toLowerCase() === String(process.env.KAZAMA_ADMIN_EMAIL || "").toLowerCase();
   const customerPrice = isAdmin ? 0 : price.retail;
   const reference = isAdmin ? null : "kupe-sml-" + user.id + "-" + idem;
-  const providerPayload = { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
+  const providerPayload: any = model.transport === "unified"
+    ? { model: model.apiType, prompt, duration, resolution, aspect_ratio: aspect,
+        media: [
+          ...images.map((url, index) => ({ role: model.id === "kling-v4.5-preview" && index === 0 ? "first_frame" : "reference_image", url })),
+          ...videos.map(url => ({ role: "reference_video", url })),
+          ...audios.map(url => ({ role: "reference_audio", url }))
+        ] }
+    : { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
   const now = new Date().toISOString();
   console.info("[KAZAMA] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
     user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: modelDisplayName, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
     reference_files: { images, videos, audios },
-    generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
+    generation_options: { model_id: model.id, provider_type: model.apiType, transport: model.transport || "legacy", duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) {
@@ -287,6 +300,42 @@ export async function POST(req: NextRequest) {
     }
     let result: any;
     console.info("[KAZAMA] submitting generation request", { model: model.id, jobId: job.id });
+    if (model.transport === "unified") {
+      const requestId = "kazama-" + String(job.id).replace(/-/g, "");
+      const [{ data: capabilities }, { data: allowed }] = await Promise.all([
+        getUnifiedVideoCapabilities(), getUnifiedVideoAllowedModels()
+      ]);
+      const capabilityRows = Array.isArray(capabilities) ? capabilities : Array.isArray(capabilities?.data) ? capabilities.data : [];
+      const allowedRows = Array.isArray(allowed) ? allowed : Array.isArray(allowed?.data) ? allowed.data : [];
+      const capability = capabilityRows.find((item: any) => String(item?.id) === model.apiType);
+      const permitted = allowedRows.some((item: any) => String(typeof item === "string" ? item : item?.id) === model.apiType);
+      if (!capability || !permitted || !Array.isArray(capability.durations) || !capability.durations.map(Number).includes(duration) ||
+          !Array.isArray(capability.resolutions) || !capability.resolutions.map(String).includes(resolution)) {
+        throw Object.assign(new Error("Model atau spesifikasi belum diizinkan oleh akun provider."), { status: 403, reason: "model_not_allowed" });
+      }
+      const requestOptions = { ...((await db.from("generation_jobs").select("generation_options").eq("id", job.id).single()).data?.generation_options || {}), unified_request_id: requestId };
+      await db.from("generation_jobs").update({ generation_options: requestOptions, updated_at: new Date().toISOString() }).eq("id", job.id);
+      try {
+        result = await submitUnifiedVideo(requestId, providerPayload);
+      } catch (submitError: any) {
+        try { result = await recoverUnifiedVideoReceipt(requestId); }
+        catch (recoveryError: any) {
+          await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
+          return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+        }
+      }
+      const receiptStatus = String(result?.receipt_status || result?.status || "").toLowerCase();
+      const remoteId = String(result?.remote_id || result?.task_id || result?.data?.remote_id || result?.data?.task_id || "");
+      if (!remoteId) {
+        const billing = String(result?.billing_status || result?.data?.billing_status || "").toLowerCase();
+        const rejected = ["rejected", "failed", "error"].includes(receiptStatus);
+        if (rejected && ["not_charged", "refunded"].includes(billing)) throw Object.assign(new Error("Permintaan ditolak sebelum diproses."), { status: 400, reason: "request_rejected" });
+        await db.from("generation_jobs").update({ status: "submission_unknown", generation_options: { ...requestOptions, unified_receipt_status: receiptStatus, unified_next_action: String(result?.next_action || "") }, error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
+        return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+      }
+      await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: ["accepted", "queued"].includes(receiptStatus) ? "queued" : "processing", generation_options: { ...requestOptions, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
+      return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
+    }
     try {
       result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
     } catch (firstError: any) {
