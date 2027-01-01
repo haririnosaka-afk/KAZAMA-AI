@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     const extensions: Record<string, string> = {
       "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/bmp": "bmp", "image/x-ms-bmp": "bmp", "image/avif": "avif",
       "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
-      "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/wav": "wav"
+      "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/wav": "wav", "audio/flac": "flac"
     };
     const ext = extensions[String(file.type || "").toLowerCase()];
     if (!ext) return NextResponse.json({ ok: false, error: "Format file tidak didukung." }, { status: 400 });
