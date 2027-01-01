@@ -55,7 +55,7 @@ export async function GET() {
       const cost=providerCosts.get(key);
       return Number.isSafeInteger(price)&&Number(price)>0&&Number.isSafeInteger(cost)&&Number(cost)>0
         ? {quality,price:Number(price),cost:Number(cost)} : null;
-    }).filter((item):item is {quality:string;price:number;cost:number}=>Boolean(item));
+    }).filter(Boolean) as Array<{quality:string;price:number;cost:number}>;
     if(!configured.length)return [];
     const priceByResolution=Object.fromEntries(configured.map(item=>[item.quality,item.price]));
     const lowestPrice=Math.min(...configured.map(item=>item.price));
