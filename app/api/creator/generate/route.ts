@@ -260,12 +260,17 @@ export async function POST(req: NextRequest) {
   } else {
     try {
       const pricePayload = await providerRequest("/prices", {}, 12000);
+      const providerState = String(pricePayload?.status || pricePayload?.state || pricePayload?.availability || pricePayload?.data?.status || "").toLowerCase();
+      if (pricePayload?.available === false || pricePayload?.enabled === false || pricePayload?.ready === false ||
+          /^(offline|maintenance|maintaining|unavailable|disabled|inactive|down|paused)$/.test(providerState)) {
+        throw new Error("PROVIDER_MAINTENANCE");
+      }
       providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
       if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
     } catch (error: any) {
       const status = Number(error?.status || 0);
       const detail = String(error?.message || error?.reason || "");
-      const maintenance = status >= 500 || /maintenance|maintainance|temporarily unavailable|service unavailable|overload|provider.*offline/i.test(detail);
+      const maintenance = status >= 500 || /PROVIDER_MAINTENANCE|maintenance|maintainance|temporarily unavailable|service unavailable|overload|provider.*offline/i.test(detail);
       console.error("[KAZAMA] Model cost verification failed", { status, modelId: model.id, maintenance });
       await cleanupInputs(db, { images, videos, audios });
       return NextResponse.json({ ok: false, error: maintenance
@@ -340,7 +345,7 @@ export async function POST(req: NextRequest) {
       await cleanupInputs(db, { images, videos, audios });
       const maintenance = String(error?.message || "") === "PROVIDER_MAINTENANCE" ||
         Number(error?.status || 0) >= 500 ||
-        /maintenance|maintainance|temporarily unavailable|service unavailable|overload|provider.*offline/i.test(String(error?.message || ""));
+        /PROVIDER_MAINTENANCE|maintenance|maintainance|temporarily unavailable|service unavailable|overload|provider.*offline/i.test(String(error?.message || ""));
       return NextResponse.json({ ok: false, error: maintenance
         ? "Provider video sedang maintenance atau mengalami gangguan. Generate sementara dinonaktifkan; silakan coba kembali nanti."
         : "Model atau spesifikasi belum tersedia untuk akun ini. Silakan hubungi admin." }, { status: 503 });
