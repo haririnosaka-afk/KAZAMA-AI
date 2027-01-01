@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type Model = { id:string; visibility_id?:string; display_name_id?:string; base_name?:string; quality?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string };
+type Model = { id:string; visibility_id?:string; display_name_id?:string; base_name?:string; quality?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string; provider_cost_idr:number; draft_provider_cost:string };
 const domains=["Universal AI","Studio Video","Creator Video"];
 export default function AdminModelsPage() {
   const [models,setModels]=useState<Model[]>([]);
@@ -18,7 +18,7 @@ export default function AdminModelsPage() {
       if(!vr.ok||!v.ok||!pr.ok||!p.ok||!nr.ok||!n.ok)throw new Error(v.error||p.error||"Pengaturan model belum dapat dimuat.");
       const enabled=new Map((v.models||[]).map((m:any)=>[m.id,m.is_enabled]));
       const names=new Map((n.models||[]).map((m:any)=>[m.id,m.display_name]));
-      setModels((p.models||[]).map((m:any)=>{const savedName=String(names.get(m.display_name_id||m.id)||m.base_name||m.name);return {...m,display_name:savedName,draft_name:savedName,is_enabled:enabled.get(m.visibility_id||m.id)!==false,draft_price:String(m.price_idr)};}));
+      setModels((p.models||[]).map((m:any)=>{const savedName=String(names.get(m.display_name_id||m.id)||m.base_name||m.name);return {...m,display_name:savedName,draft_name:savedName,is_enabled:enabled.get(m.visibility_id||m.id)!==false,draft_price:String(m.price_idr),provider_cost_idr:Number(m.provider_cost_idr||0),draft_provider_cost:String(m.provider_cost_idr||0)};}));
     }catch(e){setError(e instanceof Error?e.message:"Pengaturan model belum dapat dimuat.");}
     finally{setLoading(false);}
   }
@@ -45,12 +45,13 @@ export default function AdminModelsPage() {
   }
   async function savePrice(m:Model){
     const price=Number(m.draft_price);
-    if(!Number.isSafeInteger(price)||price<0||price>1000000000){setError("Harga harus berupa nominal Rupiah bulat antara Rp0 dan Rp1.000.000.000.");return;}
+    const providerCost=Number(m.draft_provider_cost);
+    if(!Number.isSafeInteger(price)||price<0||price>1000000000||!Number.isSafeInteger(providerCost)||providerCost<0||providerCost>1000000000){setError("Harga jual dan biaya provider harus berupa nominal Rupiah bulat antara Rp0 dan Rp1.000.000.000.");return;}
     setBusy(m.id+":price");setError("");setNotice("");
     try{
-      const r=await fetch("/api/admin/model-pricing",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model_id:m.id,price_idr:price}),cache:"no-store"});
+      const r=await fetch("/api/admin/model-pricing",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model_id:m.id,price_idr:price,provider_cost_idr:providerCost}),cache:"no-store"});
       const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.error||"Harga belum berhasil disimpan.");
-      setModels(current=>current.map(x=>x.id===m.id?{...x,price_idr:price,draft_price:String(price)}:x));
+      setModels(current=>current.map(x=>x.id===m.id?{...x,price_idr:price,draft_price:String(price),provider_cost_idr:providerCost,draft_provider_cost:String(providerCost)}:x));
       setNotice("Harga "+m.name+" berhasil diperbarui menjadi Rp"+price.toLocaleString("id-ID")+".");
     }catch(e){setError(e instanceof Error?e.message:"Harga belum berhasil disimpan.");}
     finally{setBusy("");}
@@ -83,9 +84,12 @@ export default function AdminModelsPage() {
               <label className="form" style={{flex:"1 1 180px",margin:0}}>Harga jual (Rupiah)
                 <input type="number" min="0" max="1000000000" step="1000" inputMode="numeric" value={model.draft_price} onChange={e=>setModels(current=>current.map(x=>x.id===model.id?{...x,draft_price:e.target.value}:x))}/>
               </label>
-              <button type="button" className="button" disabled={!!busy||String(model.price_idr)===model.draft_price} onClick={()=>void savePrice(model)}>{busy===model.id+":price"?"Menyimpan...":"Simpan Harga"}</button>
+              <label className="form" style={{flex:"1 1 180px",margin:0}}>Biaya provider (Rupiah)
+                <input type="number" min="0" max="1000000000" step="1" inputMode="numeric" value={model.draft_provider_cost} onChange={e=>setModels(current=>current.map(x=>x.id===model.id?{...x,draft_provider_cost:e.target.value}:x))}/>
+              </label>
+              <button type="button" className="button" disabled={!!busy||(String(model.price_idr)===model.draft_price&&String(model.provider_cost_idr)===model.draft_provider_cost)} onClick={()=>void savePrice(model)}>{busy===model.id+":price"?"Menyimpan...":"Simpan Harga & Biaya"}</button>
             </div>
-            <p className="notice">Harga katalog awal: Rp{model.default_price_idr.toLocaleString("id-ID")}.</p>
+            <p className="notice">Harga katalog awal: Rp{model.default_price_idr.toLocaleString("id-ID")}. Biaya provider wajib diisi berdasarkan tagihan aktual sebelum model baru diaktifkan.</p>
           </div>)}
           {!group.length&&<p className="notice">Belum ada model dalam katalog ini.</p>}
         </div>;
