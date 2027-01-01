@@ -341,15 +341,10 @@ export async function POST(request: NextRequest) {
         }
       } catch (unifiedJobError) {
         const retryAt = new Date().toISOString();
-        const retryCount = Number(options.persistence_retry_count || 0) + 1;
-        const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60_000 * Math.pow(2, Math.min(8, retryCount - 1)));
         const retryOptions = {
           ...options,
-          result_persistence_pending: true,
-          persistence_retry_count: retryCount,
           persistence_last_error: safePersistenceError(unifiedJobError),
-          persistence_last_attempt_at: retryAt,
-          persistence_next_attempt_at: new Date(Date.now() + retryDelayMs).toISOString()
+          ...persistenceRetry(options, Date.now(), unifiedJobError)
         };
         const { error: retrySaveError } = await db.from("generation_jobs")
           .update({ generation_options: retryOptions, updated_at: retryAt })
