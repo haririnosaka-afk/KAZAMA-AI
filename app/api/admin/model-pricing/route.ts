@@ -54,12 +54,12 @@ function fail(error: unknown) {
 export async function GET() {
   try {
     const { db } = await adminDb();
-    const { data, error } = await db.from("model_price_settings").select("model_id,price_idr,updated_at");
+    const { data, error } = await db.from("model_price_settings").select("model_id,price_idr,provider_cost_idr,updated_at");
     if (error) throw error;
     const saved = new Map((data || []).map((row: any) => [String(row.model_id).startsWith("sml:") ? "creator:" + String(row.model_id).slice(4) : String(row.model_id), row]));
     const models = settingModels().map(model => {
       const row: any = saved.get(model.id);
-      return { ...model, price_idr: row ? Number(row.price_idr) : model.default_price_idr, updated_at: row?.updated_at || null };
+      return { ...model, price_idr: row ? Number(row.price_idr) : model.default_price_idr, provider_cost_idr: row?.provider_cost_idr == null ? 0 : Number(row.provider_cost_idr), updated_at: row?.updated_at || null };
     });
     return NextResponse.json({ ok: true, models }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }
@@ -70,11 +70,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => null);
     const modelId = String(body?.model_id || "");
     const price = body?.price_idr;
-    if (!settingModels().some(model => model.id === modelId) || !Number.isSafeInteger(price) || price < 0 || price > 1000000000) {
-      return NextResponse.json({ ok: false, error: "Model atau harga tidak valid. Masukkan nominal Rupiah bulat antara Rp0 dan Rp1.000.000.000." }, { status: 400 });
+    const hasProviderCost = Object.prototype.hasOwnProperty.call(body || {}, "provider_cost_idr");
+    const providerCost = body?.provider_cost_idr;
+    if (!settingModels().some(model => model.id === modelId) || !Number.isSafeInteger(price) || price < 0 || price > 1000000000 ||
+        (hasProviderCost && (!Number.isSafeInteger(providerCost) || providerCost < 0 || providerCost > 1000000000))) {
+      return NextResponse.json({ ok: false, error: "Model, harga jual, atau biaya provider tidak valid. Masukkan nominal Rupiah bulat antara Rp0 dan Rp1.000.000.000." }, { status: 400 });
     }
     const dbModelId = modelId.startsWith("creator:") ? "sml:" + modelId.slice(8) : modelId;
-    const { error } = await db.from("model_price_settings").upsert({ model_id: dbModelId, price_idr: price, updated_at: new Date().toISOString(), updated_by: user.id }, { onConflict: "model_id" });
+    const values: any = { model_id: dbModelId, price_idr: price, updated_at: new Date().toISOString(), updated_by: user.id };
+    if (hasProviderCost) values.provider_cost_idr = providerCost;
+    const { error } = await db.from("model_price_settings").upsert(values, { onConflict: "model_id" });
     if (error) throw error;
     return NextResponse.json({ ok: true, model_id: modelId, price_idr: price }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return fail(error); }
