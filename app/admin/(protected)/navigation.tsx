@@ -9,6 +9,7 @@ const items = [
   ["/admin#notifikasi", "Notifikasi", "♧"],
   ["/admin#aktivitas", "Aktivitas", "◷"],
   ["/admin/models", "Pengaturan Model", "⚙"],
+  ["/admin/video-lab", "Video Model Lab", "◈"],
   ["/admin/affiliate", "Affiliate Monitoring", "♧"],
   ["/admin/monitoring", "Monitoring Sistem", "◉"],
   ["/admin#bantuan", "Bantuan", "◉"],
