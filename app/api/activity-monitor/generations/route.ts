@@ -226,7 +226,7 @@ export async function POST(request: NextRequest) {
             ? { path: existingPath, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
             : await storeRemoteVideoInSyln(String(job.id), url);
         } catch (storageError) {
-          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options, Date.now(), storageError), progress: 99, progress_source: "provider", provider_completed_at: options.provider_completed_at || now };
+          const nextOptions = { ...options, provider_result_url: url, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options, Date.now(), storageError), progress: 99, progress_source: "provider", provider_completed_at: options.provider_completed_at || now };
           const { error: saveError } = await db.from("generation_jobs").update({ result_url: url, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
           if (saveError) throw saveError;
           deferred++;
@@ -427,8 +427,8 @@ export async function POST(request: NextRequest) {
             ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
             : await storeRemoteVideoInSyln(String(job.id), url);
         } catch (storageError) {
-          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options, Date.now(), storageError), progress: 99, progress_source: "provider" };
-          const { error: saveError } = await db.from("generation_jobs").update({ status: "processing", result_url: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
+          const nextOptions = { ...options, provider_result_url: url, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options, Date.now(), storageError), progress: 99, progress_source: "provider" };
+          const { error: saveError } = await db.from("generation_jobs").update({ status: nextOptions.persistence_terminal === true ? "succeeded" : "processing", result_url: nextOptions.persistence_terminal === true ? url : null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
           if (saveError) throw saveError;
           deferred++;
           continue;
