@@ -266,11 +266,32 @@ export async function POST(req: NextRequest) {
   const providerPayload: any = model.transport === "unified"
     ? { model: model.apiType, prompt, duration, resolution, aspect_ratio: aspect,
         media: [
-          ...images.map((url, index) => ({ role: model.id === "kling-v4.5-preview" && index === 0 ? "first_frame" : "reference_image", url })),
+          ...images.map((url, index) => ({ role: ["seedance-2.6-line-t-fixed", "seedance-2.6-flash-line-t-fixed", "kling-v4.5-preview-line-t"].includes(model.id) ? (index === 0 ? "first_frame" : "last_frame") : model.id === "kling-v4.5-preview" ? "first_frame" : "reference_image", url })),
           ...videos.map(url => ({ role: "reference_video", url })),
           ...audios.map(url => ({ role: "reference_audio", url }))
         ] }
     : { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
+  let unifiedCapability: any = null;
+  if (model.transport === "unified") {
+    try {
+      const [{ data: capabilities }, { data: allowed }] = await Promise.all([getUnifiedVideoCapabilities(), getUnifiedVideoAllowedModels()]);
+      const capabilityRows = Array.isArray(capabilities) ? capabilities : Array.isArray(capabilities?.data) ? capabilities.data : [];
+      const allowedRows = Array.isArray(allowed) ? allowed : Array.isArray(allowed?.data) ? allowed.data : [];
+      unifiedCapability = capabilityRows.find((item: any) => String(item?.id) === model.apiType);
+      const permitted = allowedRows.some((item: any) => String(typeof item === "string" ? item : item?.id) === model.apiType);
+      if (!unifiedCapability || !permitted || !Array.isArray(unifiedCapability.durations) || !unifiedCapability.durations.map(Number).includes(duration) ||
+          !Array.isArray(unifiedCapability.resolutions) || !unifiedCapability.resolutions.map(String).includes(resolution)) {
+        throw new Error("Model atau spesifikasi tidak tersedia untuk akun.");
+      }
+      const required = Array.isArray(unifiedCapability.needs) ? unifiedCapability.needs.map(String) : [];
+      if (required.includes("first_frame") && !images.length) throw new Error("Model ini memerlukan foto frame awal.");
+      if (images.length + videos.length + audios.length > 50) throw new Error("Jumlah media referensi melebihi batas.");
+    } catch (error: any) {
+      console.error("[KAZAMA] Unified model preflight failed", { modelId: model.id, status: Number(error?.status || 0) });
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Model atau spesifikasi belum tersedia untuk akun ini. Silakan hubungi admin." }, { status: 503 });
+    }
+  }
   const now = new Date().toISOString();
   console.info("[KAZAMA] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
@@ -302,17 +323,7 @@ export async function POST(req: NextRequest) {
     console.info("[KAZAMA] submitting generation request", { model: model.id, jobId: job.id });
     if (model.transport === "unified") {
       const requestId = "kazama-" + String(job.id).replace(/-/g, "");
-      const [{ data: capabilities }, { data: allowed }] = await Promise.all([
-        getUnifiedVideoCapabilities(), getUnifiedVideoAllowedModels()
-      ]);
-      const capabilityRows = Array.isArray(capabilities) ? capabilities : Array.isArray(capabilities?.data) ? capabilities.data : [];
-      const allowedRows = Array.isArray(allowed) ? allowed : Array.isArray(allowed?.data) ? allowed.data : [];
-      const capability = capabilityRows.find((item: any) => String(item?.id) === model.apiType);
-      const permitted = allowedRows.some((item: any) => String(typeof item === "string" ? item : item?.id) === model.apiType);
-      if (!capability || !permitted || !Array.isArray(capability.durations) || !capability.durations.map(Number).includes(duration) ||
-          !Array.isArray(capability.resolutions) || !capability.resolutions.map(String).includes(resolution)) {
-        throw Object.assign(new Error("Model atau spesifikasi belum diizinkan oleh akun provider."), { status: 403, reason: "model_not_allowed" });
-      }
+
       const requestOptions = { ...((await db.from("generation_jobs").select("generation_options").eq("id", job.id).single()).data?.generation_options || {}), unified_request_id: requestId };
       await db.from("generation_jobs").update({ generation_options: requestOptions, updated_at: new Date().toISOString() }).eq("id", job.id);
       try {
