@@ -1407,8 +1407,9 @@ async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "
   let fileResponse: Response;
   try {
     console.info("[KAZAMA TELEGRAM] reference stage started", { stage: "telegram_download", kind: expectedKind || "unknown", bytesExpected: Number(info.result.file_size || 0) });
-    fileResponse = await fetch("https://api.telegram.org/file/bot" + token + "/" + filePath, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+    fileResponse = await fetch("https://api.telegram.org/file/bot" + token + "/" + filePath, { cache: "no-store", signal: AbortSignal.timeout(120000) });
   } catch (error) {
+    console.error("[KAZAMA TELEGRAM] Telegram file download failed", { kind: expectedKind || "unknown", errorName: error instanceof Error ? error.name : "UnknownError", errorMessage: error instanceof Error ? error.message : "gagal mengunduh" });
     throw new Error("Tahap unduh dari Telegram: " + (error instanceof Error ? error.message : "gagal mengunduh"));
   }
   if (!fileResponse.ok) throw new Error("Tahap unduh dari Telegram: server mengembalikan HTTP " + fileResponse.status + ".");
@@ -1416,6 +1417,7 @@ async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "
   try {
     bytes = Buffer.from(await fileResponse.arrayBuffer());
   } catch (error) {
+    console.error("[KAZAMA TELEGRAM] Telegram file read failed", { kind: expectedKind || "unknown", errorName: error instanceof Error ? error.name : "UnknownError", errorMessage: error instanceof Error ? error.message : "gagal membaca file" });
     throw new Error("Tahap membaca file Telegram: " + (error instanceof Error ? error.message : "gagal membaca file"));
   }
   console.info("[KAZAMA TELEGRAM] reference stage completed", { stage: "telegram_download", kind: expectedKind || "unknown", bytesReceived: bytes.length });
