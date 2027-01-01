@@ -154,6 +154,8 @@ export async function POST(req: NextRequest) {
   const model = getCreatorModel(String(body.model || ""));
   console.info("[KAZAMA] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
   if (!model) return NextResponse.json({ ok: false, error: "Model tidak ditemukan." }, { status: 400 });
+  // Unified models stay fail-closed until submit, receipt recovery, polling and authenticated SYLN download are integrated in this existing route.
+  if (model.transport === "unified") return NextResponse.json({ ok: false, error: "Model ini sedang disiapkan dan belum tersedia untuk pembuatan video." }, { status: 503 });
   const prompt = String(body.prompt || "").trim();
   const duration = Number(body.duration);
   const resolution = String(body.resolution || "");
