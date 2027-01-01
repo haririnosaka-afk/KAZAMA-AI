@@ -246,9 +246,13 @@ export async function POST(request: NextRequest) {
       .eq("provider", "kupe_sml")
       .eq("generation_options->>transport", "unified")
       .in("status", ["submitted", "queued", "processing", "submission_unknown"])
-      .order("updated_at", { ascending: true }).limit(3);
+      .order("updated_at", { ascending: true }).limit(20);
     if (unifiedError) throw new Error("Unified queue unavailable");
-    for (const job of unifiedJobs || []) {
+    const dueUnifiedJobs = (unifiedJobs || []).filter((job: any) => {
+      const nextAttempt = Date.parse(String(job.generation_options?.persistence_next_attempt_at || ""));
+      return !Number.isFinite(nextAttempt) || nextAttempt <= Date.now();
+    }).slice(0, 3);
+    for (const job of dueUnifiedJobs) {
       checked++;
       const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
       try {
@@ -290,7 +294,7 @@ export async function POST(request: NextRequest) {
           continue;
         }
         if (!["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
-          await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, unified_task_status: status, progress: Math.min(99, Math.max(Number(options.progress || 1), Number(remote?.progress || 0) || 10)), progress_source: remote?.progress ? "provider" : "estimated", progress_updated_at: now }, updated_at: now }).eq("id", job.id);
+          await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, persistence_next_attempt_at: null, unified_task_status: status, progress: Math.min(99, Math.max(Number(options.progress || 1), Number(remote?.progress || 0) || 10)), progress_source: remote?.progress ? "provider" : "estimated", progress_updated_at: now }, updated_at: now }).eq("id", job.id);
           deferred++;
           continue;
         }
@@ -303,7 +307,7 @@ export async function POST(request: NextRequest) {
         if (!contentType.toLowerCase().startsWith("video/") && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
         const saved = options.syln_result_path ? { path: options.syln_result_path, contentType: options.syln_result_content_type || contentType, size: options.syln_result_size || bytes.byteLength } : await storeSylnVideo(job.id, bytes, contentType);
         const finishedAt = new Date().toISOString();
-        const nextOptions = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: finishedAt, unified_task_status: status };
+        const nextOptions = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, persistence_next_attempt_at: null, progress: 100, progress_source: "provider", provider_completed_at: finishedAt, unified_task_status: status };
         const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id);
         const { data: updated, error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: resultUrl, error_message: null, generation_options: nextOptions, updated_at: finishedAt }).eq("id", job.id).eq("status", job.status).select("id").maybeSingle();
         if (updateError) throw updateError;
@@ -314,12 +318,15 @@ export async function POST(request: NextRequest) {
         }
       } catch (unifiedJobError) {
         const retryAt = new Date().toISOString();
+        const retryCount = Number(options.persistence_retry_count || 0) + 1;
+        const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60_000 * Math.pow(2, Math.min(8, retryCount - 1)));
         const retryOptions = {
           ...options,
           result_persistence_pending: true,
-          persistence_retry_count: Number(options.persistence_retry_count || 0) + 1,
+          persistence_retry_count: retryCount,
           persistence_last_error: safePersistenceError(unifiedJobError),
-          persistence_last_attempt_at: retryAt
+          persistence_last_attempt_at: retryAt,
+          persistence_next_attempt_at: new Date(Date.now() + retryDelayMs).toISOString()
         };
         const { error: retrySaveError } = await db.from("generation_jobs")
           .update({ generation_options: retryOptions, updated_at: retryAt })
