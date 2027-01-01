@@ -78,6 +78,7 @@ export async function GET() {
         selectedResolutions: model.resolutions,
         selectedDurationRange: [Math.min(...model.durations), Math.max(...model.durations)],
         suggestedRetailPriceIdr: model.suggestedRetailPriceIdr,
+        retailPriceStatus: model.retailPriceStatus,
         notes: model.notes || null,
         readyForPaidTest: false
       };
