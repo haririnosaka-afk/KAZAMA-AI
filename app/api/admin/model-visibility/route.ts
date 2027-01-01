@@ -69,8 +69,8 @@ export async function POST(req: NextRequest) {
         });
         if(!complete)return NextResponse.json({ok:false,error:"Isi harga jual dan biaya provider untuk semua resolusi model ini sebelum mengaktifkannya."},{status:409});
         const [{data:capabilities},{data:allowed}]=await Promise.all([getUnifiedVideoCapabilities(),getUnifiedVideoAllowedModels()]);
-        const capabilityRows=Array.isArray(capabilities)?capabilities:Array.isArray(capabilities?.data)?capabilities.data:[];
-        const allowedRows=Array.isArray(allowed)?allowed:Array.isArray(allowed?.data)?allowed.data:[];
+        const capabilityRows=Array.isArray(capabilities)?capabilities:Array.isArray(capabilities?.data)?capabilities.data:Array.isArray(capabilities?.models)?capabilities.models:Array.isArray(capabilities?.data?.models)?capabilities.data.models:Array.isArray(capabilities?.result?.models)?capabilities.result.models:[];
+        const allowedRows=Array.isArray(allowed)?allowed:Array.isArray(allowed?.data)?allowed.data:Array.isArray(allowed?.models)?allowed.models:Array.isArray(allowed?.data?.models)?allowed.data.models:Array.isArray(allowed?.result?.models)?allowed.result.models:[];
         const capability=capabilityRows.find((item:any)=>String(item?.id)===creator.apiType);
         const permitted=allowedRows.some((item:any)=>String(typeof item==="string"?item:item?.id)===creator.apiType);
         const supportedDurations=Array.isArray(capability?.durations)?capability.durations.map(Number):[];
