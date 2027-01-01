@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 type Model = { id:string; visibility_id?:string; display_name_id?:string; base_name?:string; quality?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string; provider_cost_idr:number; draft_provider_cost:string };
+type Capability = { authorized:boolean; capability_found:boolean; ready:boolean; available_resolutions:string[]; available_durations:number[] };
 const domains=["Universal AI","Studio Video","Creator Video"];
 export default function AdminModelsPage() {
   const [models,setModels]=useState<Model[]>([]);
@@ -10,6 +11,9 @@ export default function AdminModelsPage() {
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
+  const [checking,setChecking]=useState(false);
+  const [capabilities,setCapabilities]=useState<Record<string,Capability>>({});
+  const [capabilityCheckedAt,setCapabilityCheckedAt]=useState("");
   async function refresh(){
     setLoading(true);setError("");
     try{
@@ -23,6 +27,19 @@ export default function AdminModelsPage() {
     finally{setLoading(false);}
   }
   useEffect(()=>{void refresh();},[]);
+  async function checkCapabilities(){
+    setChecking(true);setError("");setNotice("");
+    try{
+      const r=await fetch("/api/admin/model-capabilities",{cache:"no-store"});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok||!d.ok)throw new Error(d.error||"Pemeriksaan akses dan spesifikasi belum berhasil.");
+      const next:Record<string,Capability>={};
+      for(const item of d.models||[])next[String(item.id)]={authorized:item.authorized===true,capability_found:item.capability_found===true,ready:item.ready===true,available_resolutions:Array.isArray(item.available_resolutions)?item.available_resolutions:[],available_durations:Array.isArray(item.available_durations)?item.available_durations:[]};
+      setCapabilities(next);setCapabilityCheckedAt(String(d.checked_at||""));
+      setNotice("Pemeriksaan akses dan spesifikasi selesai. Tidak ada video berbayar yang dibuat.");
+    }catch(e){setError(e instanceof Error?e.message:"Pemeriksaan belum berhasil.");}
+    finally{setChecking(false);}
+  }
   async function toggle(m:Model){
     const next=!m.is_enabled;setBusy(m.id);setError("");setNotice("");
     try{
@@ -59,11 +76,11 @@ export default function AdminModelsPage() {
   return <div className="admin-dashboard-page">
     <div className="eyebrow">AREA ADMIN · KAZAMA AI</div>
     <h1 style={{fontSize:"clamp(34px,6vw,52px)",margin:"12px 0"}}>Pengaturan Model</h1>
-    <p className="notice">Atur harga jual dan status tampil model. Pengaturan dipakai bersama oleh website dan Telegram. Model OFF disembunyikan dari pilihan pelanggan.</p>
+    <p className="notice">Atur harga jual, biaya provider, dan status tampil model. Pengaturan dipakai bersama oleh website dan Telegram. Pemeriksaan akses hanya membaca daftar izin dan spesifikasi, tanpa membuat video berbayar.</p>{capabilityCheckedAt&&<p className="notice">Pemeriksaan terakhir: {new Date(capabilityCheckedAt).toLocaleString("id-ID")}</p>}
     {error&&<p className="notice" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}
     <section className="panel admin-section">
       <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
-        <h2>Daftar model</h2><button className="button secondary" type="button" onClick={()=>void refresh()} disabled={loading||!!busy}>Muat ulang</button>
+        <h2>Daftar model</h2><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="button secondary" type="button" onClick={()=>void checkCapabilities()} disabled={checking||loading||!!busy}>{checking?"Memeriksa...":"Periksa Akses & Spesifikasi"}</button><button className="button secondary" type="button" onClick={()=>void refresh()} disabled={loading||!!busy}>Muat ulang</button></div>
       </div>
       {loading?<p className="notice">Memuat daftar model...</p>:domains.map(domain=>{
         const group=models.filter(m=>m.domain===domain);
@@ -71,7 +88,7 @@ export default function AdminModelsPage() {
           <h3>{domain} · {group.length} model</h3>
           {group.map((model,index)=><div key={model.id} style={{borderTop:"1px solid var(--border)",paddingTop:14,display:"grid",gap:10}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-              <div><strong>{model.display_name}{model.quality?" · "+model.quality:""}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div></div>
+              <div><strong>{model.display_name}{model.quality?" · "+model.quality:""}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div>{capabilities[model.id]&&<div className="notice">Akses API: {capabilities[model.id].authorized?"Diizinkan":"Belum diizinkan"} · Spesifikasi: {capabilities[model.id].capability_found?"Ditemukan":"Tidak ditemukan"} · Resolusi: {capabilities[model.id].available_resolutions.join(", ")||"—"} · Durasi: {capabilities[model.id].available_durations.length?capabilities[model.id].available_durations.join(", ")+" detik":"—"}</div>}</div>
               <button type="button" className={"button "+(model.is_enabled?"secondary":"")} disabled={!!busy} onClick={()=>void toggle(model)}>{busy===model.id?"Menyimpan...":model.is_enabled?"ON · Sembunyikan":"OFF · Aktifkan"}</button>
             </div>
             {(domain!=="Creator Video"||group.findIndex(x=>x.display_name_id===model.display_name_id)===index)&&<div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
