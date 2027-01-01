@@ -229,7 +229,7 @@ export async function POST(req: NextRequest) {
   const settingsKey = visibilityKey + ":" + resolution;
   const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }, { data: nameSetting, error: nameError }] = await Promise.all([
     db.from("model_visibility_settings").select("is_enabled").eq("model_id", visibilityKey).maybeSingle(),
-    db.from("model_price_settings").select("price_idr,provider_cost_idr").eq("model_id", settingsKey).maybeSingle(),
+    db.from("model_price_settings").select(model.transport === "unified" ? "price_idr,provider_cost_idr" : "price_idr").eq("model_id", settingsKey).maybeSingle(),
     db.from("model_display_name_settings").select("display_name").eq("model_id", visibilityKey).maybeSingle()
   ]);
   if (visibilityError || priceSettingError || nameError) {
