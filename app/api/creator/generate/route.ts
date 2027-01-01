@@ -289,7 +289,7 @@ export async function POST(req: NextRequest) {
           ...videos.map(url => ({ role: "reference_video", url })),
           ...audios.map(url => ({ role: "reference_audio", url }))
         ] }
-    : { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
+    : { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos, video_reference_durations: videoReferenceDurations } : {}), ...(audios.length ? { audios } : {}) };
   let unifiedCapability: any = null;
   if (model.transport === "unified") {
     try {
