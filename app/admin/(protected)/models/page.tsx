@@ -101,12 +101,12 @@ export default function AdminModelsPage() {
               <label className="form" style={{flex:"1 1 180px",margin:0}}>Harga jual (Rupiah)
                 <input type="number" min="0" max="1000000000" step="1000" inputMode="numeric" value={model.draft_price} onChange={e=>setModels(current=>current.map(x=>x.id===model.id?{...x,draft_price:e.target.value}:x))}/>
               </label>
-              <label className="form" style={{flex:"1 1 180px",margin:0}}>Biaya provider (Rupiah)
+              <label className="form" style={{flex:"1 1 180px",margin:0}}>Biaya provider maksimum (Rupiah)
                 <input type="number" min="0" max="1000000000" step="1" inputMode="numeric" value={model.draft_provider_cost} onChange={e=>setModels(current=>current.map(x=>x.id===model.id?{...x,draft_provider_cost:e.target.value}:x))}/>
               </label>
               <button type="button" className="button" disabled={!!busy||(String(model.price_idr)===model.draft_price&&String(model.provider_cost_idr)===model.draft_provider_cost)} onClick={()=>void savePrice(model)}>{busy===model.id+":price"?"Menyimpan...":"Simpan Harga & Biaya"}</button>
             </div>
-            <p className="notice">Harga katalog awal: Rp{model.default_price_idr.toLocaleString("id-ID")}. Biaya provider wajib diisi berdasarkan tagihan aktual sebelum model baru diaktifkan.</p>
+            <p className="notice">Harga katalog awal: Rp{model.default_price_idr.toLocaleString("id-ID")}. Masukkan biaya provider tertinggi untuk durasi dan resolusi yang ditawarkan. Nilai ini harus berdasarkan grup harga akun aktual sebelum model baru diaktifkan.</p>
           </div>)}
           {!group.length&&<p className="notice">Belum ada model dalam katalog ini.</p>}
         </div>;
