@@ -38,7 +38,7 @@ export async function GET() {
         const activeStatus = ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(job.status || "").toLowerCase());
         const createdAt = Date.parse(String(job.created_at || ""));
         const legacyReview = !["kupe_sml", "posbot"].includes(String(job.provider || "")) && activeStatus && Number.isFinite(createdAt) && Date.now() - createdAt >= 24 * 60 * 60 * 1000;
-        const sourceUnavailable = options.persistence_terminal === true && !options.syln_result_path;
+        const sourceUnavailable = options.persistence_terminal === true && !options.syln_result_path && !job.result_storage_path;
         const supportedResultRoute = ["kupe_sml", "posbot", "universeai", "seedanceoflegends"].includes(String(job.provider || ""));
         const unsupportedLegacyResult = job.status === "succeeded" && !supportedResultRoute;
         const hasResult = supportedResultRoute && !sourceUnavailable && Boolean(job.result_url || job.result_storage_path || options.syln_result_path);

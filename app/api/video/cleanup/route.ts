@@ -170,7 +170,7 @@ export async function POST(req: NextRequest) {
 
   const db = dbAdmin();
   const { data: jobs, error } = await db.from("generation_jobs")
-    .select("id,user_id,provider_job_id,model,status,result_url,reference_files,generation_options,created_at")
+    .select("id,user_id,provider_job_id,model,status,result_url,result_storage_path,reference_files,generation_options,created_at")
     .eq("provider", "posbot").in("status", ["succeeded", "failed", "submission_unknown"])
     .order("updated_at", { ascending: true }).limit(200);
   if (error) return NextResponse.json({ ok: false }, { status: 500 });
@@ -180,7 +180,7 @@ export async function POST(req: NextRequest) {
 
   for (const job of jobs || []) {
     let options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
-    if (options.persistence_terminal === true) continue;
+    if (options.persistence_terminal === true && !job.result_storage_path && !options.result_storage_path) continue;
 
     if (job.status === "submission_unknown") {
       const createdAt = Date.parse(String(job.created_at || ""));
@@ -237,7 +237,7 @@ export async function POST(req: NextRequest) {
     if (!sylnReady) continue;
 
     // New jobs use the provider's URL directly; no result video is stored in Supabase.
-    const legacyPath = String(options.result_storage_path || "");
+    const legacyPath = String(job.result_storage_path || options.result_storage_path || "");
     if (!legacyPath) {
       if (options._kazama_telegram_video_sent_at || options._kazama_telegram_large_link_sent_at) {
         await db.from("generation_jobs").update({ updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "succeeded");

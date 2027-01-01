@@ -1363,7 +1363,7 @@ async function showSmlVideoHistory(chatId:number,telegramId:number,origin:string
   const state=String(job.status||"").toLowerCase();
   const options=job.generation_options&&typeof job.generation_options==="object"?job.generation_options:{};
   const provider=String(job.provider||"");
-  const sourceUnavailable=options.persistence_terminal===true&&!options.syln_result_path;
+  const sourceUnavailable=options.persistence_terminal===true&&!options.syln_result_path&&!job.result_storage_path;
   const supported=provider==="kupe_sml"||provider==="posbot"||provider==="universeai"||provider==="seedanceoflegends";
   const hasResult=Boolean(job.result_url||job.result_storage_path||options.syln_result_path);
   const createdAt=Date.parse(String(job.created_at||""));

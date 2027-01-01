@@ -176,7 +176,7 @@ export async function GET(req: NextRequest) {
     const legacyPath = String(job.result_storage_path || job.generation_options?.result_storage_path || "");
     if (legacyPath) {
       const { data: legacy, error: legacyError } = await db.storage.from("universeai-results").download(legacyPath);
-      if (legacyError || !legacy) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+      if (legacyError || !legacy) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404, headers: { "X-Kazama-Source-Status": "404", "Cache-Control": "no-store" } });
       const bytes = await readBoundedVideoResponse(new Response(legacy.stream(), { headers: { "content-length": String(legacy.size), "content-type": legacy.type || "video/mp4" } }), 300 * 1024 * 1024);
       if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) {
         return NextResponse.json({ ok: false, error: "Hasil video belum dapat dipindahkan ke penyimpanan utama." }, { status: 503 });

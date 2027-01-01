@@ -102,7 +102,7 @@ export async function GET() {
         reference_items: reference_items.map(({ kind, index }) => ({ kind, index })),
         has_result: Boolean(generation_options?.syln_result_path || result_url || result_storage_path),
         review_required: !["kupe_sml", "posbot"].includes(String(provider || "")) && ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(item.status || "").toLowerCase()) && Number.isFinite(Date.parse(String(item.created_at || ""))) && Date.now() - Date.parse(String(item.created_at || "")) >= 24 * 60 * 60 * 1000,
-        result_unavailable: generation_options?.persistence_terminal === true && !generation_options?.syln_result_path,
+        result_unavailable: generation_options?.persistence_terminal === true && !generation_options?.syln_result_path && !result_storage_path,
         refund_conflict: item.status === "succeeded" && Boolean(token_reference && refundKeys.has(String(item.user_id) + ":" + String(token_reference))),
         model_display_name: resolveKazamaModelName(model, generation_options?.model_id || model, modelNames),
         account_label: accountLabel(String(item.user_id || "")),
