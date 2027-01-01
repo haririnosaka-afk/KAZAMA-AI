@@ -1374,10 +1374,12 @@ async function getTelegramVideoDurationSeconds(bytes:Buffer):Promise<number>{
  return await new Promise<number>(resolve=>{
   let stderr="";
   let settled=false;
-  const finish=(value:number)=>{if(settled)return;settled=true;resolve(value);};
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const finish=(value:number)=>{if(settled)return;settled=true;if(timer)clearTimeout(timer);resolve(value);};
   let child:any;
-  try{child=spawn(binaryPath,["-hide_banner","-i","pipe:0","-f","null","-"],{stdio:["pipe","ignore","pipe"]});}
+  try{child=spawn(binaryPath,["-hide_banner","-i","pipe:0","-frames:v","1","-f","null","-"],{stdio:["pipe","ignore","pipe"]});}
   catch{return finish(0);}
+  timer=setTimeout(()=>{try{child.kill("SIGKILL");}catch{}finish(0);},12000);
   child.stderr.on("data",(chunk:Buffer)=>{stderr=(stderr+chunk.toString("utf8")).slice(-24000);});
   child.on("error",()=>finish(0));
   child.on("close",()=>{
@@ -1438,7 +1440,9 @@ async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "
   } else if ((contentType === "application/octet-stream" || contentType === "binary/octet-stream") && extensionType) {
     contentType = extensionType;
   }
+  const durationStartedAt=Date.now();
   const durationSeconds=expectedKind==="video"?await getTelegramVideoDurationSeconds(bytes):0;
+  if(expectedKind==="video")console.info("[KAZAMA TELEGRAM] reference stage completed", { stage:"video_duration_probe", durationSeconds, elapsedMs:Date.now()-durationStartedAt });
   return { bytes, contentType, fileName, durationSeconds };
 }
 
