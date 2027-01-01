@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     const { data: jobs, error } = await db.from("generation_jobs")
       .select("id,user_id,provider_job_id,provider_task_id,request_idempotency_key,status,result_url,model,generation_options,token_reference,reference_files,updated_at,created_at")
       .eq("provider", "kupe_sml")
-      .not("generation_options->>transport", "eq", "unified")
+      .or("generation_options->>transport.is.null,generation_options->>transport.neq.unified")
       .in("status", ["submitted", "processing", "submission_unknown"])
       .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null,status.eq.submission_unknown")
       .order("updated_at", { ascending: true })
