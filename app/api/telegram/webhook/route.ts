@@ -2336,12 +2336,12 @@ export async function POST(req: NextRequest) {
       const hasGroupAccess = (generationStillRunning || Boolean(
         activeFlow &&
         ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
-        ["refs", "prompt", "confirm", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos"].includes(String(activeFlow.step || ""))
+        ["submitting", "refs", "prompt", "confirm", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos"].includes(String(activeFlow.step || ""))
       )) ? true : await isRequiredGroupMember(telegramId);
       const keepActiveGeneratorSession = Boolean(
         activeFlow &&
         ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
-        ["refs", "prompt", "confirm", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos"].includes(String(activeFlow.step || ""))
+        ["submitting", "refs", "prompt", "confirm", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos"].includes(String(activeFlow.step || ""))
       );
       if (!generationStillRunning && !keepActiveGeneratorSession) {
         await saveFlow(telegramId, chatId, null);
