@@ -73,7 +73,7 @@ export async function downloadUnifiedVideo(taskId: string) {
   const response = await fetch(API_ORIGIN + "/v1/videos/" + encodeURIComponent(taskId) + "/content", {
     headers: { Authorization: "Bearer " + apiKey() },
     cache: "no-store",
-    signal: AbortSignal.timeout(30000)
+    signal: AbortSignal.timeout(120000)
   });
   if (!response.ok || !response.body) {
     const error = new Error("Video content is not available.");
