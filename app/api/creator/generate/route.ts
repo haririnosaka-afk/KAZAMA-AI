@@ -322,12 +322,13 @@ export async function POST(req: NextRequest) {
     }
   }
   const now = new Date().toISOString();
+  const unifiedRequestId = model.transport === "unified" ? "kazama-" + crypto.randomUUID() : "";
   console.info("[KAZAMA] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
     user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: modelDisplayName, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
     reference_files: { images, videos, audios },
-    generation_options: { model_id: model.id, provider_type: model.apiType, transport: model.transport || "legacy", duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
+    generation_options: { model_id: model.id, provider_type: model.apiType, transport: model.transport || "legacy", ...(unifiedRequestId ? { unified_request_id: unifiedRequestId } : {}), duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) {
@@ -351,10 +352,8 @@ export async function POST(req: NextRequest) {
     let result: any;
     console.info("[KAZAMA] submitting generation request", { model: model.id, jobId: job.id });
     if (model.transport === "unified") {
-      const requestId = "kazama-" + String(job.id).replace(/-/g, "");
-
+      const requestId = unifiedRequestId;
       const requestOptions = { ...((await db.from("generation_jobs").select("generation_options").eq("id", job.id).single()).data?.generation_options || {}), unified_request_id: requestId };
-      await db.from("generation_jobs").update({ generation_options: requestOptions, updated_at: new Date().toISOString() }).eq("id", job.id);
       try {
         result = await submitUnifiedVideo(requestId, providerPayload);
       } catch (submitError: any) {
