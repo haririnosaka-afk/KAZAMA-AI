@@ -136,7 +136,7 @@ export async function GET(req: NextRequest) {
     }
 
     const { data: job, error: jobError } = await db.from("generation_jobs")
-      .select("user_id,status,generation_options,result_url,provider_job_id,provider_task_id")
+      .select("user_id,status,generation_options,result_url,result_storage_path,provider_job_id,provider_task_id")
       .eq("id", id).maybeSingle();
     if (jobError || !job || job.user_id !== userId || job.status !== "succeeded") {
       return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
@@ -169,7 +169,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Migrate legacy result objects into the canonical Syln store before serving.
-    const legacyPath = String(job.generation_options?.result_storage_path || "");
+    const legacyPath = String(job.result_storage_path || job.generation_options?.result_storage_path || "");
     if (legacyPath) {
       const { data: legacy, error: legacyError } = await db.storage.from("universeai-results").download(legacyPath);
       if (legacyError || !legacy) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
