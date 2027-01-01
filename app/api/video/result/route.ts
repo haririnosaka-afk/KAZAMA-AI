@@ -14,8 +14,12 @@ const isAllowedResultUrl = (value: string) => {
   try {
     const parsed = new URL(value);
     const host = parsed.hostname.toLowerCase();
-    return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
-      (host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id"));
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+    if (host === "cdn.posbot.web.id" || host.endsWith(".posbot.web.id")) return true;
+    if (host === "b2.universeai.id") return /^\/videos\/result_[a-f0-9-]+\.mp4$/i.test(parsed.pathname);
+    if (host === "api.universeai.id") return /^\/v1\/tasks\/[a-f0-9-]+\/output$/i.test(parsed.pathname);
+    if (host === "seedanceoflegends.com") return /^\/mxout\/[a-f0-9]{32}\.mp4$/i.test(parsed.pathname);
+    return false;
   } catch {
     return false;
   }
@@ -136,7 +140,7 @@ export async function GET(req: NextRequest) {
     }
 
     const { data: job, error: jobError } = await db.from("generation_jobs")
-      .select("user_id,status,generation_options,result_url,result_storage_path,provider_job_id,provider_task_id")
+      .select("user_id,provider,status,generation_options,result_url,result_storage_path,provider_job_id,provider_task_id")
       .eq("id", id).maybeSingle();
     if (jobError || !job || job.user_id !== userId || job.status !== "succeeded") {
       return NextResponse.json({ ok: false, error: "Video tidak ditemukan." }, { status: 404 });
@@ -220,7 +224,7 @@ export async function GET(req: NextRequest) {
     if ((!upstream.ok || !upstream.body || !upstreamIsSafe) && (expiredOrUnavailable || !upstreamIsSafe)) {
       await upstream.body?.cancel().catch(() => undefined);
       const taskId = String(job.provider_job_id || job.provider_task_id || "");
-      const remote = await fetchProviderStatus(taskId);
+      const remote = job.provider === "posbot" ? await fetchProviderStatus(taskId) : null;
       const refreshedUrl = extractResultUrl(remote);
       if (refreshedUrl && isAllowedResultUrl(refreshedUrl) && refreshedUrl !== source) {
         const refreshed = await fetchVideo(refreshedUrl, headers);
@@ -252,7 +256,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Video sedang belum dapat diputar. Coba beberapa saat lagi." }, { status: 503 });
     }
     finalHost = new URL(finalUrl).hostname.toLowerCase();
-    if (finalHost !== "cdn.posbot.web.id" && !finalHost.endsWith(".posbot.web.id")) {
+    if (!isAllowedResultUrl(finalUrl)) {
       await upstream.body.cancel().catch(() => undefined);
       return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 502 });
     }
