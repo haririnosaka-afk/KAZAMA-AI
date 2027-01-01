@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS } from "@/lib/kupe/sml-catalog";
+import { getUnifiedVideoCapabilities, getUnifiedVideoAllowedModels } from "@/lib/kupe/unified-video-transport";
 import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,16 @@ export async function POST(req: NextRequest) {
           return Number.isSafeInteger(Number(row?.price_idr))&&Number(row?.price_idr)>0&&Number.isSafeInteger(Number(row?.provider_cost_idr))&&Number(row?.provider_cost_idr)>0;
         });
         if(!complete)return NextResponse.json({ok:false,error:"Isi harga jual dan biaya provider untuk semua resolusi model ini sebelum mengaktifkannya."},{status:409});
+        const [{data:capabilities},{data:allowed}]=await Promise.all([getUnifiedVideoCapabilities(),getUnifiedVideoAllowedModels()]);
+        const capabilityRows=Array.isArray(capabilities)?capabilities:Array.isArray(capabilities?.data)?capabilities.data:[];
+        const allowedRows=Array.isArray(allowed)?allowed:Array.isArray(allowed?.data)?allowed.data:[];
+        const capability=capabilityRows.find((item:any)=>String(item?.id)===creator.apiType);
+        const permitted=allowedRows.some((item:any)=>String(typeof item==="string"?item:item?.id)===creator.apiType);
+        const supportedDurations=Array.isArray(capability?.durations)?capability.durations.map(Number):[];
+        const supportedResolutions=Array.isArray(capability?.resolutions)?capability.resolutions.map(String):[];
+        if(!capability||!permitted||!creator.qualities.every(value=>supportedResolutions.includes(value))||!creator.durations.every(value=>supportedDurations.includes(value))){
+          return NextResponse.json({ok:false,error:"Akses API atau spesifikasi model belum lengkap. Periksa akses dan spesifikasi sebelum mengaktifkan."},{status:409});
+        }
       }
     }
     const {error}=await db.from("model_visibility_settings").upsert({model_id:dbModelId,is_enabled:enabled,updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:"model_id"});
