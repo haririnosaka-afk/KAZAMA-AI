@@ -415,6 +415,21 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (recoveryError) {
+        const retryOptions = {
+          ...recoveryOptions,
+          result_persistence_pending: true,
+          persistence_retry_count: Number(recoveryOptions.persistence_retry_count || 0) + 1,
+          persistence_last_error: safePersistenceError(recoveryError),
+          persistence_last_attempt_at: new Date().toISOString()
+        };
+        await db.from("generation_jobs")
+          .update({ generation_options: retryOptions, updated_at: new Date().toISOString() })
+          .eq("id", recoveryJob.id)
+          .eq("status", "succeeded")
+          .is("generation_options->>syln_result_path", null)
+          .then(({ error: retryUpdateError }: any) => {
+            if (retryUpdateError) console.error("[KAZAMA] Syln recovery retry marker deferred", { jobId: recoveryJob.id });
+          });
         console.error("[KAZAMA] Syln result recovery deferred", {
           jobId: recoveryJob.id,
           errorName: recoveryError instanceof Error ? recoveryError.name : "UnknownError"
