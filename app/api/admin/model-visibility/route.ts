@@ -55,6 +55,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ok:false,error:"Pilihan model atau status tidak valid."},{status:400});
     }
     const dbModelId=modelId.startsWith("creator:")?"sml:"+modelId.slice(8):modelId;
+    if(enabled&&modelId.startsWith("creator:")){
+      const creator=CREATOR_MODELS.find(item=>"creator:"+item.id===modelId);
+      if(creator?.transport==="unified"){
+        const keys=creator.qualities.map(quality=>"sml:"+creator.id+":"+quality);
+        const {data:prices,error:priceError}=await db.from("model_price_settings").select("model_id,price_idr,provider_cost_idr").in("model_id",keys);
+        if(priceError)throw Object.assign(new Error("Migrasi pengaturan biaya provider belum diterapkan."),{status:503});
+        const saved=new Map((prices||[]).map((row:any)=>[String(row.model_id),row]));
+        const complete=keys.every(key=>{
+          const row:any=saved.get(key);
+          return Number.isSafeInteger(Number(row?.price_idr))&&Number(row?.price_idr)>0&&Number.isSafeInteger(Number(row?.provider_cost_idr))&&Number(row?.provider_cost_idr)>0;
+        });
+        if(!complete)return NextResponse.json({ok:false,error:"Isi harga jual dan biaya provider untuk semua resolusi model ini sebelum mengaktifkannya."},{status:409});
+      }
+    }
     const {error}=await db.from("model_visibility_settings").upsert({model_id:dbModelId,is_enabled:enabled,updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:"model_id"});
     if(error)throw error;
     return NextResponse.json({ok:true,model_id:modelId,is_enabled:enabled},{headers:{"Cache-Control":"no-store"}});
