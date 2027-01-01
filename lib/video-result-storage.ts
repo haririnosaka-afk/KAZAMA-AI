@@ -62,6 +62,27 @@ function signedHeaders(method: string, url: URL, payloadHash: string, contentTyp
   return output;
 }
 
+async function verifySylnObject(url: URL, expectedSize: number) {
+  // A successful PUT response alone does not prove that the stored object can
+  // be fetched. Read one byte back and verify the range reports the full size.
+  const response = await fetch(url, {
+    method: "GET",
+    headers: signedHeaders("GET", url, sha256(""), undefined, "bytes=0-0"),
+    cache: "no-store",
+    signal: AbortSignal.timeout(30000)
+  }).catch(() => { throw new Error("Syln object verification request failed"); });
+  if (response.status !== 206) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("Syln object verification failed");
+  }
+  const range = String(response.headers.get("content-range") || "");
+  const match = /^bytes 0-0\\/(\\d+)$/.exec(range);
+  const firstByte = await response.arrayBuffer();
+  if (!match || Number(match[1]) !== expectedSize || firstByte.byteLength !== 1) {
+    throw new Error("Syln object verification mismatch");
+  }
+}
+
 export async function storeSylnVideo(jobId: string, bytes: ArrayBuffer, contentType: string) {
   if (!bytes.byteLength || bytes.byteLength > VIDEO_RESULT_MAX_BYTES) throw new Error("Video exceeds storage limit");
   const cfg = config();
@@ -85,6 +106,7 @@ export async function storeSylnVideo(jobId: string, bytes: ArrayBuffer, contentT
     throw new Error("Syln upload request failed");
   });
   if (!response.ok) throw new Error("Syln storage upload failed");
+  await verifySylnObject(url, bytes.byteLength);
   return { path: key, contentType: normalized, size: bytes.byteLength };
 }
 
@@ -107,6 +129,7 @@ export async function storeSylnInput(userId: string, namespace: string, fileId: 
     signal: AbortSignal.timeout(120000)
   });
   if (!response.ok) throw new Error("Syln reference upload failed");
+  await verifySylnObject(url, bytes.byteLength);
   return { path: key, contentType: normalized, size: bytes.byteLength };
 }
 
