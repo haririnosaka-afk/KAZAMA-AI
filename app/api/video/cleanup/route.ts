@@ -225,7 +225,7 @@ export async function POST(req: NextRequest) {
       } catch (storageError) {
         const retryCount = Number(options.persistence_retry_count || 0) + 1;
         const sourceStatus = Number((storageError as any)?.status || 0);
-        const terminal = sourceStatus === 404 || sourceStatus === 410 || (sourceStatus === 403 && retryCount >= 3);
+        const terminal = sourceStatus === 404 || sourceStatus === 410 || ([401, 403].includes(sourceStatus) && retryCount >= 3);
         const attemptedAt = new Date().toISOString();
         const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60_000 * Math.pow(2, Math.min(8, retryCount - 1)));
         const nextOptions = { ...options, persistence_retry_count: retryCount, persistence_last_attempt_at: attemptedAt, persistence_next_attempt_at: terminal ? null : new Date(Date.now() + retryDelayMs).toISOString(), result_persistence_pending: !terminal, persistence_last_error: terminal ? "Sumber video sudah tidak tersedia." : "Penyimpanan video belum berhasil.", ...(terminal ? { persistence_terminal: true, persistence_terminal_status: sourceStatus, persistence_terminal_at: attemptedAt, persistence_terminal_reason: "source_unavailable" } : {}) };
