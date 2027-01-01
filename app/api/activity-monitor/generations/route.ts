@@ -6,6 +6,7 @@ import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 import { recoverUnifiedVideoReceipt, getUnifiedVideoTask, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
 import { storeSylnVideo } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
+import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -13,6 +14,7 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 const API_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
+const POSBOT_BASE = "https://api.posbot.web.id/api/v1";
 const DONE = new Set(["done", "completed", "complete", "success", "succeeded", "finished"]);
 const FAILED = new Set(["failed", "error", "cancelled", "canceled", "rejected"]);
 
@@ -34,6 +36,10 @@ function providerJobId(payload: any) { return String(payload?.job_id || payload?
 function hasExpiredSignedInput(payload: any, now = Date.now()) {
   const urls = [ ...(Array.isArray(payload?.images) ? payload.images : []), ...(Array.isArray(payload?.videos) ? payload.videos : []), ...(Array.isArray(payload?.audios) ? payload.audios : []) ];
   return urls.some((raw) => { try { const url = new URL(String(raw)); const date = url.searchParams.get("X-Amz-Date"); const expires = Number(url.searchParams.get("X-Amz-Expires") || 0); if (!date || !expires) return false; const issued = Date.parse(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+date.slice(9,11)+":"+date.slice(11,13)+":"+date.slice(13,15)+"Z"); return Number.isFinite(issued) && now >= issued + expires * 1000; } catch { return false; } });
+}
+function posbotOutputUrl(payload: any) {
+  const candidates = [payload?.result_url, payload?.video_url, payload?.output_url, payload?.download_url, payload?.file_url, payload?.url, payload?.result?.url, payload?.result?.video_url, payload?.result?.result_url, payload?.output?.url, payload?.output?.video_url, payload?.data?.result_url, payload?.data?.video_url, payload?.data?.output_url, payload?.data?.download_url, payload?.data?.url, payload?.data?.result?.url, payload?.data?.result?.video_url, payload?.data?.output?.url, payload?.job?.result_url, payload?.job?.video_url, payload?.job?.output_url, payload?.job?.result?.url, payload?.data?.job?.result_url, payload?.data?.job?.video_url, payload?.data?.job?.result?.url, payload?.task?.result_url, payload?.task?.result?.url];
+  return String(candidates.find((item) => typeof item === "string" && item.startsWith("https://")) || "");
 }
 function outputUrl(payload: any) {
   const candidates = [payload?.output_url, payload?.data?.output_url, payload?.result?.output_url, payload?.data?.result?.output_url];
@@ -101,7 +107,7 @@ export async function POST(request: NextRequest) {
       checked++;
       const options = job.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options) ? job.generation_options : {};
       const remoteId = String(job.provider_job_id || job.provider_task_id || "");
-      let url = /^https:\/\//i.test(String(options.provider_result_url || job.result_url || "")) ? String(options.provider_result_url || job.result_url) : "";
+      let url = String(options.provider_result_url || "").startsWith("https://") ? String(options.provider_result_url) : "";
       let remote: any = null;
       try {
         // First retry the exact completed output already recorded internally.
@@ -276,6 +282,86 @@ export async function POST(request: NextRequest) {
         deferred++;
       }
     }
+    // POSBOT jobs are monitored in the same durable background lane. The
+    // provider task ID must already exist; ambiguous submissions are never
+    // blindly replayed because POSBOT idempotency semantics are not assumed.
+    const { data: posbotJobs, error: posbotError } = await db.from("generation_jobs")
+      .select("id,user_id,provider_job_id,provider_task_id,request_idempotency_key,token_reference,status,result_url,model,generation_options,reference_files,updated_at,created_at")
+      .eq("provider", "posbot")
+      .in("status", ["submitted", "queued", "processing"])
+      .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null")
+      .order("updated_at", { ascending: true }).limit(4);
+    if (posbotError) throw new Error("POSBOT queue unavailable");
+    const posbotKey = String(process.env.POSBOT_API_KEY || "").trim();
+    for (const job of posbotJobs || []) {
+      checked++;
+      const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+      const taskId = String(job.provider_job_id || job.provider_task_id || "");
+      let url = String(options.provider_result_url || "").startsWith("https://") ? String(options.provider_result_url) : "";
+      try {
+        if (!url) {
+          if (!taskId || !posbotKey) { deferred++; continue; }
+          const response = await fetch(POSBOT_BASE + "/status/" + encodeURIComponent(taskId), {
+            headers: { Authorization: "Bearer " + posbotKey, Accept: "application/json" },
+            cache: "no-store", signal: AbortSignal.timeout(20000)
+          });
+          const remote = await response.json().catch(() => ({}));
+          if (!response.ok || remote?.ok === false || remote?.success === false) { deferred++; continue; }
+          const status = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || remote?.task?.status || "processing").toLowerCase();
+          url = posbotOutputUrl(remote);
+          if (["failed", "error", "cancelled", "canceled", "rejected", "blocked"].includes(status)) {
+            const { data: transitioned, error: transitionError } = await db.from("generation_jobs")
+              .update({ status: "failed", error_message: "Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis.", generation_options: { ...options, last_provider_status: status, progress: 99 }, updated_at: new Date().toISOString() })
+              .eq("id", job.id).eq("status", job.status).select("user_id,token_reference,request_idempotency_key").maybeSingle();
+            if (transitionError) throw transitionError;
+            if (transitioned) {
+              const reference = String(transitioned.token_reference || (transitioned.request_idempotency_key ? "posbot-" + transitioned.user_id + "-" + transitioned.request_idempotency_key : ""));
+              if (reference) {
+                const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: transitioned.user_id, p_reference_id: reference, p_reason: "Pengembalian biaya generate video" });
+                if (refundError) console.error("[KAZAMA] POSBOT automatic refund needs review", { jobId: job.id, errorCode: refundError.code || "DatabaseError" });
+                else await db.from("generation_jobs").update({ token_reference: reference, wallet_settled_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", transitioned.user_id);
+              }
+              await cleanupProviderInputFiles(db, job.reference_files);
+              failed++;
+            }
+            continue;
+          }
+          if (!["completed", "complete", "done", "success", "succeeded", "finished"].includes(status) || !url) {
+            await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, last_provider_status: status, progress: Math.min(99, Math.max(Number(options.progress || 10), Number(remote?.progress || remote?.progress_percent || 0) || 10)), progress_source: "provider", progress_updated_at: now }, updated_at: now }).eq("id", job.id).eq("status", job.status);
+            deferred++;
+            continue;
+          }
+        }
+        let saved: any;
+        try {
+          saved = options.syln_result_path
+            ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
+            : await storeRemoteVideoInSyln(String(job.id), url);
+        } catch (storageError) {
+          const nextOptions = { ...options, provider_result_url: url, result_persistence_pending: true, persistence_last_error: safePersistenceError(storageError), persistence_retry_count: Number(options.persistence_retry_count || 0) + 1, persistence_last_attempt_at: now, progress: 99, progress_source: "provider" };
+          const { error: saveError } = await db.from("generation_jobs").update({ status: "processing", result_url: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
+          if (saveError) throw saveError;
+          deferred++;
+          continue;
+        }
+        const finishedAt = new Date().toISOString();
+        const nextOptions = { ...options, provider_result_url: url, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, persistence_last_error: null, progress: 100, progress_source: "provider", provider_completed_at: finishedAt };
+        const resultUrl = "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(job.id);
+        const { data: updated, error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: resultUrl, error_message: null, generation_options: nextOptions, updated_at: finishedAt }).eq("id", job.id).eq("status", job.status).select("id").maybeSingle();
+        if (updateError) throw updateError;
+        if (updated?.id) {
+          await deliverTelegramVideo(db, { ...job, status: "succeeded", result_url: url, generation_options: nextOptions }, url).catch(() => false);
+          await cleanupProviderInputFiles(db, job.reference_files);
+          completed++;
+        }
+      } catch (posbotJobError) {
+        const nextOptions = { ...options, persistence_last_error: safePersistenceError(posbotJobError), persistence_last_attempt_at: now };
+        try { await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status); } catch { /* best-effort diagnostic update */ }
+        console.error("[KAZAMA] POSBOT background monitor deferred", { jobId: job.id, errorName: posbotJobError instanceof Error ? posbotJobError.name : "UnknownError" });
+        deferred++;
+      }
+    }
+
     return NextResponse.json({ ok: true, checked, completed, failed, deferred, checked_at: new Date().toISOString() }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ ok: false, error: "Pemantauan pekerjaan belum dapat dijalankan." }, { status: 503 });
