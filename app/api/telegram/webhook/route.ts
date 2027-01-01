@@ -1560,7 +1560,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const priorVideoDurations=Array.isArray(flow.video_reference_durations)?flow.video_reference_durations.map((value:any)=>Number(value)||0):[];
     const priorAudioDurations=Array.isArray(flow.audio_reference_durations)?flow.audio_reference_durations.map((value:any)=>Number(value)||0):[];
     await removeTrackedGeneratorMessage(chatId);
-    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIPROSES\\n\\nJenis file: "+kind.toUpperCase()+"\\nBot sedang mengunduh dan menyimpan file ke Syln S3.\\nJangan kirim ulang file yang sama.");
+    await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIPROSES\n\nJenis file: "+kind.toUpperCase()+"\nBot sedang mengunduh dan menyimpan file ke Syln S3.\nJangan kirim ulang file yang sama.");
     const uploaded:any=await uploadKupeTelegramMedia(telegramId,fileId,kind);const url=uploaded.url;
     const resolvedVideoDuration=kind==="video"?(videoDuration||Number(uploaded?.durationSeconds||0)):videoDuration;
     if(kind==="video"&&m.id==="seedance26_flash_vip"&&!resolvedVideoDuration)throw new Error("Durasi video referensi belum dapat dibaca dari file. Kirim ulang sebagai Video Telegram atau gunakan video dengan metadata durasi yang valid.");
@@ -1593,7 +1593,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     if(limit<1){await sayVideoGenerator(chatId,kind==="video"?"Model ini tidak menerima video referensi. Kirim gambar sesuai instruksi.":kind==="image"?"Model ini tidak menerima gambar referensi. Kirim video sesuai instruksi.":"Jenis file ini tidak didukung oleh model.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}if(current.length>=limit){await sayVideoGenerator(chatId,"Batas "+(kind==="image"?"gambar":kind==="video"?"video":"audio")+" sudah tercapai: "+current.length+"/"+limit+".",{inline_keyboard:[[{text:"Selesai Kirim",callback_data:flow.step==="videos"?"pb_skip_videos":"pb_refs_done"}],[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
     const label=kind==="image"?"Foto":kind==="video"?"Video":"Audio";
      await removeTrackedGeneratorMessage(chatId);
-    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIPROSES\\n\\nJenis file: "+label+"\\nBot sedang mengunduh dan menyimpan file ke Syln S3.\\nJangan kirim ulang file yang sama.");
+    const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIPROSES\n\nJenis file: "+label+"\nBot sedang mengunduh dan menyimpan file ke Syln S3.\nJangan kirim ulang file yang sama.");
     const progressId=Number(progress?.result?.message_id||0);
     const uploaded:any=await uploadPosbotTelegramMedia(telegramId,fileId,kind);
     const url=uploaded.url;
