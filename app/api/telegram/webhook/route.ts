@@ -1249,8 +1249,9 @@ async function sendKupeTelegramGenerate(chatId:number,telegramId:number,origin:s
  const jobId=String(data.job_id||"");
  if(!jobId)throw new Error("Status pekerjaan belum dapat dikonfirmasi. Periksa Riwayat sebelum mencoba lagi.");
  await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,request_idempotency_key:idem,monitor_started_at:Number(flow.monitor_started_at||Date.now())});
- const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\n"+String(flow.label||m.label)+"\n1%\n"+telegramProgressBar(1)+"\n\nVideo sedang diproses. Status diperbarui otomatis.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
+ const progressMessage=await sayVideoGenerator(chatId,"🎬 VIDEO SEDANG DIPROSES\n\n"+String(flow.label||m.label)+"\n1%\n"+telegramProgressBar(1)+"\n\nStatus provider akan diperbarui otomatis.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
  const progressMessageId=Number(progressMessage?.result?.message_id||callbackMessageContext.getStore()?.messageId||0);
+ await saveFlow(telegramId,chatId,{...flow,step:"generating",job_id:jobId,request_idempotency_key:idem,monitor_started_at:Number(flow.monitor_started_at||Date.now()),progress_message_id:progressMessageId,last_progress:1});
  if(progressMessageId)await rememberTelegramProgressMessage(telegramId,jobId,progressMessageId);
 }
 
@@ -1330,8 +1331,18 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,customerSafeTelegramError(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
   }
-  const pct=Math.max(1,Math.min(99,Number(job.progress)||1));
-  await sayVideoGenerator(chatId,"VIDEO SEDANG DIPROSES\n\n"+String(m?.label||"Video")+"\n"+pct+"%\n"+telegramProgressBar(pct)+"\n\n"+(pct>=99?"Menunggu hasil video atau tautan.":"Video sedang diproses. Status diperbarui otomatis."),{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]});
+  const pct=Math.max(Number(flow.last_progress||1),Math.max(1,Math.min(99,Number(job.progress)||1)));
+  const progressMessageId=Number(flow.progress_message_id||0);
+  const progressText="🎬 VIDEO SEDANG DIPROSES\\n\\n"+String(m?.label||"Video")+"\\n"+pct+"%\\n"+telegramProgressBar(pct)+"\\n\\n"+(pct>=99?"Menunggu hasil video atau tautan.":"Status diperbarui otomatis oleh provider.");
+  const progressMarkup={inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]};
+  if(progressMessageId){
+   await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:progressText,reply_markup:progressMarkup}).catch(()=>{});
+  }else{
+   const progressMessage=await sayVideoGenerator(chatId,progressText,progressMarkup);
+   const nextMessageId=Number(progressMessage?.result?.message_id||callbackMessageContext.getStore()?.messageId||0);
+   if(nextMessageId)await saveFlow(telegramId,chatId,{...flow,progress_message_id:nextMessageId,last_progress:pct});
+  }
+  if(pct!==Number(flow.last_progress||1))await saveFlow(telegramId,chatId,{...flow,last_progress:pct});
   if(attempt<8)await new Promise(resolve=>setTimeout(resolve,10000));
  }
 }

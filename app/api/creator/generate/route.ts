@@ -260,12 +260,22 @@ export async function POST(req: NextRequest) {
   } else {
     try {
       const pricePayload = await providerRequest("/prices", {}, 12000);
+      const providerState = String(pricePayload?.status || pricePayload?.state || pricePayload?.availability || pricePayload?.data?.status || "").toLowerCase();
+      if (pricePayload?.available === false || pricePayload?.enabled === false || pricePayload?.ready === false ||
+          /^(offline|maintenance|maintaining|unavailable|disabled|inactive|down|paused)$/.test(providerState)) {
+        throw new Error("PROVIDER_MAINTENANCE");
+      }
       providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
       if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
     } catch (error: any) {
-      console.error("[KAZAMA] Model cost verification failed", { status: Number(error?.status || 0), modelId: model.id });
+      const status = Number(error?.status || 0);
+      const detail = String(error?.message || error?.reason || "");
+      const maintenance = status >= 500 || /PROVIDER_MAINTENANCE|maintenance|maintainance|temporarily unavailable|service unavailable|overload|provider.*offline/i.test(detail);
+      console.error("[KAZAMA] Model cost verification failed", { status, modelId: model.id, maintenance });
       await cleanupInputs(db, { images, videos, audios });
-      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
+      return NextResponse.json({ ok: false, error: maintenance
+        ? "Provider SML sedang maintenance atau mengalami gangguan. Generate sementara dinonaktifkan; silakan coba kembali nanti."
+        : "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
     }
   }
   const price = { cost: providerCost, retail: retailPrice };
@@ -302,6 +312,11 @@ export async function POST(req: NextRequest) {
           !Array.isArray(unifiedCapability.resolutions) || !unifiedCapability.resolutions.map(String).includes(resolution)) {
         throw new Error("Model atau spesifikasi tidak tersedia untuk akun.");
       }
+      const providerState = String(unifiedCapability.status || unifiedCapability.state || unifiedCapability.availability || "").toLowerCase();
+      const explicitlyUnavailable = unifiedCapability.available === false || unifiedCapability.enabled === false ||
+        unifiedCapability.ready === false || unifiedCapability.active === false ||
+        /^(offline|maintenance|maintaining|unavailable|disabled|inactive|down|paused)$/.test(providerState);
+      if (explicitlyUnavailable) throw new Error("PROVIDER_MAINTENANCE");
       const needsValue = unifiedCapability.needs;
       const required = Array.isArray(needsValue) ? needsValue.map(String) : typeof needsValue === "string" ? [needsValue] : needsValue && typeof needsValue === "object" ? Object.keys(needsValue).filter((key: string) => needsValue[key]) : [];
       if (required.includes("first_frame") && !images.length) throw new Error("Model ini memerlukan foto frame awal.");
@@ -326,9 +341,14 @@ export async function POST(req: NextRequest) {
         if (Number.isFinite(min) && min > 0 && count < min) throw new Error("Referensi wajib model belum lengkap.");
       }
     } catch (error: any) {
-      console.error("[KAZAMA] Unified model preflight failed", { modelId: model.id, status: Number(error?.status || 0) });
+      console.error("[KAZAMA] Unified model preflight failed", { modelId: model.id, status: Number(error?.status || 0), reason: String(error?.reason || error?.message || "").slice(0, 80) });
       await cleanupInputs(db, { images, videos, audios });
-      return NextResponse.json({ ok: false, error: "Model atau spesifikasi belum tersedia untuk akun ini. Silakan hubungi admin." }, { status: 503 });
+      const maintenance = String(error?.message || "") === "PROVIDER_MAINTENANCE" ||
+        Number(error?.status || 0) >= 500 ||
+        /PROVIDER_MAINTENANCE|maintenance|maintainance|temporarily unavailable|service unavailable|overload|provider.*offline/i.test(String(error?.message || ""));
+      return NextResponse.json({ ok: false, error: maintenance
+        ? "Provider video sedang maintenance atau mengalami gangguan. Generate sementara dinonaktifkan; silakan coba kembali nanti."
+        : "Model atau spesifikasi belum tersedia untuk akun ini. Silakan hubungi admin." }, { status: 503 });
     }
   }
   const now = new Date().toISOString();
