@@ -473,7 +473,7 @@ export async function POST(request: NextRequest) {
     const recoveryNow = Date.now();
     const recoveryJob = (persistenceJobs || []).find((candidate: any) => {
       const nextAttempt = Date.parse(String(candidate.generation_options?.persistence_next_attempt_at || ""));
-      return !Number.isFinite(nextAttempt) || nextAttempt <= recoveryNow;
+      return candidate.generation_options?.persistence_terminal !== true && (!Number.isFinite(nextAttempt) || nextAttempt <= recoveryNow);
     });
     if (recoveryJob) {
       checked++;
@@ -546,16 +546,11 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (recoveryError) {
-        const retryCount = Number(recoveryOptions.persistence_retry_count || 0) + 1;
         const attemptedAt = Date.now();
-        const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60 * 1000 * (2 ** Math.min(retryCount - 1, 8)));
         const retryOptions = {
           ...recoveryOptions,
-          result_persistence_pending: true,
-          persistence_retry_count: retryCount,
           persistence_last_error: safePersistenceError(recoveryError),
-          persistence_last_attempt_at: new Date(attemptedAt).toISOString(),
-          persistence_next_attempt_at: new Date(attemptedAt + retryDelayMs).toISOString()
+          ...persistenceRetry(recoveryOptions, attemptedAt, recoveryError)
         };
         await db.from("generation_jobs")
           .update({ generation_options: retryOptions, updated_at: new Date().toISOString() })
