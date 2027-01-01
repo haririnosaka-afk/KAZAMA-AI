@@ -13,6 +13,7 @@ type LabModel = {
   selectedResolutions: string[];
   selectedDurationRange: number[];
   suggestedRetailPriceIdr: Record<string, number>;
+  retailPriceStatus: "owner_set" | "pending";
   notes: string | null;
   readyForPaidTest: boolean;
 };
@@ -57,7 +58,7 @@ export default function AdminVideoLabClient() {
           <strong>Status Lab</strong>
           <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">READ ONLY · GENERATE NONAKTIF</span>
         </div>
-        <p className="mt-2 text-sm">Tidak ada video berbayar yang dibuat dari pemeriksaan ini. Harga yang ditampilkan adalah usulan, belum harga pelanggan resmi.</p>
+        <p className="mt-2 text-sm">Tidak ada video berbayar yang dibuat dari pemeriksaan ini. Harga Muse Rp5.000 sudah ditetapkan pemilik; harga model lainnya masih menunggu keputusan.</p>
         {result?.checkedAt && <p className="mt-2 text-xs text-muted-foreground">Pemeriksaan terakhir: {new Date(result.checkedAt).toLocaleString("id-ID")}</p>}
         {loading && <p className="mt-3 text-sm">Memeriksa daftar izin dan spesifikasi…</p>}
         {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
@@ -78,7 +79,7 @@ export default function AdminVideoLabClient() {
               <div><dt className="text-muted-foreground">Durasi tersedia</dt><dd>{model.durations.length === 2 ? model.durations[0] + "–" + model.durations[1] + " detik" : "Belum terverifikasi"}</dd></div>
             </dl>
             <div className="mt-3 border-t pt-3">
-              <p className="text-xs text-muted-foreground">Harga jual usulan (belum disetujui)</p>
+              <p className="text-xs text-muted-foreground">{model.retailPriceStatus === "owner_set" ? "Harga jual ditetapkan pemilik" : "Referensi harga sementara · belum ditetapkan"}</p>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">{Object.entries(model.suggestedRetailPriceIdr).map(([resolution, price]) => <span key={resolution}>{resolution}: <strong>{money(price)}</strong></span>)}</div>
             </div>
             {model.notes && <p className="mt-3 text-xs text-amber-800">{model.notes}</p>}
