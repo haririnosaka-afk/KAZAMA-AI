@@ -1,6 +1,8 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { spawn } from "node:child_process";
+import ffmpegPath from "ffmpeg-static";
 import { createClient } from "@supabase/supabase-js";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS, getCreatorModel } from "@/lib/creator-catalog";
@@ -1006,7 +1008,7 @@ async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"i
  const bytes=file.bytes.buffer.slice(file.bytes.byteOffset,file.bytes.byteOffset+file.bytes.byteLength) as ArrayBuffer;
  const saved=await storeSylnInput(userId,"posbot",fileName,bytes,file.contentType);
  const access=issueUniverseUploadToken(userId,saved.path,"posbot");
- return "https://kazamaai.my.id/api/media/input?kind=posbot&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access);
+ return { url:"https://kazamaai.my.id/api/media/input?kind=posbot&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access), durationSeconds:file.durationSeconds||0 };
 }
 async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) {
  const model=POSBOT_MODELS.find(x=>x.id===String(flow.model_id||""));
@@ -1174,7 +1176,7 @@ async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"ima
  const bytes=file.bytes.buffer.slice(file.bytes.byteOffset,file.bytes.byteOffset+file.bytes.byteLength) as ArrayBuffer;
  const saved=await storeSylnInput(userId,"kupe-sml",fileName,bytes,file.contentType);
  const access=issueUniverseUploadToken(userId,saved.path,"kupe-sml");
- return "https://kazamaai.my.id/api/media/input?kind=kupe-sml&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access);
+ return { url:"https://kazamaai.my.id/api/media/input?kind=kupe-sml&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access), durationSeconds:file.durationSeconds||0 };
 }
 async function showKupeModelCard(chatId:number,id:string){
  const m=getCreatorModel(id);if(!m)throw new Error("Model tidak ditemukan.");
@@ -1366,6 +1368,27 @@ async function showVideoModels(chatId: number, telegramId: number, origin: strin
   await showPosbotModels(chatId, origin, "all");
 }
 
+async function getTelegramVideoDurationSeconds(bytes:Buffer):Promise<number>{
+ if(!ffmpegPath||!bytes.length)return 0;
+ return await new Promise<number>(resolve=>{
+  let stderr="";
+  let settled=false;
+  const finish=(value:number)=>{if(settled)return;settled=true;resolve(value);};
+  let child:any;
+  try{child=spawn(ffmpegPath,["-hide_banner","-i","pipe:0","-f","null","-"],{stdio:["pipe","ignore","pipe"]});}
+  catch{return finish(0);}
+  child.stderr.on("data",(chunk:Buffer)=>{stderr=(stderr+chunk.toString("utf8")).slice(-24000);});
+  child.on("error",()=>finish(0));
+  child.on("close",()=>{
+   const match=stderr.match(/Duration:\\s*(\\d+):(\\d+):([\\d.]+)/i);
+   if(!match)return finish(0);
+   const seconds=Number(match[1])*3600+Number(match[2])*60+Number(match[3]);
+   finish(Number.isFinite(seconds)&&seconds>0?seconds:0);
+  });
+  child.stdin.on("error",()=>finish(0));
+  child.stdin.end(bytes);
+ });
+}
 async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "audio") {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("Bot Telegram belum dikonfigurasi.");
@@ -1412,7 +1435,8 @@ async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "
   } else if ((contentType === "application/octet-stream" || contentType === "binary/octet-stream") && extensionType) {
     contentType = extensionType;
   }
-  return { bytes, contentType, fileName };
+  const durationSeconds=expectedKind==="video"?await getTelegramVideoDurationSeconds(bytes):0;
+  return { bytes, contentType, fileName, durationSeconds };
 }
 
 async function handlePromptTextFile(chatId: number, telegramId: number, origin: string, message: any) {
@@ -1556,9 +1580,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const durationSeconds=Number(message.video?.duration||message.video_note?.duration||0);
     const telegramFileSize=Number(message.photo?.[message.photo.length-1]?.file_size||message.video?.file_size||message.video_note?.file_size||message.animation?.file_size||message.document?.file_size||message.audio?.file_size||message.voice?.file_size||0);
     if(telegramFileSize>20*1024*1024){await sayVideoGenerator(chatId,"File melebihi batas unduhan Telegram Bot (20 MB). Untuk video besar, buka website KAZAMA AI dan unggah melalui Studio; file akan disimpan ke Syln S3. Untuk melanjutkan di Telegram, kirim Video atau Dokumen MP4/MOV/WebM yang ukurannya tidak melebihi batas bot.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
-    if(kind==="video"&&["motion_video","upscale_video"].includes(String(flow.step))&&(!durationSeconds||durationSeconds>30)){await sayVideoGenerator(chatId,"Durasi video tidak terbaca atau melebihi 30 detik. Kirim video Telegram dengan durasi maksimal 30 detik.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
-    if(kind==="video"&&flow.model_id==="wan3_ref_720p_30s"&&!durationSeconds){await sayVideoGenerator(chatId,"Durasi video acuan tidak terbaca. Kirim video langsung sebagai video Telegram, bukan dokumen.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
-    if(kind==="video"&&flow.model_id==="wan3_ref_720p_30s"&&Number(flow.total_video_duration||0)+durationSeconds>25){await sayVideoGenerator(chatId,"Total durasi video referensi terlalu panjang. Sisakan minimal 5 detik untuk durasi hasil agar jumlahnya tidak melebihi 30 detik. Hapus atau ganti video terakhir.",{inline_keyboard:[[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
+
     const field=kind==="image"?"images":kind==="video"?"videos":"audios";
     const limit=Number(kind==="image"?flow.max_images:kind==="video"?flow.max_videos:flow.max_audio)||0;
     const current=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
@@ -1568,10 +1590,15 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+label+"\nProgres unggah: 5%\n"+telegramProgressBar(5)+"\n\nBot sedang menyiapkan file.");
     const progressId=Number(progress?.result?.message_id||0);let pct=5;
     const ticker=setInterval(()=>{pct=Math.min(95,pct+5);if(progressId)updateTelegramUploadProgress(chatId,progressId,pct,label);},700);
-    let url="";try{url=await uploadPosbotTelegramMedia(telegramId,fileId,kind);}finally{clearInterval(ticker);}
+    let uploaded:any;try{uploaded=await uploadPosbotTelegramMedia(telegramId,fileId,kind);}finally{clearInterval(ticker);}
+    const url=uploaded.url;
+    const resolvedDurationSeconds=kind==="video"?(durationSeconds||Number(uploaded.durationSeconds||0)):durationSeconds;
+    if(kind==="video"&&["motion_video","upscale_video"].includes(String(flow.step))&&(!resolvedDurationSeconds||resolvedDurationSeconds>30)){await sayVideoGenerator(chatId,"Durasi video tidak terbaca atau melebihi 30 detik. Kirim video/dokumen dengan durasi maksimal 30 detik.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
+    if(kind==="video"&&flow.model_id==="wan3_ref_720p_30s"&&!resolvedDurationSeconds){await sayVideoGenerator(chatId,"Durasi video acuan tidak dapat dibaca dari file. Coba kirim sebagai Video Telegram atau file MP4 yang valid.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
+    if(kind==="video"&&flow.model_id==="wan3_ref_720p_30s"&&Number(flow.total_video_duration||0)+resolvedDurationSeconds>25){await sayVideoGenerator(chatId,"Total durasi video referensi terlalu panjang. Sisakan minimal 5 detik untuk durasi hasil agar jumlahnya tidak melebihi 30 detik. Hapus atau ganti video terakhir.",{inline_keyboard:[[{text:"Hapus Terakhir",callback_data:"pb_remove_last"}],[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
     if(progressId)updateTelegramUploadProgress(chatId,progressId,100,label);
     const nextRefs={...(flow.refs||{}),[field]:[...current,url]};
-    const nextDurations=kind==="video"?[...(Array.isArray(flow.video_durations)?flow.video_durations:[]),durationSeconds]:Array.isArray(flow.video_durations)?flow.video_durations:[];
+    const nextDurations=kind==="video"?[...(Array.isArray(flow.video_durations)?flow.video_durations:[]),resolvedDurationSeconds]:Array.isArray(flow.video_durations)?flow.video_durations:[];
     let nextStep=flow.step;
     if(flow.step==="motion_image")nextStep="motion_video";
     else if(flow.step==="motion_video")nextStep="confirm";
