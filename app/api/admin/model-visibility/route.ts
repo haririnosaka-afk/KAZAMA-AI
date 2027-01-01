@@ -39,7 +39,9 @@ export async function GET() {
     const saved = new Map((data || []).map((row:any)=>[String(row.model_id).startsWith("sml:")?"creator:"+String(row.model_id).slice(4):String(row.model_id),row]));
     const models = settingModels().map(model=>{
       const row:any=saved.get(model.id);
-      return {...model,is_enabled:row?row.is_enabled===true:true,updated_at:row?.updated_at||null};
+      const creatorModel = CREATOR_MODELS.find(item => "creator:"+item.id === model.id);
+      const safeDefault = creatorModel?.transport === "unified" ? false : true;
+      return {...model,is_enabled:row?row.is_enabled===true:safeDefault,updated_at:row?.updated_at||null};
     });
     return NextResponse.json({ok:true,models},{headers:{"Cache-Control":"no-store"}});
   } catch(error){return fail(error);}
