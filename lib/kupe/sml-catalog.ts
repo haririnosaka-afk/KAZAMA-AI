@@ -92,11 +92,17 @@ export const CREATOR_MODELS: CreatorModel[] = [
     providerCost: {},
     retailPrice: item.id === "muse-video-2.0-hd-v" ? { "1080p": 5000 } : {},
     defaultAspect: "16:9",
-    maxImages: item.id === "kling-v4.5-preview" ? 1 : ["seedance-2.6-line-t-fixed", "seedance-2.6-flash-line-t-fixed", "kling-v4.5-preview-line-t"].includes(item.id) ? 2 : 50,
+    maxImages: item.id === "kling-v4.5-preview" ? 1
+      : ["seedance-2.6-line-t-fixed", "seedance-2.6-flash-line-t-fixed", "kling-v4.5-preview-line-t"].includes(item.id) ? 2
+      : ["seedance-2.6-flash-line-l"].includes(item.id) ? 10
+      : ["seedance-2.5-line-k-value", "seedance-2.6-line-t-fixed", "seedance-2.6-flash-line-t-fixed"].includes(item.id) ? 30
+      : item.id === "muse-video-2.0-hd-v" ? 20 : 50,
     minImages: item.id === "kling-v4.5-preview" ? 1 : undefined,
-    maxVideos: 10,
-    maxAudios: 10,
-    maxVideoReferenceSeconds: 45,
+    maxVideos: ["seedance-2.5-line-k-value", "seedance-2.6-flash-line-l", "kling-v4.5-preview", "kling-v4.5-preview-line-t"].includes(item.id) ? 0
+      : item.id === "muse-video-2.0-hd-v" ? 5 : 10,
+    maxAudios: ["kling-v4.5-preview", "kling-v4.5-preview-line-t"].includes(item.id) ? 0
+      : ["seedance-2.6-flash-line-l", "muse-video-2.0-hd-v"].includes(item.id) ? 5 : 10,
+    maxVideoReferenceSeconds: item.id === "muse-video-2.0-hd-v" ? 30 : 45,
     promptMax: 20000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9"]
   }))
