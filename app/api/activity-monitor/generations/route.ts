@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 import { recoverUnifiedVideoReceipt, getUnifiedVideoTask, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
-import { storeSylnVideo } from "@/lib/video-result-storage";
+import { readBoundedVideoResponse, storeSylnVideo } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 
@@ -321,10 +321,7 @@ export async function POST(request: NextRequest) {
           continue;
         }
         const video = await downloadUnifiedVideo(remoteId);
-        const length = Number(video.headers.get("content-length") || 0);
-        if (length > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_TOO_LARGE");
-        const bytes = await video.arrayBuffer();
-        if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_INVALID");
+        const bytes = await readBoundedVideoResponse(video, 300 * 1024 * 1024);
         const contentType = String(video.headers.get("content-type") || "video/mp4").split(";")[0];
         if (!contentType.toLowerCase().startsWith("video/") && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
         const saved = options.syln_result_path ? { path: options.syln_result_path, contentType: options.syln_result_content_type || contentType, size: options.syln_result_size || bytes.byteLength } : await storeSylnVideo(job.id, bytes, contentType);
