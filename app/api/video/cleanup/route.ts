@@ -206,7 +206,7 @@ export async function POST(req: NextRequest) {
       continue;
     }
 
-    if (job.status !== "succeeded" || !job.result_url) continue;
+    if (job.status !== "succeeded" || (!job.result_url && !job.result_storage_path && !options.result_storage_path)) continue;
     let sylnReady = false;
     if (options.syln_result_path) {
       try { sylnReady = await verifySylnVideoObject(String(options.syln_result_path)); } catch { sylnReady = false; }
