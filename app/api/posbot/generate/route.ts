@@ -55,7 +55,8 @@ export async function POST(req:NextRequest){
    const headers=new Headers({"Content-Type":"application/json"});
    const idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||"");
    if(idem)headers.set("Idempotency-Key",idem);
-   if(isTelegramRequest){
+   const internalTelegram=Boolean(String(process.env.TELEGRAM_WEBHOOK_SECRET||""))&&String(req.headers.get("x-kazama-internal-secret")||"")===String(process.env.TELEGRAM_WEBHOOK_SECRET||"")&&Number(req.headers.get("x-kazama-telegram-user-id")||0)>0;
+   if(internalTelegram){
     headers.set("x-kazama-internal-secret",String(req.headers.get("x-kazama-internal-secret")||""));
     headers.set("x-kazama-telegram-user-id",String(req.headers.get("x-kazama-telegram-user-id")||""));
    }else{
