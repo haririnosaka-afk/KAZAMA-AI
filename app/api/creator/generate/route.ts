@@ -283,9 +283,29 @@ export async function POST(req: NextRequest) {
           !Array.isArray(unifiedCapability.resolutions) || !unifiedCapability.resolutions.map(String).includes(resolution)) {
         throw new Error("Model atau spesifikasi tidak tersedia untuk akun.");
       }
-      const required = Array.isArray(unifiedCapability.needs) ? unifiedCapability.needs.map(String) : [];
+      const needsValue = unifiedCapability.needs;
+      const required = Array.isArray(needsValue) ? needsValue.map(String) : typeof needsValue === "string" ? [needsValue] : needsValue && typeof needsValue === "object" ? Object.keys(needsValue).filter((key: string) => needsValue[key]) : [];
       if (required.includes("first_frame") && !images.length) throw new Error("Model ini memerlukan foto frame awal.");
-      if (images.length + videos.length + audios.length > 50) throw new Error("Jumlah media referensi melebihi batas.");
+      const supportedAspects = Array.isArray(unifiedCapability.aspect_ratios) ? unifiedCapability.aspect_ratios.map(String) : [];
+      if (supportedAspects.length && !supportedAspects.includes(aspect)) throw new Error("Rasio video tidak didukung model.");
+      if (images.length > model.maxImages || videos.length > model.maxVideos || audios.length > model.maxAudios ||
+          images.length < Number(model.minImages || 0) || images.length + videos.length + audios.length > 50) {
+        throw new Error("Jumlah media referensi melebihi batas model.");
+      }
+      const mediaRules: any = unifiedCapability.media;
+      const counts: Record<string, number> = {};
+      for (const media of providerPayload.media || []) counts[media.role] = (counts[media.role] || 0) + 1;
+      const rules = Array.isArray(mediaRules)
+        ? mediaRules.map((item: any) => [String(item.role || item.id || item.name || ""), item])
+        : mediaRules && typeof mediaRules === "object" ? Object.entries(mediaRules) : [];
+      for (const [role, rule] of rules as Array<[string, any]>) {
+        if (!role) continue;
+        const count = counts[role] || 0;
+        const max = Number(rule?.max ?? rule?.maximum ?? rule?.max_count);
+        const min = Number(rule?.min ?? rule?.minimum ?? rule?.min_count);
+        if (Number.isFinite(max) && max >= 0 && count > max) throw new Error("Jumlah referensi melebihi batas model.");
+        if (Number.isFinite(min) && min > 0 && count < min) throw new Error("Referensi wajib model belum lengkap.");
+      }
     } catch (error: any) {
       console.error("[KAZAMA] Unified model preflight failed", { modelId: model.id, status: Number(error?.status || 0) });
       await cleanupInputs(db, { images, videos, audios });
