@@ -471,7 +471,7 @@ export async function GET(req: NextRequest) {
       }
       if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
       const taskResponse = await getUnifiedVideoTask(remoteId);
-      const remote = taskResponse?.data && typeof taskResponse.data === "object" ? taskResponse.data : taskResponse;
+      const remote = taskResponse?.data?.task || taskResponse?.task || (taskResponse?.data && typeof taskResponse.data === "object" ? taskResponse.data : taskResponse);
       const status = String(remote?.status || remote?.state || remote?.data?.status || "processing").toLowerCase();
       if (["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
         const videoResponse = await downloadUnifiedVideo(remoteId);
