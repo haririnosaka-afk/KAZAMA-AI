@@ -52,8 +52,8 @@ export async function GET() {
       readJson("/v1/models", key),
       readJson("/v1/videos/models", key)
     ]);
-    const allowed = new Set(rows(allowedPayload).map((item: any) => String(typeof item === "string" ? item : item?.id || item?.model || "")).filter(Boolean));
-    const capabilities = new Map(rows(capabilityPayload).map((item: any) => [String(item?.id || item?.model || ""), item]));
+    const allowed = new Set(rows(allowedPayload).map((item: any) => String(typeof item === "string" ? item : item?.id || item?.model || item?.model_id || "")).filter(Boolean));
+    const capabilities = new Map(rows(capabilityPayload).map((item: any) => [String(item?.id || item?.model || item?.model_id || ""), item]));
     const models = CREATOR_MODELS.filter(model => model.transport === "unified").map(model => {
       const capability: any = capabilities.get(model.apiType);
       const providerResolutions = Array.isArray(capability?.resolutions) ? capability.resolutions.map(String) : [];
