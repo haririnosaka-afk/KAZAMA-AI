@@ -999,7 +999,7 @@ async function startPosbotFlow(chatId:number,telegramId:number,origin:string,mod
 async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio") {
  const file=await telegramFile(fileId,kind);
  if(file.bytes.length>20*1024*1024) throw new Error("Ukuran referensi maksimal 20 MB.");
- const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
+ const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
  const ext=extByType[file.contentType]||(kind==="image"?"jpg":kind==="video"?"mp4":"mp3");
  const userId=await telegramUserId(telegramId);
  const fileName=crypto.randomUUID()+"."+ext;
@@ -1167,7 +1167,7 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
 async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"image"|"video"|"audio") {
  const file=await telegramFile(fileId,kind);
  if(file.bytes.length>50*1024*1024)throw new Error("Ukuran file maksimal 50 MB.");
- const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
+ const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
  const ext=extByType[file.contentType];if(!ext)throw new Error("Format file tidak didukung model.");
  const userId=await telegramUserId(telegramId);
  const fileName=crypto.randomUUID()+"."+ext;
@@ -1399,7 +1399,7 @@ async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "
   let contentType = String(fileResponse.headers.get("content-type") || "application/octet-stream").split(";")[0].toLowerCase();
   const extension = fileName.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
   const extensionTypes: Record<string,string> = {
-    jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",bmp:"image/bmp",
+    jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",bmp:"image/bmp",avif:"image/avif",
     mp4:"video/mp4",mov:"video/quicktime",webm:"video/webm",m4v:"video/mp4",
     mp3:"audio/mpeg",m4a:"audio/mp4",aac:"audio/aac",ogg:"audio/ogg",oga:"audio/ogg",wav:"audio/wav",flac:"audio/flac"
   };
@@ -1519,7 +1519,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const audioId=message.audio?.file_id||message.voice?.file_id||(String(message.document?.mime_type||"").startsWith("audio/")?message.document?.file_id:"");
     const doc=message.document||{},documentId=String(doc.file_id||"");
     let kind:"image"|"video"|"audio"|""="",fileId="";
-    if(photoId){kind="image";fileId=photoId;}else if(videoId){kind="video";fileId=videoId;}else if(audioId){kind="audio";fileId=String(audioId);}else if(documentId){const mime=String(doc.mime_type||"").toLowerCase(),name=String(doc.file_name||"").toLowerCase();if(mime.startsWith("image/")||/\.(jpe?g|png|webp)$/i.test(name)){kind="image";fileId=documentId;}else if(mime.startsWith("video/")||/\.(mp4|mov|m4v|webm)$/i.test(name)){kind="video";fileId=documentId;}else if(mime.startsWith("audio/")||/\.(mp3|m4a|aac|ogg|wav)$/i.test(name)){kind="audio";fileId=documentId;}}
+    if(photoId){kind="image";fileId=photoId;}else if(videoId){kind="video";fileId=videoId;}else if(audioId){kind="audio";fileId=String(audioId);}else if(documentId){const mime=String(doc.mime_type||"").toLowerCase(),name=String(doc.file_name||"").toLowerCase();if(mime.startsWith("image/")||/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(name)){kind="image";fileId=documentId;}else if(mime.startsWith("video/")||/\.(mp4|mov|m4v|webm)$/i.test(name)){kind="video";fileId=documentId;}else if(mime.startsWith("audio/")||/\.(mp3|m4a|aac|ogg|wav)$/i.test(name)){kind="audio";fileId=documentId;}}
     if(!kind||!fileId)throw new Error("Jenis file tidak didukung.");
     const field=kind==="image"?"images":kind==="video"?"videos":"audios";const max=Number(kind==="image"?m.maxImages:kind==="video"?m.maxVideos:m.maxAudios);const list=Array.isArray(flow.refs?.[field])?flow.refs[field]:[];
     if(list.length>=max)throw new Error("Batas "+kind+" sudah tercapai untuk model ini.");
@@ -1550,7 +1550,7 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     const doc=message.document||{},documentId=String(doc.file_id||"");
     let kind:"image"|"video"|"audio"|""="",fileId="";
     if(photoId){kind="image";fileId=photoId;} else if(videoId){kind="video";fileId=videoId;} else if(audioId){kind="audio";fileId=String(audioId);}
-    else if(documentId){const mime=String(doc.mime_type||"").toLowerCase(),name=String(doc.file_name||"").toLowerCase();if(mime.startsWith("image/")||/\.(jpe?g|png|webp)$/i.test(name)){kind="image";fileId=documentId;}else if(mime.startsWith("video/")||/\.(mp4|mov|m4v|webm)$/i.test(name)){kind="video";fileId=documentId;}else if(mime.startsWith("audio/")||/\.(mp3|m4a|aac|ogg|wav)$/i.test(name)){kind="audio";fileId=documentId;}}
+    else if(documentId){const mime=String(doc.mime_type||"").toLowerCase(),name=String(doc.file_name||"").toLowerCase();if(mime.startsWith("image/")||/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(name)){kind="image";fileId=documentId;}else if(mime.startsWith("video/")||/\.(mp4|mov|m4v|webm)$/i.test(name)){kind="video";fileId=documentId;}else if(mime.startsWith("audio/")||/\.(mp3|m4a|aac|ogg|wav)$/i.test(name)){kind="audio";fileId=documentId;}}
     if(!kind||!fileId){await sayVideoGenerator(chatId,"Jenis file belum dikenali. Kirim file yang diminta pada langkah ini.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
     if(expectedKind!=="refs"&&kind!==expectedKind){await sayVideoGenerator(chatId,expectedKind==="image"?"Langkah ini meminta FOTO. Kirim gambar, bukan video.":"Langkah ini meminta VIDEO. Kirim video, bukan foto.",{inline_keyboard:[[{text:"Kembali",callback_data:"pb_back"}],[{text:"Batalkan",callback_data:"pb_cancel"}]]});return true;}
     const durationSeconds=Number(message.video?.duration||message.video_note?.duration||0);
