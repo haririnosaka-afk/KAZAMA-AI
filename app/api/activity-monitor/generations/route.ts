@@ -274,10 +274,19 @@ export async function POST(request: NextRequest) {
               if (transitionError) throw transitionError;
               if (transitioned?.token_reference) await db.rpc("refund_rupiah", { p_user_id: job.user_id, p_reference_id: transitioned.token_reference, p_reason: "Pengembalian biaya generate video" });
               failed++;
-            } else deferred++;
+            } else {
+              const retryAt = new Date().toISOString();
+              const retryCount = Number(options.persistence_retry_count || 0) + 1;
+              const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60_000 * Math.pow(2, Math.min(8, retryCount - 1)));
+              await db.from("generation_jobs").update({
+                generation_options: { ...options, persistence_retry_count: retryCount, persistence_last_attempt_at: retryAt, persistence_next_attempt_at: new Date(Date.now() + retryDelayMs).toISOString() },
+                updated_at: retryAt
+              }).eq("id", job.id).eq("status", job.status);
+              deferred++;
+            }
             continue;
           }
-          await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", generation_options: { ...options, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
+          await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", generation_options: { ...options, persistence_next_attempt_at: null, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
         }
         const response = await getUnifiedVideoTask(remoteId);
         const remote = response?.data?.task || response?.task || response?.data || response;
