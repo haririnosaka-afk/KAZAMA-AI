@@ -103,6 +103,7 @@ export const CREATOR_MODELS: CreatorModel[] = [
     maxAudios: ["kling-v4.5-preview", "kling-v4.5-preview-line-t"].includes(item.id) ? 0
       : ["seedance-2.6-flash-line-l", "muse-video-2.0-hd-v"].includes(item.id) ? 5 : 10,
     maxVideoReferenceSeconds: item.id === "muse-video-2.0-hd-v" ? 30 : 45,
+    maxVideoReferenceSecondsPerFile: item.id === "muse-video-2.0-hd-v" ? 30 : 45,
     promptMax: 20000,
     aspectRatios: ["16:9", "9:16", "1:1", "3:4", "4:3", "21:9"]
   }))
