@@ -180,6 +180,10 @@ export async function POST(req: NextRequest) {
   if (model.maxAudioReferenceSecondsPerFile && audios.length && (audioReferenceDurations.length !== audios.length || audioReferenceDurations.some((value: number) => !Number.isFinite(value) || value <= 0 || value > Number(model.maxAudioReferenceSecondsPerFile)))) {
     return NextResponse.json({ ok: false, error: "Setiap audio referensi harus sesuai batas durasi per file model." }, { status: 400 });
   }
+  if (model.id === "muse-video-2.0-hd-v" && (
+    images.length + videos.length + audios.length > 20 ||
+    (videos.length > 0 && (videoReferenceDurations.length !== videos.length || videoReferenceDurations.some((value: number) => !Number.isFinite(value) || value < 4) || videoReferenceDurations.reduce((sum: number, value: number) => sum + value, 0) > 30))
+  )) return NextResponse.json({ ok: false, error: "Referensi Muse harus berjumlah maksimal 20 file dan total durasi video referensi tidak boleh melebihi 30 detik." }, { status: 400 });
   for (const raw of [...images, ...videos, ...audios]) {
     try {
       const parsed = new URL(raw);
