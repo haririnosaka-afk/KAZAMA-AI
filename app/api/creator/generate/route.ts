@@ -466,7 +466,7 @@ export async function GET(req: NextRequest) {
             await cleanupInputs(db, job.reference_files);
             return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
           }
-          return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true, next_action: String(receipt?.next_action || "") } });
+          return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
         }
       }
       if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
