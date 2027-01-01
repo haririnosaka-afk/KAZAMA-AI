@@ -1,6 +1,8 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { spawn } from "node:child_process";
+import ffmpegPath from "ffmpeg-static";
 import { createClient } from "@supabase/supabase-js";
 import { POSBOT_MODEL_CATALOG } from "@/lib/posbot-catalog";
 import { CREATOR_MODELS, getCreatorModel } from "@/lib/creator-catalog";
@@ -1006,7 +1008,7 @@ async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"i
  const bytes=file.bytes.buffer.slice(file.bytes.byteOffset,file.bytes.byteOffset+file.bytes.byteLength) as ArrayBuffer;
  const saved=await storeSylnInput(userId,"posbot",fileName,bytes,file.contentType);
  const access=issueUniverseUploadToken(userId,saved.path,"posbot");
- return "https://kazamaai.my.id/api/media/input?kind=posbot&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access);
+ return { url:"https://kazamaai.my.id/api/media/input?kind=posbot&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access), durationSeconds:file.durationSeconds||0 };
 }
 async function showPosbotConfirmation(chatId:number,telegramId:number,flow:any) {
  const model=POSBOT_MODELS.find(x=>x.id===String(flow.model_id||""));
@@ -1174,7 +1176,7 @@ async function uploadKupeTelegramMedia(telegramId:number,fileId:string,kind:"ima
  const bytes=file.bytes.buffer.slice(file.bytes.byteOffset,file.bytes.byteOffset+file.bytes.byteLength) as ArrayBuffer;
  const saved=await storeSylnInput(userId,"kupe-sml",fileName,bytes,file.contentType);
  const access=issueUniverseUploadToken(userId,saved.path,"kupe-sml");
- return "https://kazamaai.my.id/api/media/input?kind=kupe-sml&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access);
+ return { url:"https://kazamaai.my.id/api/media/input?kind=kupe-sml&key="+encodeURIComponent(saved.path)+"&access="+encodeURIComponent(access), durationSeconds:file.durationSeconds||0 };
 }
 async function showKupeModelCard(chatId:number,id:string){
  const m=getCreatorModel(id);if(!m)throw new Error("Model tidak ditemukan.");
@@ -1366,6 +1368,27 @@ async function showVideoModels(chatId: number, telegramId: number, origin: strin
   await showPosbotModels(chatId, origin, "all");
 }
 
+async function getTelegramVideoDurationSeconds(bytes:Buffer):Promise<number>{
+ if(!ffmpegPath||!bytes.length)return 0;
+ return await new Promise<number>(resolve=>{
+  let stderr="";
+  let settled=false;
+  const finish=(value:number)=>{if(settled)return;settled=true;resolve(value);};
+  let child:any;
+  try{child=spawn(ffmpegPath,["-hide_banner","-i","pipe:0","-f","null","-"],{stdio:["pipe","ignore","pipe"]});}
+  catch{return finish(0);}
+  child.stderr.on("data",(chunk:Buffer)=>{stderr=(stderr+chunk.toString("utf8")).slice(-24000);});
+  child.on("error",()=>finish(0));
+  child.on("close",()=>{
+   const match=stderr.match(/Duration:\\s*(\\d+):(\\d+):([\\d.]+)/i);
+   if(!match)return finish(0);
+   const seconds=Number(match[1])*3600+Number(match[2])*60+Number(match[3]);
+   finish(Number.isFinite(seconds)&&seconds>0?seconds:0);
+  });
+  child.stdin.on("error",()=>finish(0));
+  child.stdin.end(bytes);
+ });
+}
 async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "audio") {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("Bot Telegram belum dikonfigurasi.");
@@ -1412,7 +1435,8 @@ async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "
   } else if ((contentType === "application/octet-stream" || contentType === "binary/octet-stream") && extensionType) {
     contentType = extensionType;
   }
-  return { bytes, contentType, fileName };
+  const durationSeconds=expectedKind==="video"?await getTelegramVideoDurationSeconds(bytes):0;
+  return { bytes, contentType, fileName, durationSeconds };
 }
 
 async function handlePromptTextFile(chatId: number, telegramId: number, origin: string, message: any) {
