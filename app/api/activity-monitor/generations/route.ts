@@ -41,6 +41,22 @@ function posbotOutputUrl(payload: any) {
   const candidates = [payload?.result_url, payload?.video_url, payload?.output_url, payload?.download_url, payload?.file_url, payload?.url, payload?.result?.url, payload?.result?.video_url, payload?.result?.result_url, payload?.output?.url, payload?.output?.video_url, payload?.data?.result_url, payload?.data?.video_url, payload?.data?.output_url, payload?.data?.download_url, payload?.data?.url, payload?.data?.result?.url, payload?.data?.result?.video_url, payload?.data?.output?.url, payload?.job?.result_url, payload?.job?.video_url, payload?.job?.output_url, payload?.job?.result?.url, payload?.data?.job?.result_url, payload?.data?.job?.video_url, payload?.data?.job?.result?.url, payload?.task?.result_url, payload?.task?.result?.url];
   return String(candidates.find((item) => typeof item === "string" && item.startsWith("https://")) || "");
 }
+async function refreshedPosbotUrl(taskId: string, key: string) {
+  if (!taskId || !key) return "";
+  try {
+    const response = await fetch(POSBOT_BASE + "/status/" + encodeURIComponent(taskId), {
+      headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) return "";
+    const payload = await response.json().catch(() => ({}));
+    if (payload?.ok === false || payload?.success === false) return "";
+    return posbotOutputUrl(payload);
+  } catch {
+    return "";
+  }
+}
 function outputUrl(payload: any) {
   const candidates = [
     payload?.output_url, payload?.result_url, payload?.video_url, payload?.download_url, payload?.file_url, payload?.url,
@@ -414,7 +430,12 @@ export async function POST(request: NextRequest) {
               // Keep the last captured URL as a fallback when status refresh is unavailable.
             }
           }
+        } else if (recoveryJob.provider === "posbot") {
+          const remoteId = String(recoveryJob.provider_job_id || recoveryJob.provider_task_id || "");
+          const refreshed = await refreshedPosbotUrl(remoteId, String(process.env.POSBOT_API_KEY || "").trim());
+          if (refreshed) sourceUrl = refreshed;
         }
+        if (!sourceUrl) throw new Error("PROVIDER_RESULT_URL_UNAVAILABLE");
         const saved = await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
         const savedAt = new Date().toISOString();
         const nextOptions = {
@@ -466,7 +487,8 @@ export async function POST(request: NextRequest) {
           });
         console.error("[KAZAMA] Syln result recovery deferred", {
           jobId: recoveryJob.id,
-          errorName: recoveryError instanceof Error ? recoveryError.name : "UnknownError"
+          errorName: recoveryError instanceof Error ? recoveryError.name : "UnknownError",
+          reason: safePersistenceError(recoveryError)
         });
         deferred++;
       }
