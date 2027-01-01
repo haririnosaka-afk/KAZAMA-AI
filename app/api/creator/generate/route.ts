@@ -274,7 +274,7 @@ export async function POST(req: NextRequest) {
       console.error("[KAZAMA] Model cost verification failed", { status, modelId: model.id, maintenance });
       await cleanupInputs(db, { images, videos, audios });
       return NextResponse.json({ ok: false, error: maintenance
-        ? "Provider SML sedang maintenance atau mengalami gangguan. Generate sementara dinonaktifkan; silakan coba kembali nanti."
+        ? "Layanan video KAZAMA AI sedang dalam pemeliharaan atau mengalami gangguan. Generate sementara tidak tersedia; silakan coba kembali nanti."
         : "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
     }
   }
