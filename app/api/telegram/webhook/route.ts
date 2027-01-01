@@ -49,7 +49,7 @@ function telegramApi() {
 
 function updateTelegramUploadProgress(chatId:number,messageId:number,percent:number,kind:string,status="Mengunggah file..."){
  const safe=Math.max(0,Math.min(100,Math.round(percent)));
- const text="⏳ FILE SEDANG DIUNGGAH\\n\\nJenis file: "+kind+"\\nProgres: "+safe+"%\\n"+telegramProgressBar(safe)+"\\n\\n"+status;
+ const text="⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+kind+"\nProgres: "+safe+"%\n"+telegramProgressBar(safe)+"\n\n"+status;
  void telegram("editMessageText",{chat_id:chatId,message_id:messageId,text}).catch(()=>{});
 }
 function telegramProgressBar(percent:number|null,width=10){if(percent===null)return "░".repeat(width);const filled=Math.max(0,Math.min(width,Math.round(percent/100*width)));return "▓".repeat(filled)+"░".repeat(width-filled);}
@@ -1444,7 +1444,7 @@ async function telegramFile(fileId: string, expectedKind?: "image" | "video" | "
   console.info("[KAZAMA TELEGRAM] reference stage completed", { stage: "telegram_download", kind: expectedKind || "unknown", bytesReceived: bytes.length });
   const fileName = filePath.split("/").pop() || "reference-file";
   let contentType = String(fileResponse.headers.get("content-type") || "application/octet-stream").split(";")[0].toLowerCase();
-  const extension = fileName.toLowerCase().match(/\\.([a-z0-9]+)$/)?.[1] || "";
+  const extension = fileName.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
   const extensionTypes: Record<string,string> = {
     jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",bmp:"image/bmp",avif:"image/avif",
     mp4:"video/mp4",mov:"video/quicktime",webm:"video/webm",m4v:"video/mp4",
