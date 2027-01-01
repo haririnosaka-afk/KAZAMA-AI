@@ -91,7 +91,7 @@ export default function AdminModelsPage() {
               <div><strong>{model.display_name}{model.quality?" · "+model.quality:""}</strong><div className="notice">{model.domain} · {model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div>{capabilities[model.id]&&<div className="notice">Akses API: {capabilities[model.id].authorized?"Diizinkan":"Belum diizinkan"} · Spesifikasi: {capabilities[model.id].capability_found?"Ditemukan":"Tidak ditemukan"} · Resolusi: {capabilities[model.id].available_resolutions.join(", ")||"—"} · Durasi: {capabilities[model.id].available_durations.length?capabilities[model.id].available_durations.join(", ")+" detik":"—"}</div>}</div>
               <button type="button" className={"button "+(model.is_enabled?"secondary":"")} disabled={!!busy} onClick={()=>void toggle(model)}>{busy===model.id?"Menyimpan...":model.is_enabled?"ON · Sembunyikan":"OFF · Aktifkan"}</button>
             </div>
-            {(domain!=="Creator Video"||group.findIndex(x=>x.display_name_id===model.display_name_id)===index)&&<div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
+            {(model.domain!=="Creator Video"||group.findIndex(x=>x.display_name_id===model.display_name_id)===index)&&<div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
               <label className="form" style={{flex:"1 1 220px",margin:0}}>Nama tampilan model
                 <input type="text" maxLength={80} value={model.draft_name} onChange={e=>setModels(current=>current.map(x=>(x.display_name_id||x.id)===(model.display_name_id||model.id)?{...x,draft_name:e.target.value}:x))}/>
               </label>
