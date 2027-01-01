@@ -64,6 +64,7 @@ function safeFailure(payload: any) {
   return "Video belum berhasil diproses oleh KAZAMA AI. Silakan coba kembali nanti.";
 }
 async function poll(remoteId: string, key: string) {
+  if (!key) throw new Error("SML service unavailable");
   const response = await fetch(API_BASE + "/status/" + encodeURIComponent(remoteId), {
     headers: { Accept: "application/json", "X-SML-Key": key },
     cache: "no-store",
@@ -77,8 +78,9 @@ async function poll(remoteId: string, key: string) {
 export async function POST(request: NextRequest) {
   if (!authorized(request)) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   try {
+    // Keep provider lanes independent: POSBOT, unified transport, and stored-result
+    // recovery must continue even when the legacy SML credential is unavailable.
     const key = String(process.env.SML_API_KEY || "").trim();
-    if (!key) throw new Error("Service unavailable");
     const db = dbClient();
     const now = new Date().toISOString();
 
