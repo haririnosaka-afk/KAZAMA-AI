@@ -1002,7 +1002,7 @@ async function uploadPosbotTelegramMedia(telegramId:number,fileId:string,kind:"i
  const file=await telegramFile(fileId,kind,onProgress);
  onProgress?.(94,"Menyimpan file...");
  if(file.bytes.length>20*1024*1024) throw new Error("Ukuran referensi maksimal 20 MB.");
- const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav"};
+ const extByType:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif","image/bmp":"bmp","image/x-ms-bmp":"bmp","image/avif":"avif","video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm","audio/mpeg":"mp3","audio/mp4":"m4a","audio/aac":"aac","audio/ogg":"ogg","audio/wav":"wav","audio/flac":"flac"};
  const ext=extByType[file.contentType]||(kind==="image"?"jpg":kind==="video"?"mp4":"mp3");
  const userId=await telegramUserId(telegramId);
  const fileName=crypto.randomUUID()+"."+ext;
