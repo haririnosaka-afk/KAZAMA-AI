@@ -27,6 +27,11 @@ function dbClient() {
   if (!url || !key) throw new Error("Service unavailable");
   return createClient(url, key, { auth: { persistSession: false } });
 }
+function providerJobId(payload: any) { return String(payload?.job_id || payload?.data?.job_id || payload?.job?.job_id || ""); }
+function hasExpiredSignedInput(payload: any, now = Date.now()) {
+  const urls = [ ...(Array.isArray(payload?.images) ? payload.images : []), ...(Array.isArray(payload?.videos) ? payload.videos : []), ...(Array.isArray(payload?.audios) ? payload.audios : []) ];
+  return urls.some((raw) => { try { const url = new URL(String(raw)); const date = url.searchParams.get("X-Amz-Date"); const expires = Number(url.searchParams.get("X-Amz-Expires") || 0); if (!date || !expires) return false; const issued = Date.parse(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+date.slice(9,11)+":"+date.slice(11,13)+":"+date.slice(13,15)+"Z"); return Number.isFinite(issued) && now >= issued + expires * 1000; } catch { return false; } });
+}
 function outputUrl(payload: any) {
   const candidates = [payload?.output_url, payload?.data?.output_url, payload?.result?.output_url, payload?.data?.result?.output_url];
   const value = candidates.find((item) => typeof item === "string" && /^https:\/\//i.test(item));
@@ -71,10 +76,10 @@ export async function POST(request: NextRequest) {
     // Include legacy task IDs and jobs whose provider output URL was already
     // captured. A persistence retry must not depend on another provider poll.
     const { data: jobs, error } = await db.from("generation_jobs")
-      .select("id,user_id,provider_job_id,provider_task_id,status,result_url,model,generation_options,token_reference,reference_files,updated_at")
+      .select("id,user_id,provider_job_id,provider_task_id,request_idempotency_key,status,result_url,model,generation_options,token_reference,reference_files,updated_at,created_at")
       .eq("provider", "kupe_sml")
-      .in("status", ["submitted", "processing"])
-      .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null")
+      .in("status", ["submitted", "processing", "submission_unknown"])
+      .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null,status.eq.submission_unknown")
       .order("updated_at", { ascending: true })
       .limit(8);
     if (error) throw new Error("Queue unavailable");
@@ -98,8 +103,41 @@ export async function POST(request: NextRequest) {
         // First retry the exact completed output already recorded internally.
         // Only query the provider if no completed result URL has been captured.
         if (!url) {
-          if (!remoteId) { deferred++; continue; }
-          remote = await poll(remoteId, key);
+          let resolvedRemoteId = remoteId;
+          if (!resolvedRemoteId && job.status === "submission_unknown") {
+            const payload = options.request_payload;
+            const idem = String(job.request_idempotency_key || "");
+            const createdAt = Date.parse(String(job.created_at || ""));
+            const ageMs = Number.isFinite(createdAt) ? Date.now() - createdAt : 0;
+            if (ageMs >= 6 * 60 * 60 * 1000 && hasExpiredSignedInput(payload)) {
+              const { data: refundedAmount, error: refundError } = await db.rpc("refund_stale_sml_submission", { p_job_id: job.id });
+              if (refundError) throw refundError;
+              const amount = Math.max(0, Number(refundedAmount || 0));
+              if (amount > 0) {
+                await db.from("notifications").insert({ user_id: job.user_id, title: "Pengembalian biaya video", message: "Video belum berhasil dikonfirmasi. Biaya Rp" + amount.toLocaleString("id-ID") + " telah dikembalikan ke saldo.", kind: "system" });
+                const chatId = Number(options._kazama_telegram_chat_id || 0);
+                const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
+                if (token && Number.isSafeInteger(chatId) && chatId > 0) {
+                  await fetch("https://api.telegram.org/bot" + token + "/sendMessage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: "Video belum berhasil diproses. Biaya Rp" + amount.toLocaleString("id-ID") + " telah dikembalikan ke saldo KAZAMA AI." }), cache: "no-store", signal: AbortSignal.timeout(10000) }).catch(() => undefined);
+                }
+                failed++;
+              }
+              continue;
+            }
+            const lastAttempt = Date.parse(String(options.submission_recovery_last_attempt_at || ""));
+            if (payload && idem && (!Number.isFinite(lastAttempt) || Date.now() - lastAttempt >= 5 * 60 * 1000)) {
+              const attemptedAt = new Date().toISOString();
+              await db.from("generation_jobs").update({ generation_options: { ...options, submission_recovery_last_attempt_at: attemptedAt, submission_recovery_attempts: Number(options.submission_recovery_attempts || 0) + 1 }, updated_at: attemptedAt }).eq("id", job.id).eq("status", "submission_unknown");
+              const response = await fetch(API_BASE + "/render", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", "X-SML-Key": key, "Idempotency-Key": idem }, body: JSON.stringify(payload), cache: "no-store", signal: AbortSignal.timeout(30000) });
+              const receipt = await response.json().catch(() => ({}));
+              if (response.ok && receipt?.ok !== false) resolvedRemoteId = providerJobId(receipt);
+            }
+            if (!resolvedRemoteId) { deferred++; continue; }
+            const { error: saveRemoteError } = await db.from("generation_jobs").update({ provider_job_id: resolvedRemoteId, provider_task_id: resolvedRemoteId, status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "submission_unknown");
+            if (saveRemoteError) throw saveRemoteError;
+          }
+          if (!resolvedRemoteId) { deferred++; continue; }
+          remote = await poll(resolvedRemoteId, key);
           const status = String(remote?.status || remote?.data?.status || "processing").toLowerCase();
           url = outputUrl(remote);
           if (FAILED.has(status)) {

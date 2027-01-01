@@ -170,7 +170,7 @@ export async function GET(req: NextRequest) {
         const tg = telegram.get(String(job.user_id));
         const totals = money.get(String(job.token_reference || "")) || { charged: 0, refunded: 0 };
         const state = String(job.status || "").toLowerCase();
-        const refund_status = ["failed", "blocked"].includes(state) ? (totals.charged <= 0 ? "not_charged" : totals.refunded >= totals.charged ? "refunded" : "pending") : ["queued", "processing", "submitted"].includes(state) ? "pending" : "not_applicable";
+        const refund_status = ["failed", "blocked"].includes(state) ? (totals.charged <= 0 ? "not_charged" : totals.refunded >= totals.charged ? "refunded" : "pending") : ["queued", "processing", "submitted", "submission_unknown"].includes(state) ? "pending" : "not_applicable";
         return { ...job, account_label: tg?.telegram_username ? "@" + String(tg.telegram_username).replace(/^@/, "") : (profile?.email || "Akun tidak diketahui"), display_name: profile?.display_name || "", charged_amount_idr: totals.charged, refunded_amount_idr: totals.refunded, refund_status, result_url: ["posbot", "kupe_sml"].includes(String(job.provider || "")) ? "/api/admin/monitoring/media?job_id=" + encodeURIComponent(String(job.id)) + "&kind=result" : (typeof job.result_url === "string" && /^https:\/\//i.test(job.result_url) ? job.result_url : null), error_message: job.error_message ? String(job.error_message).replace(/https?:\/\/\S+/g, "").replace(/(api[_-]?key|token|secret)(\s*[:=]\s*)\S+/ig, "$1$2[disembunyikan]").replace(/posbot|sml/ig, "layanan").slice(0, 500) : null };
       });
       return NextResponse.json({ ok: true, activities }, { headers: { "Cache-Control": "no-store" } });
