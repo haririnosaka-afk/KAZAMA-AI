@@ -2301,7 +2301,11 @@ export async function POST(req: NextRequest) {
       );
       // A running job already passed the access gate at submission time.
       // Do not let Telegram membership API hiccups interrupt its monitoring.
-      const hasGroupAccess = generationStillRunning ? true : await isRequiredGroupMember(telegramId);
+      const hasGroupAccess = (generationStillRunning || Boolean(
+        activeFlow &&
+        ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
+        ["refs", "prompt", "confirm", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos"].includes(String(activeFlow.step || ""))
+      )) ? true : await isRequiredGroupMember(telegramId);
       const keepActiveGeneratorSession = Boolean(
         activeFlow &&
         ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
