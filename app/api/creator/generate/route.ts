@@ -5,7 +5,8 @@ import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
 import { isOperationalStockError, OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE } from "@/lib/operational-stock-status";
 import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
-import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+import { storeRemoteVideoInSyln, storeSylnVideo } from "@/lib/video-result-storage";
+import { submitUnifiedVideo, recoverUnifiedVideoReceipt, getUnifiedVideoTask, getUnifiedVideoCapabilities, getUnifiedVideoAllowedModels, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 
 export const dynamic = "force-dynamic";
@@ -154,18 +155,18 @@ export async function POST(req: NextRequest) {
   const model = getCreatorModel(String(body.model || ""));
   console.info("[KAZAMA] request authenticated", { model: model?.id || "unknown", source: user._telegram ? "telegram" : "website" });
   if (!model) return NextResponse.json({ ok: false, error: "Model tidak ditemukan." }, { status: 400 });
-  const prompt = String(body.prompt || "").trim();
+   const prompt = String(body.prompt || "").trim();
   const duration = Number(body.duration);
   const resolution = String(body.resolution || "");
   const aspect = String(body.aspect_ratio || model.defaultAspect || "9:16");
-  let images = Array.isArray(body.images) ? body.images.map(String) : [];
-  let videos = Array.isArray(body.videos) ? body.videos.map(String) : [];
-  let audios = Array.isArray(body.audios) ? body.audios.map(String) : [];
+  let images: string[] = Array.isArray(body.images) ? body.images.map(String) : [];
+  let videos: string[] = Array.isArray(body.videos) ? body.videos.map(String) : [];
+  let audios: string[] = Array.isArray(body.audios) ? body.audios.map(String) : [];
   const videoReferenceDurations = Array.isArray(body.video_reference_durations) ? body.video_reference_durations.map(Number) : [];
   const audioReferenceDurations = Array.isArray(body.audio_reference_durations) ? body.audio_reference_durations.map(Number) : [];
   const catalogPrice = getCreatorPrice(model, resolution);
   if (!prompt || prompt.length > model.promptMax) return NextResponse.json({ ok: false, error: "Prompt wajib diisi dan harus sesuai batas karakter." }, { status: 400 });
-  if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || !catalogPrice.cost || !catalogPrice.retail) {
+  if (!model.durations.includes(duration) || !model.qualities.includes(resolution as "480p" | "720p" | "1080p") || (model.transport !== "unified" && (!catalogPrice.cost || !catalogPrice.retail))) {
     return NextResponse.json({ ok: false, error: "Pilihan durasi atau kualitas tidak tersedia." }, { status: 400 });
   }
   if (!model.aspectRatios.includes(aspect)) return NextResponse.json({ ok: false, error: "Rasio video tidak tersedia." }, { status: 400 });
@@ -179,26 +180,40 @@ export async function POST(req: NextRequest) {
   if (model.maxAudioReferenceSecondsPerFile && audios.length && (audioReferenceDurations.length !== audios.length || audioReferenceDurations.some((value: number) => !Number.isFinite(value) || value <= 0 || value > Number(model.maxAudioReferenceSecondsPerFile)))) {
     return NextResponse.json({ ok: false, error: "Setiap audio referensi harus sesuai batas durasi per file model." }, { status: 400 });
   }
+  if (model.id === "seedance-2.6-flash-line-l" && audios.length > 0 && images.length === 0) {
+    return NextResponse.json({ ok: false, error: "Audio referensi model ini harus disertai minimal satu foto." }, { status: 400 });
+  }
+  if (model.id === "muse-video-2.0-hd-v" && (
+    images.length + videos.length + audios.length > 20 ||
+    (videos.length > 0 && (videoReferenceDurations.length !== videos.length || videoReferenceDurations.some((value: number) => !Number.isFinite(value) || value < 4) || videoReferenceDurations.reduce((sum: number, value: number) => sum + value, 0) > 30))
+  )) return NextResponse.json({ ok: false, error: "Referensi Muse harus berjumlah maksimal 20 file dan total durasi video referensi tidak boleh melebihi 30 detik." }, { status: 400 });
   for (const raw of [...images, ...videos, ...audios]) {
     try {
       const parsed = new URL(raw);
       const key = String(parsed.searchParams.get("key") || "");
       const access = String(parsed.searchParams.get("access") || "");
+      const allowedNamespaces = user._telegram ? ["kupe-sml", "posbot"] : ["kupe-sml"];
+      const namespace = String(parsed.searchParams.get("kind") || "");
       const validSyln = parsed.protocol === "https:" && parsed.hostname === "kazamaai.my.id" &&
-        parsed.pathname === "/api/media/input" && parsed.searchParams.get("kind") === "kupe-sml" &&
-        key.startsWith("inputs/" + user.id + "/kupe-sml/") &&
-        verifyUniverseUploadToken(access, user.id, key, "kupe-sml");
+        parsed.pathname === "/api/media/input" && allowedNamespaces.includes(namespace) &&
+        key.startsWith("inputs/" + user.id + "/" + namespace + "/") &&
+        verifyUniverseUploadToken(access, user.id, key, namespace);
       const marker = "/storage/v1/object/sign/universeai-inputs/";
       const storageOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
       const path = parsed.pathname.includes(marker) ? decodeURIComponent(parsed.pathname.slice(parsed.pathname.indexOf(marker) + marker.length)) : "";
       const validLegacy = parsed.protocol === "https:" && parsed.origin === storageOrigin &&
-        path.startsWith(user.id + "/kupe-sml/") && !path.split("/").includes("..");
+        allowedNamespaces.some((item) => path.startsWith(user.id + "/" + item + "/")) && !path.split("/").includes("..");
       if (!validSyln && !validLegacy) throw new Error();
     } catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
   }
   try {
     const allRefs = [...images, ...videos, ...audios];
-    const migrated = await Promise.all(allRefs.map((value) => migrateProviderInputUrl(String(user.id), "kupe-sml", value)));
+    const migrated = await Promise.all(allRefs.map((value) => {
+      const parsed = new URL(String(value));
+      const namespace = parsed.searchParams.get("kind") === "posbot" || parsed.pathname.includes("/posbot/") ? "posbot" : "kupe-sml";
+      if (namespace === "posbot" && !user._telegram) throw new Error("Invalid reference namespace");
+      return migrateProviderInputUrl(String(user.id), namespace, String(value));
+    }));
     images = migrated.slice(0, images.length);
     videos = migrated.slice(images.length, images.length + videos.length);
     audios = migrated.slice(images.length + videos.length);
@@ -207,39 +222,49 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "File referensi belum dapat disiapkan. Silakan unggah ulang." }, { status: 502 });
   }
   const db = adminDb();
-  try { apiKey(); } catch (error: any) {
-    await cleanupInputs(db, { images, videos, audios });
-    return NextResponse.json({ ok: false, error: "Layanan video KAZAMA AI belum siap digunakan. Silakan coba kembali nanti." }, { status: 503 });
+  if (model.transport !== "unified") {
+    try { apiKey(); } catch (error: any) {
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Layanan video KAZAMA AI belum siap digunakan. Silakan coba kembali nanti." }, { status: 503 });
+    }
   }
   const visibilityKey = "sml:" + model.id;
   const settingsKey = visibilityKey + ":" + resolution;
-  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSetting, error: priceSettingError }, { data: nameSetting, error: nameError }] = await Promise.all([
+  const [{ data: visibilitySetting, error: visibilityError }, { data: priceSettingRaw, error: priceSettingError }, { data: nameSetting, error: nameError }] = await Promise.all([
     db.from("model_visibility_settings").select("is_enabled").eq("model_id", visibilityKey).maybeSingle(),
-    db.from("model_price_settings").select("price_idr").eq("model_id", settingsKey).maybeSingle(),
+    db.from("model_price_settings").select(model.transport === "unified" ? "price_idr,provider_cost_idr" : "price_idr").eq("model_id", settingsKey).maybeSingle(),
     db.from("model_display_name_settings").select("display_name").eq("model_id", visibilityKey).maybeSingle()
   ]);
+  const priceSetting: any = priceSettingRaw;
   if (visibilityError || priceSettingError || nameError) {
     console.error("[KAZAMA] model settings lookup failed", { visibilityError: Boolean(visibilityError), priceSettingError: Boolean(priceSettingError), nameSettingError: Boolean(nameError) });
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Pengaturan model belum dapat diverifikasi. Coba kembali." }, { status: 503 });
   }
-  if (visibilitySetting?.is_enabled === false) {
+  if (visibilitySetting?.is_enabled === false || (model.transport === "unified" && !visibilitySetting)) {
     await cleanupInputs(db, { images, videos, audios });
     return NextResponse.json({ ok: false, error: "Model ini sedang tidak tersedia." }, { status: 404 });
   }
   const configuredPrice = Number(priceSetting?.price_idr);
   const retailPrice = priceSetting && Number.isSafeInteger(configuredPrice) && configuredPrice >= 0 ? configuredPrice : catalogPrice.retail;
   let providerCost = 0;
-  try {
-    // The official price endpoint is key-specific. Resolve every model's
-    // internal cost before charging the customer or submitting a job.
-    const pricePayload = await providerRequest("/prices", {}, 12000);
-    providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
-    if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
-  } catch (error: any) {
-    console.error("[KAZAMA] Model cost verification failed", { status: Number(error?.status || 0), modelId: model.id });
-    await cleanupInputs(db, { images, videos, audios });
-    return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
+  if (model.transport === "unified") {
+    const configuredCost = Number(priceSetting?.provider_cost_idr);
+    if (!Number.isSafeInteger(configuredCost) || configuredCost <= 0 || !Number.isSafeInteger(retailPrice) || retailPrice <= 0) {
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Harga jual dan biaya provider model ini harus diverifikasi dan diatur Admin terlebih dahulu." }, { status: 503 });
+    }
+    providerCost = configuredCost;
+  } else {
+    try {
+      const pricePayload = await providerRequest("/prices", {}, 12000);
+      providerCost = readSmlPrice(pricePayload, model.apiType, resolution);
+      if (!providerCost) throw new Error("Harga model tidak tersedia pada daftar harga akun.");
+    } catch (error: any) {
+      console.error("[KAZAMA] Model cost verification failed", { status: Number(error?.status || 0), modelId: model.id });
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Harga model belum dapat diverifikasi. Silakan coba kembali." }, { status: 503 });
+    }
   }
   const price = { cost: providerCost, retail: retailPrice };
   const modelDisplayName = String(nameSetting?.display_name || model.label);
@@ -255,14 +280,63 @@ export async function POST(req: NextRequest) {
   const isAdmin = profile?.is_admin === true || String(user.email || "").toLowerCase() === String(process.env.KAZAMA_ADMIN_EMAIL || "").toLowerCase();
   const customerPrice = isAdmin ? 0 : price.retail;
   const reference = isAdmin ? null : "kupe-sml-" + user.id + "-" + idem;
-  const providerPayload = { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
+  const providerPayload: any = model.transport === "unified"
+    ? { model: model.apiType, prompt, duration, resolution, aspect_ratio: aspect,
+        media: [
+          ...images.map((url, index) => ({ role: ["seedance-2.6-line-t-fixed", "seedance-2.6-flash-line-t-fixed", "kling-v4.5-preview-line-t"].includes(model.id) ? (index === 0 ? "first_frame" : "last_frame") : model.id === "kling-v4.5-preview" ? "first_frame" : "reference_image", url })),
+          ...videos.map(url => ({ role: "reference_video", url })),
+          ...audios.map(url => ({ role: "reference_audio", url }))
+        ] }
+    : { type: model.apiType, prompt, duration, resolution, aspect_ratio: aspect, ...(images.length ? { images } : {}), ...(videos.length ? { videos } : {}), ...(audios.length ? { audios } : {}) };
+  let unifiedCapability: any = null;
+  if (model.transport === "unified") {
+    try {
+      const [{ data: capabilities }, { data: allowed }] = await Promise.all([getUnifiedVideoCapabilities(), getUnifiedVideoAllowedModels()]);
+      const capabilityRows = Array.isArray(capabilities) ? capabilities : Array.isArray(capabilities?.data) ? capabilities.data : Array.isArray(capabilities?.models) ? capabilities.models : Array.isArray(capabilities?.data?.models) ? capabilities.data.models : Array.isArray(capabilities?.result?.models) ? capabilities.result.models : [];
+      const allowedRows = Array.isArray(allowed) ? allowed : Array.isArray(allowed?.data) ? allowed.data : Array.isArray(allowed?.models) ? allowed.models : Array.isArray(allowed?.data?.models) ? allowed.data.models : Array.isArray(allowed?.result?.models) ? allowed.result.models : [];
+      unifiedCapability = capabilityRows.find((item: any) => String(item?.id || item?.model || item?.model_id) === model.apiType);
+      const permitted = allowedRows.some((item: any) => String(typeof item === "string" ? item : item?.id || item?.model || item?.model_id) === model.apiType);
+      if (!unifiedCapability || !permitted || !Array.isArray(unifiedCapability.durations) || !unifiedCapability.durations.map(Number).includes(duration) ||
+          !Array.isArray(unifiedCapability.resolutions) || !unifiedCapability.resolutions.map(String).includes(resolution)) {
+        throw new Error("Model atau spesifikasi tidak tersedia untuk akun.");
+      }
+      const needsValue = unifiedCapability.needs;
+      const required = Array.isArray(needsValue) ? needsValue.map(String) : typeof needsValue === "string" ? [needsValue] : needsValue && typeof needsValue === "object" ? Object.keys(needsValue).filter((key: string) => needsValue[key]) : [];
+      if (required.includes("first_frame") && !images.length) throw new Error("Model ini memerlukan foto frame awal.");
+      const supportedAspects = Array.isArray(unifiedCapability.aspect_ratios) ? unifiedCapability.aspect_ratios.map(String) : [];
+      if (supportedAspects.length && !supportedAspects.includes(aspect)) throw new Error("Rasio video tidak didukung model.");
+      if (images.length > model.maxImages || videos.length > model.maxVideos || audios.length > model.maxAudios ||
+          images.length < Number(model.minImages || 0) || images.length + videos.length + audios.length > 50) {
+        throw new Error("Jumlah media referensi melebihi batas model.");
+      }
+      const mediaRules: any = unifiedCapability.media;
+      const counts: Record<string, number> = {};
+      for (const media of providerPayload.media || []) counts[media.role] = (counts[media.role] || 0) + 1;
+      const rules = Array.isArray(mediaRules)
+        ? mediaRules.map((item: any) => [String(item.role || item.id || item.name || ""), item])
+        : mediaRules && typeof mediaRules === "object" ? Object.entries(mediaRules) : [];
+      for (const [role, rule] of rules as Array<[string, any]>) {
+        if (!role) continue;
+        const count = counts[role] || 0;
+        const max = Number(rule?.max ?? rule?.maximum ?? rule?.max_count);
+        const min = Number(rule?.min ?? rule?.minimum ?? rule?.min_count);
+        if (Number.isFinite(max) && max >= 0 && count > max) throw new Error("Jumlah referensi melebihi batas model.");
+        if (Number.isFinite(min) && min > 0 && count < min) throw new Error("Referensi wajib model belum lengkap.");
+      }
+    } catch (error: any) {
+      console.error("[KAZAMA] Unified model preflight failed", { modelId: model.id, status: Number(error?.status || 0) });
+      await cleanupInputs(db, { images, videos, audios });
+      return NextResponse.json({ ok: false, error: "Model atau spesifikasi belum tersedia untuk akun ini. Silakan hubungi admin." }, { status: 503 });
+    }
+  }
   const now = new Date().toISOString();
+  const unifiedRequestId = model.transport === "unified" ? "kazama-" + crypto.randomUUID() : "";
   console.info("[KAZAMA] saving generation job", { model: model.id, source: user._telegram ? "telegram" : "website" });
   const { data: job, error: insertError } = await db.from("generation_jobs").insert({
     user_id: user.id, source: user._telegram ? "telegram" : "website", provider: "kupe_sml", model: modelDisplayName, model_mode: "video",
     status: "submitted", prompt, duration_seconds: duration, aspect_ratio: aspect, resolution,
     reference_files: { images, videos, audios },
-    generation_options: { model_id: model.id, provider_type: model.apiType, duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
+    generation_options: { model_id: model.id, provider_type: model.apiType, transport: model.transport || "legacy", ...(unifiedRequestId ? { unified_request_id: unifiedRequestId } : {}), duration, resolution, aspect_ratio: aspect, request_payload: providerPayload, progress: 1, started_at: now, progress_source: "estimated" },
     request_idempotency_key: idem, customer_price_idr: customerPrice, provider_cost_idr: price.cost, token_reference: reference
   }).select("id").single();
   if (insertError || !job) {
@@ -285,6 +359,30 @@ export async function POST(req: NextRequest) {
     }
     let result: any;
     console.info("[KAZAMA] submitting generation request", { model: model.id, jobId: job.id });
+    if (model.transport === "unified") {
+      const requestId = unifiedRequestId;
+      const requestOptions = { ...((await db.from("generation_jobs").select("generation_options").eq("id", job.id).single()).data?.generation_options || {}), unified_request_id: requestId };
+      try {
+        result = await submitUnifiedVideo(requestId, providerPayload);
+      } catch (submitError: any) {
+        try { result = await recoverUnifiedVideoReceipt(requestId); }
+        catch (recoveryError: any) {
+          await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
+          return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+        }
+      }
+      const receiptStatus = String(result?.receipt_status || result?.status || "").toLowerCase();
+      const remoteId = String(result?.remote_id || result?.task_id || result?.data?.remote_id || result?.data?.task_id || "");
+      if (!remoteId) {
+        const billing = String(result?.billing_status || result?.data?.billing_status || "").toLowerCase();
+        const rejected = ["rejected", "failed", "error"].includes(receiptStatus);
+        if (rejected && ["not_charged", "refunded"].includes(billing)) throw Object.assign(new Error("Permintaan ditolak sebelum diproses."), { status: 400, reason: "request_rejected" });
+        await db.from("generation_jobs").update({ status: "submission_unknown", generation_options: { ...requestOptions, unified_receipt_status: receiptStatus, unified_next_action: String(result?.next_action || "") }, error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
+        return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+      }
+      await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: ["accepted", "queued"].includes(receiptStatus) ? "queued" : "processing", generation_options: { ...requestOptions, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
+      return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
+    }
     try {
       result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
     } catch (firstError: any) {
@@ -351,6 +449,72 @@ export async function GET(req: NextRequest) {
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
   const options = job.generation_options || {};
+  if (options.transport === "unified") {
+    try {
+      const requestId = String(options.unified_request_id || "");
+      if (!remoteId && requestId) {
+        const receipt = await recoverUnifiedVideoReceipt(requestId);
+        remoteId = String(receipt?.remote_id || receipt?.task_id || receipt?.data?.remote_id || receipt?.data?.task_id || "");
+        const receiptStatus = String(receipt?.receipt_status || receipt?.status || "").toLowerCase();
+        if (remoteId) await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", generation_options: { ...options, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
+        else {
+          const billing = String(receipt?.billing_status || receipt?.data?.billing_status || "").toLowerCase();
+          if (["rejected", "failed", "error"].includes(receiptStatus) && ["not_charged", "refunded"].includes(billing)) {
+            const reason = "Video tidak dapat diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
+            const { data: transition, error: transitionError } = await db.from("generation_jobs").update({ status: "failed", error_message: reason, generation_options: { ...options, unified_receipt_status: receiptStatus, unified_billing_status: billing }, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)").select("token_reference").maybeSingle();
+            if (transitionError) throw transitionError;
+            if (transition?.token_reference) {
+              const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
+              if (refundError) console.error("[KAZAMA] Creator receipt refund needs review", { errorCode: refundError.code || "DatabaseError" });
+            }
+            await cleanupInputs(db, job.reference_files);
+            return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
+          }
+          return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+        }
+      }
+      if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+      const taskResponse = await getUnifiedVideoTask(remoteId);
+      const remote = taskResponse?.data?.task || taskResponse?.task || (taskResponse?.data && typeof taskResponse.data === "object" ? taskResponse.data : taskResponse);
+      const status = String(remote?.status || remote?.state || remote?.data?.status || "processing").toLowerCase();
+      if (["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
+        const videoResponse = await downloadUnifiedVideo(remoteId);
+        const declaredSize = Number(videoResponse.headers.get("content-length") || 0);
+        if (declaredSize > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_TOO_LARGE");
+        const bytes = await videoResponse.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_INVALID");
+        const contentType = String(videoResponse.headers.get("content-type") || "video/mp4").split(";")[0];
+        if (!/^video\//i.test(contentType) && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
+        const stored = await storeSylnVideo(job.id, bytes, contentType);
+        const now = new Date().toISOString();
+        const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id);
+        const nextOptions = { ...options, provider_result_url: resultUrl, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: now, _kazama_web_ready_at: now, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now, unified_task_status: status };
+        const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: resultUrl, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
+        if (updateError) throw updateError;
+        const completedJob = { ...job, status: "succeeded", result_url: resultUrl, generation_options: nextOptions };
+        await deliverSmlTelegramVideo(db, completedJob);
+        await cleanupInputs(db, job.reference_files);
+        return NextResponse.json({ ok: true, job: { id: job.id, status: "succeeded", progress: 100, url: "/api/creator/result?id=" + encodeURIComponent(job.id) } });
+      }
+      if (["failed", "error", "cancelled", "canceled", "rejected"].includes(status)) {
+        const reason = "Video belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
+        const { data: transition, error: transitionError } = await db.from("generation_jobs").update({ status: "failed", error_message: reason, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id).not("status", "in", "(failed,succeeded,completed)").select("token_reference").maybeSingle();
+        if (transitionError) throw transitionError;
+        if (transition?.token_reference) {
+          const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: transition.token_reference, p_reason: "Pengembalian biaya generate video" });
+          if (refundError) console.error("[KAZAMA] Creator refund needs review", { errorCode: refundError.code || "DatabaseError" });
+        }
+        await cleanupInputs(db, job.reference_files);
+        return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
+      }
+      const progress = Math.min(99, Math.max(Number(options.progress || 1), Number(remote?.progress || 0) || estimateProgress(job)));
+      await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, progress, progress_updated_at: new Date().toISOString(), progress_source: remote?.progress ? "provider" : "estimated", unified_task_status: status }, updated_at: new Date().toISOString() }).eq("id", job.id);
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress } });
+    } catch (error: any) {
+      console.error("[KAZAMA] Unified Creator status check failed", { jobId: job.id, status: Number(error?.status || 0), errorName: error instanceof Error ? error.name : "UnknownError" });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+    }
+  }
   if (!remoteId && options.request_payload) {
     try {
       const replay = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": String(job.request_idempotency_key || "") }, body: JSON.stringify(options.request_payload) }, 30000);

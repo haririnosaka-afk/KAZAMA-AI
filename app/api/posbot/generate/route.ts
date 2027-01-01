@@ -7,6 +7,7 @@ import {supabaseServer} from "@/lib/supabase-server";
 import {isKazamaAdmin} from "@/lib/admin-access";
 import { isOperationalStockError, OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE } from "@/lib/operational-stock-status";
 import {POSBOT_MODEL_CATALOG,getPosbotModel} from "@/lib/posbot-catalog";
+import { getCreatorModel } from "@/lib/kupe/sml-catalog";
 function safeError(error?:any){if(isOperationalStockError(error))return OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE;const raw=String(error?.message||error||"");if(/moderation|content.?policy|safety.?filter|public.?figure|celebrity|artist|sensitive.?scene|face|facial|motion.?reference|reference.?motion|tokoh publik|artis|adegan sensitif|wajah|gerakan acuan/i.test(raw))return "Permintaan ditolak oleh pemeriksaan keamanan. Hindari nama artis atau tokoh publik, adegan sensitif, serta foto wajah atau gerakan acuan yang tidak diizinkan. Ubah prompt atau referensi, lalu coba lagi.";return "Video belum berhasil diproses. Silakan coba kembali nanti."}
 export const dynamic="force-dynamic";
 export const maxDuration=300;
@@ -47,6 +48,31 @@ export async function POST(req:NextRequest){
  try{body=await req.json()}catch{
   console.warn("[KAZAMA GENERATOR] request body invalid",{telegramRequest:Boolean(telegramHeader)});
   return NextResponse.json({ok:false,error:"Data permintaan tidak valid."},{status:400})
+ }
+ const requestedCreatorId=String(body.model||body.model_key||body.model_id||"");
+ const separator=requestedCreatorId.lastIndexOf(":");
+ const suffixQuality=separator>0?requestedCreatorId.slice(separator+1):"";
+ const creatorCandidate=separator>0&&["480p","720p","1080p"].includes(suffixQuality)?requestedCreatorId.slice(0,separator):requestedCreatorId;
+ const creatorModel=getCreatorModel(creatorCandidate);
+ if(creatorModel?.transport==="unified"){
+  try{
+   const headers=new Headers({"Content-Type":"application/json"});
+   const idem=String(req.headers.get("Idempotency-Key")||body.idempotency_key||"");
+   if(idem)headers.set("Idempotency-Key",idem);
+   const internalTelegram=Boolean(String(process.env.TELEGRAM_WEBHOOK_SECRET||""))&&String(req.headers.get("x-kazama-internal-secret")||"")===String(process.env.TELEGRAM_WEBHOOK_SECRET||"")&&Number(req.headers.get("x-kazama-telegram-user-id")||0)>0;
+   if(internalTelegram){
+    headers.set("x-kazama-internal-secret",String(req.headers.get("x-kazama-internal-secret")||""));
+    headers.set("x-kazama-telegram-user-id",String(req.headers.get("x-kazama-telegram-user-id")||""));
+   }else{
+    const cookie=req.headers.get("cookie");
+    if(cookie)headers.set("cookie",cookie);
+   }
+   const response=await fetch(new URL("/api/creator/generate",req.nextUrl.origin),{method:"POST",headers,body:JSON.stringify({...body,model:creatorModel.id,...(!body.resolution&&["480p","720p","1080p"].includes(suffixQuality)?{resolution:suffixQuality}:{})}),cache:"no-store",signal:AbortSignal.timeout(60000)});
+   return new NextResponse(response.body,{status:response.status,statusText:response.statusText,headers:{"Content-Type":response.headers.get("content-type")||"application/json","Cache-Control":"no-store"}});
+  }catch(error){
+   console.error("[KAZAMA GENERATOR] Creator route handoff failed",{errorName:error instanceof Error?error.name:"UnknownError"});
+   return NextResponse.json({ok:false,error:"Layanan video belum dapat menerima permintaan. Silakan coba kembali."},{status:502});
+  }
  }
  const model=selected(String(body.model||""));if(!model){console.warn("[KAZAMA GENERATOR] request model rejected",{telegramRequest:Boolean(telegramHeader)});return NextResponse.json({ok:false,error:"Model tidak tersedia."},{status:400});}
  console.info("[KAZAMA GENERATOR] request validated",{telegramRequest:Boolean(telegramHeader),modelId:model.id,imageCount:Array.isArray(body.images)?body.images.length:0,videoCount:Array.isArray(body.videos)?body.videos.length:0,hasPrompt:Boolean(String(body.prompt||"").trim())});
