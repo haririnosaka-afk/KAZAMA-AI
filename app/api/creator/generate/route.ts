@@ -5,7 +5,7 @@ import { getCreatorModel, getCreatorPrice } from "@/lib/kupe/sml-catalog";
 import { isOperationalStockError, OPERATIONAL_STOCK_UNAVAILABLE_MESSAGE } from "@/lib/operational-stock-status";
 import { verifyUniverseUploadToken } from "@/lib/universeai-upload-token";
 import { cleanupProviderInputFiles, migrateProviderInputUrl } from "@/lib/provider-input-storage";
-import { storeRemoteVideoInSyln, storeSylnVideo } from "@/lib/video-result-storage";
+import { readBoundedVideoResponse, storeRemoteVideoInSyln, storeSylnVideo } from "@/lib/video-result-storage";
 import { submitUnifiedVideo, recoverUnifiedVideoReceipt, getUnifiedVideoTask, getUnifiedVideoCapabilities, getUnifiedVideoAllowedModels, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 
@@ -510,10 +510,7 @@ export async function GET(req: NextRequest) {
       const status = String(remote?.status || remote?.state || remote?.data?.status || "processing").toLowerCase();
       if (["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
         const videoResponse = await downloadUnifiedVideo(remoteId);
-        const declaredSize = Number(videoResponse.headers.get("content-length") || 0);
-        if (declaredSize > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_TOO_LARGE");
-        const bytes = await videoResponse.arrayBuffer();
-        if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_INVALID");
+        const bytes = await readBoundedVideoResponse(videoResponse, 300 * 1024 * 1024);
         const contentType = String(videoResponse.headers.get("content-type") || "video/mp4").split(";")[0];
         if (!/^video\//i.test(contentType) && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
         const stored = await storeSylnVideo(job.id, bytes, contentType);
