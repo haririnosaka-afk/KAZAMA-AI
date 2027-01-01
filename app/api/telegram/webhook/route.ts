@@ -1369,13 +1369,14 @@ async function showVideoModels(chatId: number, telegramId: number, origin: strin
 }
 
 async function getTelegramVideoDurationSeconds(bytes:Buffer):Promise<number>{
- if(!ffmpegPath||!bytes.length)return 0;
+ const binaryPath=ffmpegPath;
+ if(!binaryPath||!bytes.length)return 0;
  return await new Promise<number>(resolve=>{
   let stderr="";
   let settled=false;
   const finish=(value:number)=>{if(settled)return;settled=true;resolve(value);};
   let child:any;
-  try{child=spawn(ffmpegPath,["-hide_banner","-i","pipe:0","-f","null","-"],{stdio:["pipe","ignore","pipe"]});}
+  try{child=spawn(binaryPath,["-hide_banner","-i","pipe:0","-f","null","-"],{stdio:["pipe","ignore","pipe"]});}
   catch{return finish(0);}
   child.stderr.on("data",(chunk:Buffer)=>{stderr=(stderr+chunk.toString("utf8")).slice(-24000);});
   child.on("error",()=>finish(0));
