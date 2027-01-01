@@ -556,12 +556,12 @@ export async function GET(req: NextRequest) {
       } catch (storageError) {
         console.error("[KAZAMA] Creator result persistence pending", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
         const pendingOptions = { ...options, provider_result_url: url, provider_completed_at: options.provider_completed_at || new Date().toISOString(), result_persistence_pending: true, progress: 99, progress_source: "provider" };
-        await db.from("generation_jobs").update({ status: "processing", result_url: url, generation_options: pendingOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id);
+        await db.from("generation_jobs").update({ status: "processing", result_url: null, generation_options: pendingOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id);
         return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: 99, storage_pending: true } });
       }
       const now = new Date().toISOString();
       const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: now, _kazama_web_ready_at: now, result_storage_path: null, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now };
-      const kazamaResultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id);
+      const kazamaResultUrl = "/api/creator/result?id=" + encodeURIComponent(job.id);
       const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: kazamaResultUrl, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
       if (updateError) throw updateError;
       const completedJob = { ...job, status: "succeeded", result_url: url, generation_options: nextOptions };
