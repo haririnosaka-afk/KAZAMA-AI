@@ -402,6 +402,7 @@ export async function POST(request: NextRequest) {
         const savedAt = new Date().toISOString();
         const nextOptions = {
           ...recoveryOptions,
+          provider_result_url: sourceUrl,
           syln_result_path: saved.path,
           syln_result_content_type: saved.contentType,
           syln_result_size: saved.size,
