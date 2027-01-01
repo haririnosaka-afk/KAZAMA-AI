@@ -16,6 +16,8 @@ export const maxDuration = 300;
 const API_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
 const DONE = new Set(["done", "completed", "complete", "success", "succeeded", "finished"]);
 const FAILED = new Set(["failed", "error", "cancelled", "canceled", "rejected"]);
+const SML_STATUS_POLL_INTERVAL_MS = 30_000;
+const SML_RENDER_TIMEOUT_MS = 90_000;
 
 function adminDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -384,11 +386,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
     }
     try {
-      result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000);
+      result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, SML_RENDER_TIMEOUT_MS);
     } catch (firstError: any) {
       const uncertain = isUncertainSubmissionError(firstError);
       if (uncertain) {
-        try { result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, 45000); }
+        // SML guarantees the same job_id for the same Idempotency-Key; replay only this exact request key.
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        try { result = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(providerPayload) }, SML_RENDER_TIMEOUT_MS); }
         catch (secondError: any) {
           const stillUncertain = isUncertainSubmissionError(secondError);
           if (stillUncertain) {
@@ -409,7 +413,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
   } catch (error: any) {
     const status = Number(error?.status || 0);
-    console.error("[KAZAMA] Generation submission failed", { modelId: model.id, status });
+    console.error("[KAZAMA] Generation submission failed", { modelId: model.id, status, reason: String(error?.reason || "").slice(0, 80), errorName: error instanceof Error ? error.name : "UnknownError" });
     const uncertain = isUncertainSubmissionError(error);
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
@@ -449,6 +453,13 @@ export async function GET(req: NextRequest) {
 
   let remoteId = String(job.provider_job_id || job.provider_task_id || "");
   const options = job.generation_options || {};
+  if (options.transport !== "unified") {
+    const lastCheck = Date.parse(String(options.sml_last_status_check_at || ""));
+    if (Number.isFinite(lastCheck) && Date.now() - lastCheck < SML_STATUS_POLL_INTERVAL_MS) {
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: !remoteId } });
+    }
+    await db.from("generation_jobs").update({ generation_options: { ...options, sml_last_status_check_at: new Date().toISOString() } }).eq("id", job.id).eq("user_id", user.id);
+  }
   if (options.transport === "unified") {
     try {
       const requestId = String(options.unified_request_id || "");
@@ -516,8 +527,14 @@ export async function GET(req: NextRequest) {
     }
   }
   if (!remoteId && options.request_payload) {
+    const recoveryKey = String(job.request_idempotency_key || "").trim();
+    if (!recoveryKey) {
+      console.error("[KAZAMA] SML recovery blocked: missing idempotency key", { jobId: job.id });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+    }
     try {
-      const replay = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": String(job.request_idempotency_key || "") }, body: JSON.stringify(options.request_payload) }, 30000);
+      // Reuse the original SML idempotency key; never create a second provider job during recovery.
+      const replay = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": recoveryKey }, body: JSON.stringify(options.request_payload) }, SML_RENDER_TIMEOUT_MS);
       remoteId = providerJobId(replay);
       if (remoteId) await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id);
     } catch {
@@ -539,12 +556,13 @@ export async function GET(req: NextRequest) {
       } catch (storageError) {
         console.error("[KAZAMA] Creator result persistence pending", { jobId: job.id, errorName: storageError instanceof Error ? storageError.name : "UnknownError" });
         const pendingOptions = { ...options, provider_result_url: url, provider_completed_at: options.provider_completed_at || new Date().toISOString(), result_persistence_pending: true, progress: 99, progress_source: "provider" };
-        await db.from("generation_jobs").update({ status: "processing", result_url: url, generation_options: pendingOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id);
+        await db.from("generation_jobs").update({ status: "processing", result_url: null, generation_options: pendingOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id);
         return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: 99, storage_pending: true } });
       }
       const now = new Date().toISOString();
       const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: now, _kazama_web_ready_at: now, result_storage_path: null, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now };
-      const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: url, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
+      const kazamaResultUrl = "/api/creator/result?id=" + encodeURIComponent(job.id);
+      const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: kazamaResultUrl, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
       if (updateError) throw updateError;
       const completedJob = { ...job, status: "succeeded", result_url: url, generation_options: nextOptions };
       await deliverSmlTelegramVideo(db, completedJob);
@@ -556,7 +574,7 @@ export async function GET(req: NextRequest) {
     }
     if (DONE.has(status) && !url) {
       const confirmations = Number(options.completed_without_output_checks || 0) + 1;
-      if (confirmations < 3) {
+      if (confirmations < 10) {
         const nextOptions = { ...options, completed_without_output_checks: confirmations, last_provider_status: status, progress: 99, progress_source: "estimated" };
         await db.from("generation_jobs").update({ status: "processing", generation_options: nextOptions, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", user.id);
         return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: 99, pending_output: true } });
