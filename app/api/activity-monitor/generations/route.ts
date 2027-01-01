@@ -3,6 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 import { timingSafeEqual } from "node:crypto";
 import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
+import { recoverUnifiedVideoReceipt, getUnifiedVideoTask, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
+import { storeSylnVideo } from "@/lib/video-result-storage";
+import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -78,6 +81,7 @@ export async function POST(request: NextRequest) {
     const { data: jobs, error } = await db.from("generation_jobs")
       .select("id,user_id,provider_job_id,provider_task_id,request_idempotency_key,status,result_url,model,generation_options,token_reference,reference_files,updated_at,created_at")
       .eq("provider", "kupe_sml")
+      .not("generation_options->>transport", "eq", "unified")
       .in("status", ["submitted", "processing", "submission_unknown"])
       .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null,status.eq.submission_unknown")
       .order("updated_at", { ascending: true })
@@ -192,6 +196,83 @@ export async function POST(request: NextRequest) {
         } catch {
           // Best-effort diagnostic update; do not interrupt the recovery loop.
         }
+        deferred++;
+      }
+    }
+    // Unified Creator jobs share the Creator family but must never be sent to the legacy SML endpoint.
+    const { data: unifiedJobs, error: unifiedError } = await db.from("generation_jobs")
+      .select("id,user_id,provider_job_id,provider_task_id,request_idempotency_key,status,result_url,model,generation_options,token_reference,reference_files,updated_at,created_at")
+      .eq("provider", "kupe_sml")
+      .eq("generation_options->>transport", "unified")
+      .in("status", ["submitted", "queued", "processing", "submission_unknown"])
+      .order("updated_at", { ascending: true }).limit(3);
+    if (unifiedError) throw new Error("Unified queue unavailable");
+    for (const job of unifiedJobs || []) {
+      checked++;
+      const options = job.generation_options && typeof job.generation_options === "object" ? job.generation_options : {};
+      try {
+        let remoteId = String(job.provider_job_id || job.provider_task_id || "");
+        let receipt: any = null;
+        if (!remoteId) {
+          const requestId = String(options.unified_request_id || "");
+          if (!requestId) { deferred++; continue; }
+          receipt = await recoverUnifiedVideoReceipt(requestId);
+          remoteId = String(receipt?.remote_id || receipt?.task_id || receipt?.data?.remote_id || receipt?.data?.task_id || "");
+          const receiptStatus = String(receipt?.receipt_status || receipt?.status || "").toLowerCase();
+          if (!remoteId) {
+            const billing = String(receipt?.billing_status || receipt?.data?.billing_status || "").toLowerCase();
+            if (["rejected", "failed", "error"].includes(receiptStatus) && ["not_charged", "refunded"].includes(billing)) {
+              const { data: transitioned, error: transitionError } = await db.from("generation_jobs").update({
+                status: "failed", error_message: "Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis.",
+                generation_options: { ...options, unified_receipt_status: receiptStatus, unified_billing_status: billing }, updated_at: new Date().toISOString()
+              }).eq("id", job.id).eq("status", job.status).select("token_reference").maybeSingle();
+              if (transitionError) throw transitionError;
+              if (transitioned?.token_reference) await db.rpc("refund_rupiah", { p_user_id: job.user_id, p_reference_id: transitioned.token_reference, p_reason: "Pengembalian biaya generate video" });
+              failed++;
+            } else deferred++;
+            continue;
+          }
+          await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", generation_options: { ...options, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
+        }
+        const response = await getUnifiedVideoTask(remoteId);
+        const remote = response?.data?.task || response?.task || response?.data || response;
+        const status = String(remote?.status || remote?.state || "processing").toLowerCase();
+        if (["failed", "error", "cancelled", "canceled", "rejected"].includes(status)) {
+          const { data: transitioned, error: transitionError } = await db.from("generation_jobs").update({
+            status: "failed", error_message: "Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis.",
+            generation_options: { ...options, unified_task_status: status }, updated_at: new Date().toISOString()
+          }).eq("id", job.id).eq("status", job.status).select("token_reference").maybeSingle();
+          if (transitionError) throw transitionError;
+          if (transitioned?.token_reference) await db.rpc("refund_rupiah", { p_user_id: job.user_id, p_reference_id: transitioned.token_reference, p_reason: "Pengembalian biaya generate video" });
+          await cleanupProviderInputFiles(db, job.reference_files);
+          failed++;
+          continue;
+        }
+        if (!["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
+          await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, unified_task_status: status, progress: Math.min(99, Math.max(Number(options.progress || 1), Number(remote?.progress || 0) || 10)), progress_source: remote?.progress ? "provider" : "estimated", progress_updated_at: now }, updated_at: now }).eq("id", job.id);
+          deferred++;
+          continue;
+        }
+        const video = await downloadUnifiedVideo(remoteId);
+        const length = Number(video.headers.get("content-length") || 0);
+        if (length > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_TOO_LARGE");
+        const bytes = await video.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > 300 * 1024 * 1024) throw new Error("VIDEO_RESULT_INVALID");
+        const contentType = String(video.headers.get("content-type") || "video/mp4").split(";")[0];
+        if (!/^video\\//i.test(contentType) && contentType.toLowerCase() !== "application/octet-stream") throw new Error("VIDEO_CONTENT_TYPE_INVALID");
+        const saved = options.syln_result_path ? { path: options.syln_result_path, contentType: options.syln_result_content_type || contentType, size: options.syln_result_size || bytes.byteLength } : await storeSylnVideo(job.id, bytes, contentType);
+        const finishedAt = new Date().toISOString();
+        const nextOptions = { ...options, syln_result_path: saved.path, syln_result_content_type: saved.contentType, syln_result_size: saved.size, _kazama_syln_saved_at: finishedAt, _kazama_web_ready_at: finishedAt, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: finishedAt, unified_task_status: status };
+        const resultUrl = "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id);
+        const { data: updated, error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: resultUrl, error_message: null, generation_options: nextOptions, updated_at: finishedAt }).eq("id", job.id).eq("status", job.status).select("id").maybeSingle();
+        if (updateError) throw updateError;
+        if (updated?.id) {
+          await deliverSmlTelegramVideo(db, { ...job, status: "succeeded", result_url: resultUrl, generation_options: nextOptions }).catch(() => false);
+          await cleanupProviderInputFiles(db, job.reference_files);
+          completed++;
+        }
+      } catch (unifiedJobError) {
+        console.error("[KAZAMA] Unified monitor deferred", { jobId: job.id, errorName: unifiedJobError instanceof Error ? unifiedJobError.name : "UnknownError" });
         deferred++;
       }
     }
