@@ -76,7 +76,7 @@ async function verifySylnObject(url: URL, expectedSize: number) {
     throw new Error("Syln object verification failed");
   }
   const range = String(response.headers.get("content-range") || "");
-  const match = /^bytes 0-0\\/(\\d+)$/.exec(range);
+  const match = /^bytes 0-0\/(\d+)$/.exec(range);
   const firstByte = await response.arrayBuffer();
   if (!match || Number(match[1]) !== expectedSize || firstByte.byteLength !== 1) {
     throw new Error("Syln object verification mismatch");
