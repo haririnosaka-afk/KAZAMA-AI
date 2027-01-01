@@ -93,9 +93,9 @@ function safePersistenceError(error: unknown) {
 function persistenceRetry(options: any, attemptedAt = Date.now(), error?: unknown) {
   const retryCount = Number(options?.persistence_retry_count || 0) + 1;
   const message = error instanceof Error ? error.message : String(error || "");
-  const match = /(?:PROVIDER_HTTP_|HTTP\\s*)(\\d{3})/i.exec(message);
+  const match = /(?:PROVIDER_HTTP_|HTTP\s*)(\d{3})/i.exec(message);
   const sourceStatus = Number((error as any)?.status || match?.[1] || 0);
-  const terminal = sourceStatus === 404 || sourceStatus === 410 || (sourceStatus === 403 && retryCount >= 3);
+  const terminal = sourceStatus === 404 || sourceStatus === 410 || ([401, 403].includes(sourceStatus) && retryCount >= 3);
   const retryDelayMs = Math.min(6 * 60 * 60 * 1000, 60_000 * Math.pow(2, Math.min(8, retryCount - 1)));
   const attemptedIso = new Date(attemptedAt).toISOString();
   return { persistence_retry_count: retryCount, persistence_last_attempt_at: attemptedIso, persistence_next_attempt_at: terminal ? null : new Date(attemptedAt + retryDelayMs).toISOString(), result_persistence_pending: !terminal, ...(terminal ? { persistence_terminal: true, persistence_terminal_status: sourceStatus, persistence_terminal_at: attemptedIso, persistence_terminal_reason: "source_unavailable" } : {}) };
