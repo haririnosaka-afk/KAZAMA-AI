@@ -185,21 +185,28 @@ export async function POST(req: NextRequest) {
       const parsed = new URL(raw);
       const key = String(parsed.searchParams.get("key") || "");
       const access = String(parsed.searchParams.get("access") || "");
+      const allowedNamespaces = user._telegram ? ["kupe-sml", "posbot"] : ["kupe-sml"];
+      const namespace = String(parsed.searchParams.get("kind") || "");
       const validSyln = parsed.protocol === "https:" && parsed.hostname === "kazamaai.my.id" &&
-        parsed.pathname === "/api/media/input" && parsed.searchParams.get("kind") === "kupe-sml" &&
-        key.startsWith("inputs/" + user.id + "/kupe-sml/") &&
-        verifyUniverseUploadToken(access, user.id, key, "kupe-sml");
+        parsed.pathname === "/api/media/input" && allowedNamespaces.includes(namespace) &&
+        key.startsWith("inputs/" + user.id + "/" + namespace + "/") &&
+        verifyUniverseUploadToken(access, user.id, key, namespace);
       const marker = "/storage/v1/object/sign/universeai-inputs/";
       const storageOrigin = new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin;
       const path = parsed.pathname.includes(marker) ? decodeURIComponent(parsed.pathname.slice(parsed.pathname.indexOf(marker) + marker.length)) : "";
       const validLegacy = parsed.protocol === "https:" && parsed.origin === storageOrigin &&
-        path.startsWith(user.id + "/kupe-sml/") && !path.split("/").includes("..");
+        allowedNamespaces.some((item) => path.startsWith(user.id + "/" + item + "/")) && !path.split("/").includes("..");
       if (!validSyln && !validLegacy) throw new Error();
     } catch { return NextResponse.json({ ok: false, error: "File referensi tidak valid. Unggah ulang file yang dipilih." }, { status: 400 }); }
   }
   try {
     const allRefs = [...images, ...videos, ...audios];
-    const migrated = await Promise.all(allRefs.map((value) => migrateProviderInputUrl(String(user.id), "kupe-sml", value)));
+    const migrated = await Promise.all(allRefs.map((value) => {
+      const parsed = new URL(String(value));
+      const namespace = parsed.searchParams.get("kind") === "posbot" || parsed.pathname.includes("/posbot/") ? "posbot" : "kupe-sml";
+      if (namespace === "posbot" && !user._telegram) throw new Error("Invalid reference namespace");
+      return migrateProviderInputUrl(String(user.id), namespace, String(value));
+    }));
     images = migrated.slice(0, images.length);
     videos = migrated.slice(images.length, images.length + videos.length);
     audios = migrated.slice(images.length + videos.length);
