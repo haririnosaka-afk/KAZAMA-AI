@@ -382,8 +382,22 @@ export async function POST(request: NextRequest) {
       checked++;
       const recoveryOptions = recoveryJob.generation_options && typeof recoveryJob.generation_options === "object" && !Array.isArray(recoveryJob.generation_options)
         ? recoveryJob.generation_options : {};
-      const sourceUrl = String(recoveryOptions.provider_result_url || "");
+      let sourceUrl = String(recoveryOptions.provider_result_url || "");
       try {
+        // SML result URLs are signed and can expire while a completed job waits
+        // for Syln persistence. Refresh from the task status endpoint before
+        // retrying the stale URL; never expose the refreshed provider URL.
+        if (recoveryJob.provider === "kupe_sml") {
+          const remoteId = String(recoveryJob.provider_job_id || recoveryJob.provider_task_id || "");
+          if (remoteId && key) {
+            try {
+              const refreshed = outputUrl(await poll(remoteId, key));
+              if (refreshed) sourceUrl = refreshed;
+            } catch {
+              // Keep the last captured URL as a fallback when status refresh is unavailable.
+            }
+          }
+        }
         const saved = await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
         const savedAt = new Date().toISOString();
         const nextOptions = {
