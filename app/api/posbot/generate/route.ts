@@ -49,7 +49,11 @@ export async function POST(req:NextRequest){
   console.warn("[KAZAMA GENERATOR] request body invalid",{telegramRequest:Boolean(telegramHeader)});
   return NextResponse.json({ok:false,error:"Data permintaan tidak valid."},{status:400})
  }
- const creatorModel=getCreatorModel(String(body.model||""));
+ const requestedCreatorId=String(body.model||body.model_key||body.model_id||"");
+ const separator=requestedCreatorId.lastIndexOf(":");
+ const suffixQuality=separator>0?requestedCreatorId.slice(separator+1):"";
+ const creatorCandidate=separator>0&&["480p","720p","1080p"].includes(suffixQuality)?requestedCreatorId.slice(0,separator):requestedCreatorId;
+ const creatorModel=getCreatorModel(creatorCandidate);
  if(creatorModel?.transport==="unified"){
   try{
    const headers=new Headers({"Content-Type":"application/json"});
@@ -63,7 +67,7 @@ export async function POST(req:NextRequest){
     const cookie=req.headers.get("cookie");
     if(cookie)headers.set("cookie",cookie);
    }
-   const response=await fetch(new URL("/api/creator/generate",req.nextUrl.origin),{method:"POST",headers,body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(60000)});
+   const response=await fetch(new URL("/api/creator/generate",req.nextUrl.origin),{method:"POST",headers,body:JSON.stringify({...body,model:creatorModel.id,...(!body.resolution&&["480p","720p","1080p"].includes(suffixQuality)?{resolution:suffixQuality}:{})}),cache:"no-store",signal:AbortSignal.timeout(60000)});
    return new NextResponse(response.body,{status:response.status,statusText:response.statusText,headers:{"Content-Type":response.headers.get("content-type")||"application/json","Cache-Control":"no-store"}});
   }catch(error){
    console.error("[KAZAMA GENERATOR] Creator route handoff failed",{errorName:error instanceof Error?error.name:"UnknownError"});
