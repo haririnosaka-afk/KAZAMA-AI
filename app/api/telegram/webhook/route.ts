@@ -1577,7 +1577,8 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
     await removeTrackedGeneratorMessage(chatId);
     const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+kind.toUpperCase()+"\nProgres: 5%\n"+telegramProgressBar(5)+"\n\nMenyiapkan file...");
     const progressId=Number(progress?.result?.message_id||0);
-    const onUploadProgress=(percent:number,status:string)=>{if(progressId)updateTelegramUploadProgress(chatId,progressId,percent,kind.toUpperCase(),status);};
+    let lastProgressAt=0,lastProgressPercent=0;
+    const onUploadProgress=(percent:number,status:string)=>{const now=Date.now();if(progressId&&(percent===88||percent===94||percent-lastProgressPercent>=3||now-lastProgressAt>=900)){lastProgressAt=now;lastProgressPercent=percent;updateTelegramUploadProgress(chatId,progressId,percent,kind.toUpperCase(),status);}};
     const uploaded:any=await uploadKupeTelegramMedia(telegramId,fileId,kind,onUploadProgress);const url=uploaded.url;
     if(progressId)updateTelegramUploadProgress(chatId,progressId,98,kind.toUpperCase(),"Memeriksa file...");
     const resolvedVideoDuration=kind==="video"?(videoDuration||Number(uploaded?.durationSeconds||0)):videoDuration;
@@ -1613,7 +1614,8 @@ async function handleMediaMessage(chatId: number, telegramId: number, origin: st
      await removeTrackedGeneratorMessage(chatId);
     const progress=await sayVideoGenerator(chatId,"⏳ FILE SEDANG DIUNGGAH\n\nJenis file: "+label+"\nProgres: 5%\n"+telegramProgressBar(5)+"\n\nMenyiapkan file...");
     const progressId=Number(progress?.result?.message_id||0);
-    const onUploadProgress=(percent:number,status:string)=>{if(progressId)updateTelegramUploadProgress(chatId,progressId,percent,label.toUpperCase(),status);};
+    let lastProgressAt=0,lastProgressPercent=0;
+    const onUploadProgress=(percent:number,status:string)=>{const now=Date.now();if(progressId&&(percent===88||percent===94||percent-lastProgressPercent>=3||now-lastProgressAt>=900)){lastProgressAt=now;lastProgressPercent=percent;updateTelegramUploadProgress(chatId,progressId,percent,label.toUpperCase(),status);}};
     const uploaded:any=await uploadPosbotTelegramMedia(telegramId,fileId,kind,onUploadProgress);
     const url=uploaded.url;
     const resolvedDurationSeconds=kind==="video"?(durationSeconds||Number(uploaded.durationSeconds||0)):durationSeconds;
