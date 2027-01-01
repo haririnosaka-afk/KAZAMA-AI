@@ -825,7 +825,7 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}, know
 function telegramVideoPublicName(name:string) {
  const value=String(name||"").trim();
  const normalized=value.toLowerCase().replace(/[^a-z0-9]/g,"");
- if(!value||normalized.includes("posbot")||normalized.includes("smlgen")||/(^|[^a-z0-9])sml([^a-z0-9]|$)/i.test(value)||/https?:\/\//i.test(value)) return "Video AI";
+ if(!value||normalized.includes("posbot")||normalized.includes("smlgen")||normalized.includes("manxia")||normalized.includes("openpix")||normalized.includes("mxb")||normalized.includes("kupe")||normalized.includes("universeai")||/(^|[^a-z0-9])sml([^a-z0-9]|$)/i.test(value)||/https?:\/\//i.test(value)) return "Video AI";
  return value.replace(/\s+(?:Rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:,\d+)?$/i,"").trim()||"Video AI";
 }
 async function currentPosbotPrice(modelId:string,fallback:number):Promise<number>{
