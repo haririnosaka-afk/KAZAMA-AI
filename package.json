@@ -34,6 +34,7 @@
     "@typescript-eslint/utils": "8.77.0",
     "@typescript-eslint/type-utils": "8.77.0",
     "@typescript-eslint/project-service": "8.77.0",
-    "@typescript-eslint/tsconfig-utils": "8.77.0"
+    "@typescript-eslint/tsconfig-utils": "8.77.0",
+    "postcss": "8.5.32"
   }
 }
