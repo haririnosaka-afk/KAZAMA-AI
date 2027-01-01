@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
               continue;
             }
             const lastAttempt = Date.parse(String(options.submission_recovery_last_attempt_at || ""));
-            if (payload && idem && (!Number.isFinite(lastAttempt) || Date.now() - lastAttempt >= 5 * 60 * 1000)) {
+            if (key && payload && idem && (!Number.isFinite(lastAttempt) || Date.now() - lastAttempt >= 5 * 60 * 1000)) {
               const attemptedAt = new Date().toISOString();
               await db.from("generation_jobs").update({ generation_options: { ...options, submission_recovery_last_attempt_at: attemptedAt, submission_recovery_attempts: Number(options.submission_recovery_attempts || 0) + 1 }, updated_at: attemptedAt }).eq("id", job.id).eq("status", "submission_unknown");
               const response = await fetch(API_BASE + "/render", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", "X-SML-Key": key, "Idempotency-Key": idem }, body: JSON.stringify(payload), cache: "no-store", signal: AbortSignal.timeout(30000) });
