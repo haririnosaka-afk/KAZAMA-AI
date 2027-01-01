@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-type Model = { id:string; visibility_id?:string; display_name_id?:string; base_name?:string; quality?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string; provider_cost_idr:number; draft_provider_cost:string };
+type Model = { provider:string; id:string; visibility_id?:string; display_name_id?:string; base_name?:string; quality?:string; name:string; display_name:string; draft_name:string; domain:string; is_enabled:boolean; default_price_idr:number; price_idr:number; draft_price:string; provider_cost_idr:number; draft_provider_cost:string };
 type Capability = { authorized:boolean; capability_found:boolean; ready:boolean; available_resolutions:string[]; available_durations:number[] };
-const domains=["Universal AI","Studio Video","Creator Video"];
+const providers=["POSBOT","SML","MANXIA / OpenPix","Universal AI"];
 export default function AdminModelsPage() {
   const [models,setModels]=useState<Model[]>([]);
   const [loading,setLoading]=useState(true);
@@ -85,10 +85,10 @@ export default function AdminModelsPage() {
       {loading?<p className="notice">Memuat daftar model...</p>:domains.map(domain=>{
         const group=models.filter(m=>m.domain===domain);
         return <div key={domain} style={{display:"grid",gap:14,marginTop:20}}>
-          <h3>{domain} · {group.length} model</h3>
+          <h3>{provider} · {group.length} model</h3>
           {group.map((model,index)=><div key={model.id} style={{borderTop:"1px solid var(--border)",paddingTop:14,display:"grid",gap:10}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-              <div><strong>{model.display_name}{model.quality?" · "+model.quality:""}</strong><div className="notice">{model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div>{capabilities[model.id]&&<div className="notice">Akses API: {capabilities[model.id].authorized?"Diizinkan":"Belum diizinkan"} · Spesifikasi: {capabilities[model.id].capability_found?"Ditemukan":"Tidak ditemukan"} · Resolusi: {capabilities[model.id].available_resolutions.join(", ")||"—"} · Durasi: {capabilities[model.id].available_durations.length?capabilities[model.id].available_durations.join(", ")+" detik":"—"}</div>}</div>
+              <div><strong>{model.display_name}{model.quality?" · "+model.quality:""}</strong><div className="notice">{model.domain} · {model.is_enabled?"Tampil di daftar":"Disembunyikan"} · Harga saat ini Rp{model.price_idr.toLocaleString("id-ID")}</div>{capabilities[model.id]&&<div className="notice">Akses API: {capabilities[model.id].authorized?"Diizinkan":"Belum diizinkan"} · Spesifikasi: {capabilities[model.id].capability_found?"Ditemukan":"Tidak ditemukan"} · Resolusi: {capabilities[model.id].available_resolutions.join(", ")||"—"} · Durasi: {capabilities[model.id].available_durations.length?capabilities[model.id].available_durations.join(", ")+" detik":"—"}</div>}</div>
               <button type="button" className={"button "+(model.is_enabled?"secondary":"")} disabled={!!busy} onClick={()=>void toggle(model)}>{busy===model.id?"Menyimpan...":model.is_enabled?"ON · Sembunyikan":"OFF · Aktifkan"}</button>
             </div>
             {(domain!=="Creator Video"||group.findIndex(x=>x.display_name_id===model.display_name_id)===index)&&<div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>

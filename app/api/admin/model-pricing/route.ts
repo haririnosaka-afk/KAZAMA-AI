@@ -9,20 +9,21 @@ import { UNIVERSE_VIDEO_MODELS } from "@/lib/universeai-video-catalog";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type SettingModel = { id: string; name: string; domain: "Universal AI" | "Studio Video" | "Creator Video"; default_price_idr: number; visibility_id?: string; display_name_id?: string };
+type SettingModel = { id: string; provider: "POSBOT" | "SML" | "MANXIA / OpenPix" | "Universal AI"; name: string; domain: "Universal AI" | "Studio Video" | "Creator Video"; default_price_idr: number; visibility_id?: string; display_name_id?: string };
 function settingModels(): SettingModel[] {
   const universal = Object.values(UNIVERSE_VIDEO_MODELS).map((model: any) => ({
-    id: "universal:" + model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
+    id: "universal:" + model.id, provider: "Universal AI" as const, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
     domain: "Universal AI" as const,
     default_price_idr: Math.min(...Object.values(model.retailPrices || {}).map(Number).filter(Number.isFinite))
   }));
   const posbot = POSBOT_MODEL_CATALOG.map(model => ({
-    id: model.id, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
+    id: model.id, provider: "POSBOT" as const, name: String(model.name).replace(/\s+\d{3,4}p\b/ig, "").trim(),
     domain: "Studio Video" as const, default_price_idr: model.price_idr
   }));
   const sml = CREATOR_MODELS.flatMap(model =>
     model.qualities.map(quality => ({
       id: "creator:" + model.id + ":" + quality,
+      provider: model.transport === "unified" ? "MANXIA / OpenPix" as const : "SML" as const,
       visibility_id: "creator:" + model.id,
       display_name_id: "creator:" + model.id,
       base_name: model.label,
