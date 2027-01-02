@@ -99,6 +99,8 @@ export async function GET() {
         ...(Array.isArray(refs.videos) ? refs.videos.map((url: string, index: number) => ({ kind: "video", index, url })) : []),
         ...(Array.isArray(refs.audios) ? refs.audios.map((url: string, index: number) => ({ kind: "audio", index, url })) : [])
       ];
+      const resultUnavailable = generation_options?.persistence_terminal === true && !generation_options?.syln_result_path && !result_storage_path;
+      const canRetryResultStorage = resultUnavailable && Boolean(provider_job_id || provider_task_id) && ["posbot", "kupe_sml"].includes(String(provider || ""));
       return {
         ...safe,
         reference_items: reference_items.map(({ kind, index }) => ({ kind, index })),
@@ -106,7 +108,9 @@ export async function GET() {
         review_required: ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(item.status || "").toLowerCase()) && Number.isFinite(Date.parse(String(item.updated_at || item.created_at || ""))) && Date.now() - Date.parse(String(item.updated_at || item.created_at || "")) >= 30 * 60 * 1000,
         recovery_reason: ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(item.status || "").toLowerCase()) && Number.isFinite(Date.parse(String(item.updated_at || item.created_at || ""))) && Date.now() - Date.parse(String(item.updated_at || item.created_at || "")) >= 30 * 60 * 1000 && !String(provider_job_id || provider_task_id || "").trim() ? "Pekerjaan belum memiliki ID tugas yang dapat dipakai untuk pemeriksaan status; perlu rekonsiliasi manual tanpa mengirim ulang generate." : null,
         recovery_provider: !String(provider_job_id || provider_task_id || "").trim() && ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(item.status || "").toLowerCase()) ? (provider === "kupe_sml" ? "SML" : provider === "posbot" ? "POSBOT" : ["manxia", "openpix"].includes(String(provider || "")) ? "MANXIA / OpenPix" : null) : null,
-        result_unavailable: generation_options?.persistence_terminal === true && !generation_options?.syln_result_path && !result_storage_path,
+        result_unavailable: resultUnavailable,
+        can_retry_result_storage: canRetryResultStorage,
+        result_recovery_provider: canRetryResultStorage ? (provider === "kupe_sml" ? "SML" : "POSBOT") : null,
         refund_conflict: item.status === "succeeded" && Boolean(token_reference && refundKeys.has(String(item.user_id) + ":" + String(token_reference))),
         model_display_name: resolveKazamaModelName(model, generation_options?.model_id || model, modelNames),
         account_label: accountLabel(String(item.user_id || "")),
