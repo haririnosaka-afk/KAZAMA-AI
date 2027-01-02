@@ -579,26 +579,23 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), pending_confirmation: !remoteId, service_issue: issue, status_message: PROVIDER_ISSUE_TEXT } });
     }
   }
-  if (!remoteId && options.request_payload) {
-    const recoveryKey = String(job.request_idempotency_key || "").trim();
+  // A customer-facing status check is read-only. Submission recovery is handled
+  // by the durable monitor using the original idempotency contract; never POST
+  // /render from this GET path when a remote task ID is still unknown.
+  if (!remoteId) {
     const recoveryAttempts = Number(options.submission_recovery_attempts || 0);
-    if (!recoveryKey || recoveryAttempts >= 3) {
-      if (!recoveryKey) console.error("[KAZAMA] SML recovery blocked: missing idempotency key", { jobId: job.id });
-      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true, ...(recoveryAttempts >= 3 ? { service_issue: true, status_message: "Permintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang." } : {}) } });
-    }
-    try {
-      // Reuse the original idempotency key and cap automatic replays while the provider receipt is unknown.
-      const attemptedAt = new Date().toISOString();
-      const { error: attemptSaveError } = await db.from("generation_jobs").update({ generation_options: { ...options, submission_recovery_attempts: recoveryAttempts + 1, submission_recovery_last_attempt_at: attemptedAt }, updated_at: attemptedAt }).eq("id", job.id).eq("user_id", user.id).eq("status", job.status);
-      if (attemptSaveError) throw attemptSaveError;
-      const replay = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": recoveryKey }, body: JSON.stringify(options.request_payload) }, SML_RENDER_TIMEOUT_MS);
-      remoteId = providerJobId(replay);
-      if (remoteId) await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id);
-    } catch {
-      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true } });
-    }
+    const needsAdminReview = options.submission_recovery_exhausted === true || recoveryAttempts >= 3;
+    return NextResponse.json({ ok: true, job: {
+      id: job.id,
+      status: job.status === "submission_unknown" ? "submission_unknown" : "processing",
+      progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job),
+      pending_confirmation: true,
+      ...(needsAdminReview ? {
+        service_issue: true,
+        status_message: "Permintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang."
+      } : {})
+    } });
   }
-  if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true } });
 
   try {
     const remote = await providerRequest("/status/" + encodeURIComponent(remoteId), {}, 25000);
