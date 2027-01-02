@@ -520,7 +520,7 @@ export async function GET(req: NextRequest) {
             await cleanupInputs(db, job.reference_files);
             return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 0, error: reason } });
           }
-          return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+          return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true } });
         }
       }
       if (!remoteId) {
@@ -581,7 +581,7 @@ export async function GET(req: NextRequest) {
     const recoveryKey = String(job.request_idempotency_key || "").trim();
     if (!recoveryKey) {
       console.error("[KAZAMA] SML recovery blocked: missing idempotency key", { jobId: job.id });
-      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true } });
     }
     try {
       // Reuse the original SML idempotency key; never create a second provider job during recovery.
