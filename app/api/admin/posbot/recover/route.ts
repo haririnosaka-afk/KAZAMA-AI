@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
-import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
+import { storeRemoteVideoInSyln, verifySylnVideoObject } from "@/lib/video-result-storage";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
-import { verifySylnVideoObject } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 
 export const dynamic = "force-dynamic";
@@ -133,11 +132,10 @@ export async function POST(req: NextRequest) {
     if (updateError) throw updateError;
     if (!persisted?.id) return NextResponse.json({ ok: false, error: "Status tugas berubah selama pemulihan. Periksa kembali riwayat tugas." }, { status: 409 });
 
-    job.generation_options = nextOptions;
-    job.result_url = internalResultUrl;
+    const deliveryJob = { ...job, generation_options: nextOptions, result_url: internalResultUrl };
     const delivered = job.provider === "kupe_sml"
-      ? await deliverSmlTelegramVideo(db, job)
-      : await deliverTelegramVideo(db, job, internalResultUrl);
+      ? await deliverSmlTelegramVideo(db, deliveryJob)
+      : await deliverTelegramVideo(db, deliveryJob, internalResultUrl);
     await cleanupProviderInputFiles(db, job.reference_files);
     return NextResponse.json({ ok: true, status: "succeeded", stored_in_syln: true, delivered_to_telegram: delivered });
   } catch (error) {
