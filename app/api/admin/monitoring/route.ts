@@ -31,6 +31,7 @@ export async function GET() {
     ] = await Promise.all([
       db.from("generation_jobs")
         .select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference")
+        .in("provider", ["posbot", "kupe_sml", "manxia", "openpix"])
         .order("created_at", { ascending: false }).limit(200),
       db.from("casaku_payment_orders")
         .select("transaction_id,user_id,amount_idr,credit_amount_idr,source,status,created_at,expires_at,credited_at")
@@ -54,8 +55,8 @@ export async function GET() {
         .select("id,event_type,target_topic,source_id,delivery_status,attempt_count,created_at,sent_at,last_error")
         .order("created_at", { ascending: false }).limit(100),
       db.from("model_display_name_settings").select("model_id,display_name"),
-      db.from("generation_jobs").select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference", { count: "exact" }).eq("status", "submission_unknown").order("created_at", { ascending: false }).limit(100),
-      db.from("generation_jobs").select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference", { count: "exact" }).in("status", ["queued", "pending", "submitted", "submission_unknown", "processing", "running"]).lt("updated_at", new Date(Date.now() - 30 * 60 * 1000).toISOString()).order("updated_at", { ascending: true }).limit(200)
+      db.from("generation_jobs").select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference", { count: "exact" }).eq("status", "submission_unknown").in("provider", ["posbot", "kupe_sml", "manxia", "openpix"]).order("created_at", { ascending: false }).limit(100),
+      db.from("generation_jobs").select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference", { count: "exact" }).in("status", ["queued", "pending", "submitted", "submission_unknown", "processing", "running"]).lt("updated_at", new Date(Date.now() - 30 * 60 * 1000).toISOString()).in("provider", ["posbot", "kupe_sml", "manxia", "openpix"]).order("updated_at", { ascending: true }).limit(200)
     ]);
     const queryError = jobsResult.error || paymentsResult.error || manualTopupsResult.error || ledgerResult.error ||
       withdrawalsResult.error || commissionsResult.error || configResult.error || outboxResult.error || namesResult.error || unknownJobsResult.error || staleJobsResult.error;
