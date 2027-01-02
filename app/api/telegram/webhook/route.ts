@@ -1299,6 +1299,9 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,customerSafeTelegramError(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
   }
+  if(flow.step==="reconciliation_required"&&!job.pending_confirmation&&["queued","pending","submitted","processing","running"].includes(String(job.status||"").toLowerCase())){
+   await saveFlow(telegramId,chatId,{...flow,step:"generating",monitor_started_at:Date.now(),monitor_stopped_reason:null});
+  }
   if(job.pending_confirmation&&job.service_issue){
    // Stop the automatic monitor chain for an ambiguous submission that needs
    // admin reconciliation. Manual checks remain read-only and can still resolve it.
