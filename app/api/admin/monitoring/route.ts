@@ -27,10 +27,10 @@ export async function GET() {
     const db = await requireAdmin();
     const [
       jobsResult, paymentsResult, manualTopupsResult, ledgerResult,
-      withdrawalsResult, commissionsResult, configResult, outboxResult, namesResult, unknownJobsResult
+      withdrawalsResult, commissionsResult, configResult, outboxResult, namesResult, unknownJobsResult, staleJobsResult
     ] = await Promise.all([
       db.from("generation_jobs")
-        .select("id,user_id,source,provider,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference")
+        .select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference")
         .order("created_at", { ascending: false }).limit(200),
       db.from("casaku_payment_orders")
         .select("transaction_id,user_id,amount_idr,credit_amount_idr,source,status,created_at,expires_at,credited_at")
@@ -54,13 +54,14 @@ export async function GET() {
         .select("id,event_type,target_topic,source_id,delivery_status,attempt_count,created_at,sent_at,last_error")
         .order("created_at", { ascending: false }).limit(100),
       db.from("model_display_name_settings").select("model_id,display_name"),
-      db.from("generation_jobs").select("id,user_id,source,provider,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference", { count: "exact" }).eq("status", "submission_unknown").order("created_at", { ascending: false }).limit(100)
+      db.from("generation_jobs").select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference", { count: "exact" }).eq("status", "submission_unknown").order("created_at", { ascending: false }).limit(100),
+      db.from("generation_jobs").select("id,user_id,source,provider,provider_job_id,provider_task_id,model,status,created_at,updated_at,duration_seconds,customer_price_idr,error_message,generation_options,prompt,reference_files,result_url,result_storage_path,token_reference", { count: "exact" }).in("status", ["queued", "pending", "submitted", "submission_unknown", "processing", "running"]).lt("updated_at", new Date(Date.now() - 30 * 60 * 1000).toISOString()).order("updated_at", { ascending: true }).limit(200)
     ]);
     const queryError = jobsResult.error || paymentsResult.error || manualTopupsResult.error || ledgerResult.error ||
-      withdrawalsResult.error || commissionsResult.error || configResult.error || outboxResult.error || namesResult.error || unknownJobsResult.error;
+      withdrawalsResult.error || commissionsResult.error || configResult.error || outboxResult.error || namesResult.error || unknownJobsResult.error || staleJobsResult.error;
     if (queryError) throw queryError;
 
-    const jobRows = [...new Map([...(jobsResult.data || []), ...(unknownJobsResult.data || [])].map((item: any) => [String(item.id), item])).values()];
+    const jobRows = [...new Map([...(jobsResult.data || []), ...(unknownJobsResult.data || []), ...(staleJobsResult.data || [])].map((item: any) => [String(item.id), item])).values()];
     const jobReferences = [...new Set(jobRows.map((item: any) => String(item.token_reference || "")).filter(Boolean))];
     const refundRowsResult = jobReferences.length
       ? await db.from("rupiah_ledger").select("user_id,reference_id").eq("entry_type", "refund").in("reference_id", jobReferences)
@@ -90,7 +91,7 @@ export async function GET() {
     const accountLabel = (id: string) => telegramMap.get(id) || profileMap.get(id) || "Pengguna KAZAMA AI";
     const modelNames = Object.fromEntries((namesResult.data || []).map((item: any) => [String(item.model_id), String(item.display_name)]));
     const safeJobs = jobRows.map((item: any) => {
-      const { provider, model, error_message, generation_options, reference_files, result_url, result_storage_path, token_reference, ...safe } = item;
+      const { provider, provider_job_id, provider_task_id, model, error_message, generation_options, reference_files, result_url, result_storage_path, token_reference, ...safe } = item;
       const refs = reference_files && typeof reference_files === "object" ? reference_files : {};
       const reference_items = [
         ...(Array.isArray(refs.images) ? refs.images.map((url: string, index: number) => ({ kind: "image", index, url })) : []),
@@ -101,7 +102,8 @@ export async function GET() {
         ...safe,
         reference_items: reference_items.map(({ kind, index }) => ({ kind, index })),
         has_result: Boolean(generation_options?.syln_result_path || result_url || result_storage_path),
-        review_required: !["kupe_sml", "posbot"].includes(String(provider || "")) && ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(item.status || "").toLowerCase()) && Number.isFinite(Date.parse(String(item.created_at || ""))) && Date.now() - Date.parse(String(item.created_at || "")) >= 24 * 60 * 60 * 1000,
+        review_required: ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(item.status || "").toLowerCase()) && Number.isFinite(Date.parse(String(item.updated_at || item.created_at || ""))) && Date.now() - Date.parse(String(item.updated_at || item.created_at || "")) >= 30 * 60 * 1000,
+        recovery_reason: ["queued", "submitted", "submission_unknown", "processing", "running", "pending"].includes(String(item.status || "").toLowerCase()) && !String(provider_job_id || provider_task_id || "").trim() ? "Pekerjaan belum memiliki ID tugas yang dapat dipakai untuk pemeriksaan status; perlu rekonsiliasi manual tanpa mengirim ulang generate." : null,
         result_unavailable: generation_options?.persistence_terminal === true && !generation_options?.syln_result_path && !result_storage_path,
         refund_conflict: item.status === "succeeded" && Boolean(token_reference && refundKeys.has(String(item.user_id) + ":" + String(token_reference))),
         model_display_name: resolveKazamaModelName(model, generation_options?.model_id || model, modelNames),
@@ -160,6 +162,8 @@ export async function GET() {
         pending_payments: safePayments.filter((item: any) => item.status === "pending").length,
         failed_jobs: safeJobs.filter((item: any) => ["failed", "blocked"].includes(String(item.status || "").toLowerCase())).length,
         legacy_review_jobs: safeJobs.filter((item: any) => item.review_required).length,
+        stale_nonterminal_jobs: Number(staleJobsResult.count || 0),
+        jobs_missing_provider_task_id: safeJobs.filter((item: any) => Boolean(item.recovery_reason)).length,
         refund_conflicts: safeJobs.filter((item: any) => item.refund_conflict).length,
         submission_unknown_jobs: Number(unknownJobsResult.count || 0),
         reports_pending: safeOutbox.filter((item: any) => ["pending", "sending"].includes(item.delivery_status)).length,
