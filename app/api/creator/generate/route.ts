@@ -495,7 +495,19 @@ export async function GET(req: NextRequest) {
     const lastCheck = Date.parse(String(options.sml_last_status_check_at || ""));
     if (Number.isFinite(lastCheck) && Date.now() - lastCheck < SML_STATUS_POLL_INTERVAL_MS) {
       const issue = options.provider_health_state === "temporarily_unavailable";
-      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), pending_confirmation: !remoteId, service_issue: issue, ...(issue ? { status_message: PROVIDER_ISSUE_TEXT } : {}) } });
+      const needsAdminReview = !remoteId && (options.submission_recovery_exhausted === true || Number(options.submission_recovery_attempts || 0) >= 3);
+      return NextResponse.json({ ok: true, job: {
+        id: job.id,
+        status: job.status,
+        progress: Number(options.progress || 0),
+        pending_confirmation: !remoteId,
+        service_issue: issue || needsAdminReview,
+        ...((issue || needsAdminReview) ? {
+          status_message: needsAdminReview
+            ? "Permintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang."
+            : PROVIDER_ISSUE_TEXT
+        } : {})
+      } });
     }
     const checkedAt = new Date().toISOString();
     Object.assign(options, { sml_last_status_check_at: checkedAt });
