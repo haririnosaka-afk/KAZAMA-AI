@@ -202,7 +202,7 @@ export async function GET(req:NextRequest) {
   const {data:smlJobs,error:smlError}=await db.from("generation_jobs")
     .select("id,user_id,model,status,generation_options,created_at")
     .eq("provider","kupe_sml").eq("source","telegram")
-    .in("status",["submitted","queued","processing"])
+    .in("status",["submitted","queued","processing","submission_unknown"])
     .gte("created_at",new Date(Date.now()-7*24*60*60*1000).toISOString()).order("created_at",{ascending:true}).limit(10);
   if(smlError) {
     console.error("[KAZAMA TELEGRAM] SML progress records could not be loaded.");
@@ -219,6 +219,8 @@ export async function GET(req:NextRequest) {
           :"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo selesai. Hasil sedang disiapkan.";
       } else if(job.status==="failed") {
         message="❌ "+String(job.model||"KAZAMA AI")+"\\nVideo belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
+      } else if(job.status==="submission_unknown") {
+        message="⏳ "+String(job.model||"KAZAMA AI")+"\\nPengiriman sedang diverifikasi. Jangan mengirim permintaan generate ulang. Status akan diperbarui otomatis setelah ada konfirmasi.";
       } else {
         const progress=Math.max(1,Math.min(99,Number(options.progress)||10));
         message="🎬 PROGRES VIDEO KAZAMA AI\\n\\n"+String(job.model||"Video")+
