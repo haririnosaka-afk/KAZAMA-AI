@@ -1291,16 +1291,23 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
  for(let attempt=0;attempt<1;attempt++){
   let poll:Response;
   try{poll=await fetch(origin+"/api/creator/generate?id="+encodeURIComponent(String(flow.job_id)),{headers,cache:"no-store",signal:AbortSignal.timeout(20000)});}
-  catch{await sayVideoGenerator(chatId,"Koneksi pemeriksaan terputus. Pekerjaan tetap tersimpan. Silakan periksa status kembali sebentar lagi.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
+  catch{
+   await saveFlow(telegramId,chatId,{...flow,step:"reconciliation_required",monitor_stopped_reason:"status_check_unavailable"});
+   const progressMessageId=Number(flow.progress_message_id||0);
+   if(progressMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"⚠️ STATUS VIDEO BELUM DAPAT DIPASTIKAN\n\n"+String(m?.label||"Video")+"\nPemeriksaan koneksi terputus. Pemantauan otomatis dihentikan sementara agar status lama tidak terus ditampilkan sebagai progres aktif. Tekan Periksa Status untuk pemeriksaan manual berikutnya. Jangan kirim generate ulang.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]}}).catch(()=>{});
+   return;
+  }
   const state=await poll.json().catch(()=>({}));
-  if(!poll.ok||!state.ok){await sayVideoGenerator(chatId,"Status video belum dapat diperbarui. Pekerjaan tetap tersimpan; silakan periksa kembali.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
+  if(!poll.ok||!state.ok){
+   await saveFlow(telegramId,chatId,{...flow,step:"reconciliation_required",monitor_stopped_reason:"status_check_unavailable"});
+   const progressMessageId=Number(flow.progress_message_id||0);
+   if(progressMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"⚠️ STATUS VIDEO BELUM DAPAT DIPASTIKAN\n\n"+String(m?.label||"Video")+"\nLayanan status belum memberi konfirmasi. Pemantauan otomatis dihentikan sementara. Tekan Periksa Status untuk pemeriksaan manual berikutnya. Jangan kirim generate ulang.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]}}).catch(()=>{});
+   return;
+  }
   const job=state.job||{};
   if(job.status==="failed"){
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,customerSafeTelegramError(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
-  }
-  if(flow.step==="reconciliation_required"&&!job.pending_confirmation&&["queued","pending","submitted","processing","running"].includes(String(job.status||"").toLowerCase())){
-   await saveFlow(telegramId,chatId,{...flow,step:"generating",monitor_started_at:Date.now(),monitor_stopped_reason:null});
   }
   if(job.pending_confirmation&&job.service_issue){
    // Stop the automatic monitor chain for an ambiguous submission that needs
@@ -1311,9 +1318,13 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
    return;
   }
   if(job.service_issue){
+   await saveFlow(telegramId,chatId,{...flow,step:"reconciliation_required",monitor_stopped_reason:"provider_status_unavailable"});
    const progressMessageId=Number(flow.progress_message_id||0);
-   if(progressMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"⚠️ LAYANAN VIDEO SEDANG TERGANGGU\n\n"+String(m?.label||"Video")+"\n"+String(job.status_message||"Pemeriksaan layanan sedang tertunda. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.")+"\n\nJangan mengirim generate ulang. Tekan Periksa Status untuk pemeriksaan berikutnya.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]}}).catch(()=>{});
+   if(progressMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"⚠️ STATUS VIDEO PERLU DIPERIKSA\n\n"+String(m?.label||"Video")+"\n"+String(job.status_message||"Provider belum memberikan status akhir yang dapat dipastikan.")+"\n\nPemantauan otomatis dihentikan sementara agar tidak terus mengulang status lama. Status belum boleh dianggap gagal tanpa konfirmasi provider. Jangan kirim generate ulang; tekan Periksa Status untuk pemeriksaan manual.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]}}).catch(()=>{});
    return;
+  }
+  if(flow.step==="reconciliation_required"&&!job.pending_confirmation&&["queued","pending","submitted","processing","running"].includes(String(job.status||"").toLowerCase())){
+   await saveFlow(telegramId,chatId,{...flow,step:"generating",monitor_started_at:Date.now(),monitor_stopped_reason:null});
   }
   if(job.status==="succeeded"&&job.url){
    const resultUrl=origin+"/api/studio/result?id="+encodeURIComponent(String(flow.job_id));
