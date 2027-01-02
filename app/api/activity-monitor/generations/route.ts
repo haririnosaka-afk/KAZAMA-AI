@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
 import { recoverUnifiedVideoReceipt, getUnifiedVideoTask, downloadUnifiedVideo } from "@/lib/kupe/unified-video-transport";
-import { readBoundedVideoResponse, storeRemoteVideoInSyln, storeSylnVideo, verifySylnVideoObject } from "@/lib/video-result-storage";
+import { readBoundedVideoResponse, readSylnVideo, storeRemoteVideoInSyln, storeSylnVideo, verifySylnVideoObject } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 
@@ -90,6 +90,20 @@ function safePersistenceError(error: unknown) {
   if (/video|content|empty/i.test(message)) return "Sumber video kosong atau formatnya tidak valid.";
   return "Penyimpanan video belum berhasil. Sistem akan mencoba kembali.";
 }
+async function findCanonicalSylnResult(jobId: string) {
+  const safeId = String(jobId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safeId) return null;
+  for (const ext of ["mp4", "webm", "mov"]) {
+    const path = "results/" + safeId + "/result." + ext;
+    const probe = await readSylnVideo(path, "bytes=0-0");
+    const match = /^bytes 0-0\/(\d+)$/.exec(String(probe?.contentRange || ""));
+    if (probe && probe.status === 206 && probe.body.byteLength === 1 && match && Number(match[1]) > 0) {
+      return { path, contentType: String(probe.contentType || (ext === "webm" ? "video/webm" : ext === "mov" ? "video/quicktime" : "video/mp4")), size: Number(match[1]) };
+    }
+  }
+  return null;
+}
+
 function persistenceRetry(options: any, attemptedAt = Date.now(), error?: unknown) {
   const retryCount = Number(options?.persistence_retry_count || 0) + 1;
   const message = error instanceof Error ? error.message : String(error || "");
@@ -525,8 +539,13 @@ export async function POST(request: NextRequest) {
     // to move through the queue.
     const recoveryNow = Date.now();
     const recoveryJob = (persistenceJobs || []).find((candidate: any) => {
-      const nextAttempt = Date.parse(String(candidate.generation_options?.persistence_next_attempt_at || ""));
-      return candidate.generation_options?.persistence_terminal !== true && (!Number.isFinite(nextAttempt) || nextAttempt <= recoveryNow);
+      const options = candidate.generation_options || {};
+      if (options.persistence_terminal === true) {
+        const lastProbe = Date.parse(String(options.syln_canonical_probe_at || ""));
+        return !Number.isFinite(lastProbe) || lastProbe <= recoveryNow - 24 * 60 * 60 * 1000;
+      }
+      const nextAttempt = Date.parse(String(options.persistence_next_attempt_at || ""));
+      return !Number.isFinite(nextAttempt) || nextAttempt <= recoveryNow;
     });
     if (recoveryJob) {
       checked++;
@@ -534,6 +553,30 @@ export async function POST(request: NextRequest) {
         ? recoveryJob.generation_options : {};
       let sourceUrl = String(recoveryOptions.provider_result_url || recoveryJob.result_url || "");
       try {
+        // First check the deterministic Syln key. This recovers objects that
+        // were uploaded successfully before a database pointer write failed,
+        // even when the original provider URL has since expired.
+        let existingSyln: any = null;
+        try {
+          existingSyln = await findCanonicalSylnResult(String(recoveryJob.id));
+        } catch {
+          const probedAt = new Date().toISOString();
+          await db.from("generation_jobs").update({
+            generation_options: { ...recoveryOptions, syln_canonical_probe_at: probedAt, syln_canonical_probe_error: "syln_read_unavailable" },
+            updated_at: probedAt
+          }).eq("id", recoveryJob.id).eq("status", "succeeded").is("generation_options->>syln_result_path", null);
+          deferred++;
+          continue;
+        }
+        if (!existingSyln && recoveryOptions.persistence_terminal === true) {
+          const probedAt = new Date().toISOString();
+          await db.from("generation_jobs").update({
+            generation_options: { ...recoveryOptions, syln_canonical_probe_at: probedAt, syln_canonical_probe_error: "canonical_object_not_found" },
+            updated_at: probedAt
+          }).eq("id", recoveryJob.id).eq("status", "succeeded").is("generation_options->>syln_result_path", null);
+          deferred++;
+          continue;
+        }
         // SML result URLs are signed and can expire while a completed job waits
         // for Syln persistence. Refresh from the task status endpoint before
         // retrying the stale URL; never expose the refreshed provider URL.
@@ -564,7 +607,7 @@ export async function POST(request: NextRequest) {
           if (!allowed) throw new Error("LEGACY_RESULT_SOURCE_NOT_ALLOWED");
         }
         if (!sourceUrl) throw new Error("PROVIDER_RESULT_URL_UNAVAILABLE");
-        const saved = await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
+        const saved = existingSyln || await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
         const savedAt = new Date().toISOString();
         const nextOptions = {
           ...recoveryOptions,
