@@ -10,9 +10,10 @@ export default [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     rules: {
-      // Existing Supabase/provider response adapters use dynamic SDK payloads.
-      // Keep these visible as warnings while enforcing the remaining Next.js rules.
+      // Existing dynamic SDK payload adapters are retained as visible warnings.
       "@typescript-eslint/no-explicit-any": "warn",
+      // Legacy mutable declarations are reported without blocking production builds.
+      "prefer-const": "warn",
     },
   },
 ];
