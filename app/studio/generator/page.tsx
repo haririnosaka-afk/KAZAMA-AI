@@ -220,7 +220,7 @@ export default function CustomerVideoGeneratorPage() {
           pendingConfirmation=uncertain;
           const next=job.status==="succeeded"&&job.url?100:uncertain?progress:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
           setProgress(next);
-          setStatus(uncertain?"Pengiriman sedang diverifikasi. Jangan mengirim generate ulang; status akan diperbarui otomatis.":next>=99?"Menyiapkan hasil video...":"Video sedang diproses...");
+          setStatus(uncertain?(job.status_message||"Pengiriman sedang diverifikasi. Jangan mengirim generate ulang; status akan diperbarui otomatis."):next>=99?"Menyiapkan hasil video...":"Video sedang diproses...");
           if(job.status==="succeeded"&&job.url){creatorRequestKey.current="";setProgress(100);setResultUrl(String(job.url));setStatus("Video berhasil dibuat dan siap diputar.");return;}
           if(job.status==="failed"){creatorRequestKey.current="";throw new Error(job.error||"Video belum berhasil dibuat.");}
         }
