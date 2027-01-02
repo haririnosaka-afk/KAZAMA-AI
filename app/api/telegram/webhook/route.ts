@@ -1126,19 +1126,6 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
  const state=await response.json().catch(()=>({}));
  if(!response.ok||!state.ok||!state.job)throw new Error("Status video belum dapat diperbarui. Pemantauan akan dicoba kembali.");
  const job=state.job;
- if(job.service_issue){
-  const messageId=Number(flow.progress_message_id||0);
-  if(messageId)await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"⚠️ LAYANAN VIDEO SEDANG TERGANGGU\n\n"+String(flow.model_label||"KAZAMA AI")+"\n"+String(job.status_message||"Pemeriksaan provider sedang tertunda. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.")+"\n\nJangan kirim generate ulang agar tidak membuat pekerjaan ganda.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]}}).catch(()=>{});
-  return;
- }
- if(job.pending_confirmation){
-  const messageId=Number(flow.progress_message_id||0);
-  if(messageId){
-   const pendingText="⏳ VIDEO SEDANG DIKONFIRMASI\n\n"+String(flow.model_label||"KAZAMA AI")+"\nPermintaan sudah tercatat, tetapi ID proses belum diterima. Sistem sedang menunggu konfirmasi agar tidak mengirim generate ulang atau memotong saldo dua kali.\n\nTekan Periksa Status beberapa saat lagi.";
-   await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:pendingText,reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]}}).catch(()=>{});
-  }
-  return;
- }
  const status=String(job.status||"processing").toLowerCase();
  if(status==="failed") {
   const retryFlow:any={...flow,step:"confirm",request_idempotency_key:crypto.randomUUID()};
@@ -1164,6 +1151,19 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
   const base=origin+"/api/studio/result?id="+encodeURIComponent(String(flow.job_id))+"&access="+encodeURIComponent(token);
   await saveFlow(telegramId,chatId,null);
   await sayVideoGenerator(chatId,"✅ Video berhasil dibuat. Hasilnya sudah tersedia di Riwayat KAZAMA AI.",{inline_keyboard:[[{text:"▶ PUTAR VIDEO",url:base}],[{text:"⬇ UNDUH VIDEO",url:base+"&download=1"}],[{text:"🔁 BUAT VIDEO LAGI",callback_data:"pb_again:"+String(flow.model_id)}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]});
+  return;
+ }
+ if(job.service_issue){
+  const messageId=Number(flow.progress_message_id||0);
+  if(messageId)await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"⚠️ LAYANAN VIDEO SEDANG TERGANGGU\n\n"+String(flow.model_label||"KAZAMA AI")+"\n"+String(job.status_message||"Pemeriksaan provider sedang tertunda. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.")+"\n\nJangan kirim generate ulang agar tidak membuat pekerjaan ganda.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]}}).catch(()=>{});
+  return;
+ }
+ if(job.pending_confirmation){
+  const messageId=Number(flow.progress_message_id||0);
+  if(messageId){
+   const pendingText="⏳ VIDEO SEDANG DIKONFIRMASI\n\n"+String(flow.model_label||"KAZAMA AI")+"\nPermintaan sudah tercatat, tetapi ID proses belum diterima. Sistem sedang menunggu konfirmasi agar tidak mengirim generate ulang atau memotong saldo dua kali.\n\nTekan Periksa Status beberapa saat lagi.";
+   await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:pendingText,reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]}}).catch(()=>{});
+  }
   return;
  }
  const percent=Math.max(Number(flow.last_progress||10),Math.min(99,Number(job.progress)||10));
@@ -2350,13 +2350,23 @@ export async function POST(req: NextRequest) {
         ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
         readFlow(telegramId)
       ]);
-      // /start is a navigation command, not a cancellation command. Keep an
-      // active generation session and its tracked progress message intact.
+      // The Telegram flow can outlive a terminal job. Confirm the authoritative
+      // database status before reconnecting a progress monitor on /start.
+      let activeJobStatus = "";
+      if (activeFlow?.job_id && ["posbot", "kupe_sml"].includes(String(activeFlow.provider || ""))) {
+        const { data: activeJob, error: activeJobError } = await dbAdmin()
+          .from("generation_jobs").select("status").eq("id", String(activeFlow.job_id))
+          .eq("user_id", resolvedUserId).eq("provider", String(activeFlow.provider)).maybeSingle();
+        if (activeJobError) throw activeJobError;
+        activeJobStatus = String(activeJob?.status || "").toLowerCase();
+      }
+      // /start is navigation; only genuinely non-terminal database jobs resume monitoring.
       const generationStillRunning = Boolean(
         activeFlow &&
         ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
         activeFlow.step === "generating" &&
-        activeFlow.job_id
+        activeFlow.job_id &&
+        ["queued", "pending", "submitted", "processing", "running", "submission_unknown"].includes(activeJobStatus)
       );
       // A running job already passed the access gate at submission time.
       // Do not let Telegram membership API hiccups interrupt its monitoring.
