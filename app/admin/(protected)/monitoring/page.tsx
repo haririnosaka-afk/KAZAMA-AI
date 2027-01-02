@@ -42,6 +42,9 @@ export default function AdminMonitoringPage() {
   const [data, setData] = useState<MonitoringData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [recoveryIds, setRecoveryIds] = useState<Record<string, string>>({});
+  const [recoveryStatus, setRecoveryStatus] = useState<Record<string, string>>({});
+  const [recovering, setRecovering] = useState<Record<string, boolean>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -59,6 +62,31 @@ export default function AdminMonitoringPage() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const recoverJob = useCallback(async (jobId: string) => {
+    const providerTaskId = String(recoveryIds[jobId] || "").trim();
+    if (!providerTaskId) {
+      setRecoveryStatus((previous) => ({ ...previous, [jobId]: "Masukkan ID proses yang sudah diverifikasi." }));
+      return;
+    }
+    setRecovering((previous) => ({ ...previous, [jobId]: true }));
+    setRecoveryStatus((previous) => ({ ...previous, [jobId]: "Memverifikasi status proses..." }));
+    try {
+      const response = await fetch("/api/admin/posbot/recover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job_id: jobId, provider_task_id: providerTaskId })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || "Verifikasi belum berhasil.");
+      setRecoveryStatus((previous) => ({ ...previous, [jobId]: result.status === "succeeded" ? "Video berhasil dipulihkan dan disimpan." : result.status === "waiting_for_result_url" ? "ID terverifikasi; menunggu tautan hasil." : "ID terverifikasi; proses masih berjalan." }));
+      await refresh();
+    } catch (reason) {
+      setRecoveryStatus((previous) => ({ ...previous, [jobId]: reason instanceof Error ? reason.message : "Verifikasi belum berhasil." }));
+    } finally {
+      setRecovering((previous) => ({ ...previous, [jobId]: false }));
+    }
+  }, [recoveryIds, refresh]);
 
   const status = (ok: boolean) => <strong style={{ color: ok ? "#16834a" : "#b45309" }}>{ok ? "Konfigurasi lengkap" : "Konfigurasi belum lengkap"}</strong>;
 
@@ -143,6 +171,14 @@ export default function AdminMonitoringPage() {
           <p className="notice">Referensi transaksi: {item.id}</p>
           {item.prompt && <p className="customer-prompt">{item.prompt}</p>}
           {item.review_required && <p className="notice" role="alert">Permintaan lama memerlukan pemeriksaan admin. Perubahan saldo tidak dilakukan otomatis.</p>}
+          {item.recovery_reason && <div className="notice" role="alert" style={{ margin: "12px 0", padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
+            <strong>Rekonsiliasi ID proses · {item.recovery_provider || "Provider aktif"}</strong>
+            <p>{item.recovery_reason}</p>
+            <label htmlFor={"recovery-id-" + item.id}>ID proses yang sudah diverifikasi</label>
+            <input id={"recovery-id-" + item.id} value={recoveryIds[item.id] || ""} onChange={(event) => setRecoveryIds((previous) => ({ ...previous, [item.id]: event.target.value }))} placeholder="Tempel ID proses dari panel provider" style={{ width: "100%", margin: "8px 0" }} />
+            <button className="button secondary" onClick={() => void recoverJob(item.id)} disabled={Boolean(recovering[item.id])}>{recovering[item.id] ? "Memverifikasi..." : "Verifikasi ID & pulihkan"}</button>
+            {recoveryStatus[item.id] && <p className="notice" role="status">{recoveryStatus[item.id]}</p>}
+          </div>}
           {item.refund_conflict && <p className="notice" role="alert">Peringatan: job berhasil tetapi catatan refund ditemukan. Perlu rekonsiliasi.</p>}
           {item.result_unavailable && <p className="notice" role="alert">File hasil tidak lagi tersedia dari sumber asal. Pemulihan otomatis dihentikan.</p>}
           {!!item.reference_items?.length && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "12px 0" }}>{item.reference_items.map((ref: any) => <div key={ref.kind + "-" + ref.index} style={{ width: 150 }}><div className="eyebrow">Referensi {ref.kind}</div>{ref.kind === "image" ? <img src={"/api/admin/monitoring/media?job_id=" + encodeURIComponent(item.id) + "&kind=reference&media_kind=image&index=" + ref.index} alt="Referensi pelanggan" style={{ width: "100%", borderRadius: 8 }} /> : ref.kind === "video" ? <video src={"/api/admin/monitoring/media?job_id=" + encodeURIComponent(item.id) + "&kind=reference&media_kind=video&index=" + ref.index} controls playsInline style={{ width: "100%", borderRadius: 8 }} /> : <a href={"/api/admin/monitoring/media?job_id=" + encodeURIComponent(item.id) + "&kind=reference&media_kind=audio&index=" + ref.index}>Putar audio referensi</a>}</div>)}</div>}
