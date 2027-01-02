@@ -12,6 +12,9 @@ function safeError(error?:any){if(isOperationalStockError(error))return OPERATIO
 export const dynamic="force-dynamic";
 export const maxDuration=300;
 const BASE="https://api.posbot.web.id/api/v1";
+const PROVIDER_ISSUE_TEXT = "Layanan video sedang mengalami gangguan. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.";
+function knownActiveProviderStatus(status:string){return ["queued","pending","submitted","accepted","processing","running","in_progress","in-progress"].includes(status);}
+
 function dbAdmin(){const u=process.env.NEXT_PUBLIC_SUPABASE_URL,k=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!u||!k)throw new Error("Layanan akun belum siap.");return createClient(u,k,{auth:{persistSession:false}})}
 async function userFrom(req:NextRequest){const secret=String(req.headers.get("x-kazama-internal-secret")||"");const expected=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");const tg=Number(req.headers.get("x-kazama-telegram-user-id")||0);const db=dbAdmin();if(expected&&secret===expected&&Number.isSafeInteger(tg)&&tg>0){const [{data:a},{data:b}]=await Promise.all([db.from("telegram_account_links").select("user_id").eq("telegram_user_id",tg).maybeSingle(),db.from("telegram_native_accounts").select("user_id").eq("telegram_user_id",tg).maybeSingle()]);const id=String(a?.user_id||b?.user_id||"");if(!id)throw Object.assign(new Error("Akun belum tertaut."),{status:401});const {data}=await db.auth.admin.getUserById(id);if(!data?.user)throw Object.assign(new Error("Akun tidak ditemukan."),{status:401});const {data:p}=await db.from("profiles").select("is_admin").eq("id",id).maybeSingle();return {...data.user,is_admin:p?.is_admin===true};}const auth=await supabaseServer();const {data,error}=await auth.auth.getUser();if(error||!data.user)throw Object.assign(new Error("Silakan masuk terlebih dahulu."),{status:401});if(isKazamaAdmin(data.user,null))return {...data.user,is_admin:true};const {data:p}=await db.from("profiles").select("is_admin").eq("id",data.user.id).maybeSingle();return {...data.user,is_admin:p?.is_admin===true};}
 async function api(path:string,init:RequestInit={},timeoutMs=30000){
@@ -168,7 +171,7 @@ export async function GET(req:NextRequest){
   const providerTaskId=String(job.provider_job_id||job.provider_task_id||"").trim();
   if(!providerTaskId){
    const waiting=["submitted","submission_unknown","queued","processing"].includes(String(job.status||"").toLowerCase());
-   if(waiting)return NextResponse.json({ok:true,job:{id:job.id,status:"processing",progress:Number(job.generation_options?.progress||10),pending_confirmation:true,submission_state:"awaiting_provider_task_id"}});
+   if(waiting){const ageMs=Date.now()-Date.parse(String(job.created_at||""));const issue=Number.isFinite(ageMs)&&ageMs>5*60*1000;return NextResponse.json({ok:true,job:{id:job.id,status:job.status==="submission_unknown"?"submission_unknown":"processing",progress:Number(job.generation_options?.progress||0),pending_confirmation:true,service_issue:issue,status_message:PROVIDER_ISSUE_TEXT,submission_state:"awaiting_provider_task_id"}});}
   }
   if(job.status==="failed"){
   const reference=String(job.token_reference||("posbot-"+job.user_id+"-"+String(job.request_idempotency_key||"")));
@@ -184,8 +187,14 @@ export async function GET(req:NextRequest){
 }
  try{
   const remote=await fetchProviderStatus(providerTaskId);
-  const status=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||remote.job?.status||remote.data?.job?.status||"processing").toLowerCase();
+  const rawStatus=String(remote.status||remote.data?.status||remote.task?.status||remote.data?.task?.status||remote.job?.status||remote.data?.job?.status||"").toLowerCase();
+  const status=rawStatus||"unknown";
   const done=["completed","complete","done","success","succeeded","finished"].includes(status);
+  if(["maintenance","maintaining","unavailable","offline","paused","overloaded"].includes(status)||(!done&&!["failed","error","cancelled","canceled","rejected","blocked"].includes(status)&&!knownActiveProviderStatus(status))){
+   const checkedAt=new Date().toISOString();const nextOptions={...job.generation_options,provider_health_state:"temporarily_unavailable",provider_health_checked_at:checkedAt,last_provider_status:status};
+   await db.from("generation_jobs").update({generation_options:nextOptions,updated_at:checkedAt}).eq("id",job.id).eq("user_id",user.id).eq("status",job.status);
+   return NextResponse.json({ok:true,job:{id:job.id,status:job.status,progress:Number(job.generation_options?.progress||0),service_issue:true,status_message:PROVIDER_ISSUE_TEXT}});
+  }
   const failed=["failed","error","cancelled","canceled","rejected","blocked"].includes(status);
   const url=nestedResultUrl(remote);
   const reportedDone=done&&Boolean(url);
@@ -197,10 +206,10 @@ export async function GET(req:NextRequest){
   const estimated=estimateProgress(options,job.created_at,now);
   const prior=Math.max(10,Math.min(99,Number(options.progress)||10));
   const nextProgress=reportedDone?100:Math.max(prior,providerPct===null?estimated:providerPct);
-  // Keep polling while the provider is still processing; elapsed estimates must not fail a live job.
-  const expired=false;
-  if(failed||expired){
-   const reason=failed?"Video tidak berhasil diproses oleh layanan.":"Proses video melewati batas waktu. Silakan coba kembali.";
+  // A timeout or stale poll is not proof that the provider rejected a render.
+  // Only an explicit terminal provider response may fail and settle a charged job.
+  if(failed){
+   const reason="Video tidak berhasil diproses oleh layanan.";
    const {data:transition,error:transitionError}=await db.from("generation_jobs").update({status:"failed",error_message:reason,generation_options:{...options,progress:99,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status},updated_at:new Date(now).toISOString()}).eq("id",job.id).eq("user_id",user.id).not("status","in","(failed,completed,succeeded)").select("id,token_reference").maybeSingle();
    if(transitionError)throw transitionError;
    if(transition?.id){
@@ -242,7 +251,11 @@ export async function GET(req:NextRequest){
   const telegramVideoSent=Boolean(latestMeta?.generation_options?._kazama_telegram_video_sent_at);
   const telegramDeliveryPending=Boolean(latestMeta?.generation_options?._kazama_telegram_delivery_claimed_at&&!telegramVideoSent);
   return NextResponse.json({ok:true,job:{id:job.id,status:completedInSyln?"succeeded":"processing",progress:completedInSyln?100:Math.min(99,nextProgress),url:completedInSyln?internalVideoResultUrl(job.id):null,storage_pending:reportedDone&&!completedInSyln,telegram_video_sent:telegramVideoSent,telegram_video_delivery_pending:telegramDeliveryPending}});
- }catch(error){
-  return NextResponse.json({ok:false,error:"Status video belum dapat diperbarui."},{status:502});
+ }catch(error:any){
+  const checkedAt=new Date().toISOString();const options=job.generation_options&&typeof job.generation_options==="object"?job.generation_options:{};
+  const nextOptions={...options,provider_health_state:"temporarily_unavailable",provider_health_checked_at:checkedAt,provider_health_error_count:Number(options.provider_health_error_count||0)+1};
+  await db.from("generation_jobs").update({generation_options:nextOptions,updated_at:checkedAt}).eq("id",job.id).eq("user_id",user.id).eq("status",job.status);
+  console.warn("[KAZAMA] POSBOT status check deferred",{jobId:job.id,status:Number(error?.status||0),errorName:error instanceof Error?error.name:"UnknownError"});
+  return NextResponse.json({ok:true,job:{id:job.id,status:job.status,progress:Number(options.progress||0),service_issue:true,status_message:PROVIDER_ISSUE_TEXT}});
  }
 }
