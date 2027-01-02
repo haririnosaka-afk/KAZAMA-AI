@@ -4,6 +4,8 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { isKazamaAdmin } from "@/lib/admin-access";
 import { storeRemoteVideoInSyln } from "@/lib/video-result-storage";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
+import { deliverSmlTelegramVideo } from "@/lib/sml-video-delivery";
+import { verifySylnVideoObject } from "@/lib/video-result-storage";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +56,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
   }
 
+  if (String(job.status || "").toLowerCase() === "failed") {
+    return NextResponse.json({ ok: false, error: "Tugas sudah berstatus gagal dan tidak dapat dihidupkan kembali melalui pemulihan ini." }, { status: 409 });
+  }
   const taskId = String(job.provider_job_id || job.provider_task_id || "");
   if (!taskId) return NextResponse.json({ ok: false, error: "ID proses eksternal belum tersedia." }, { status: 409 });
 
@@ -94,8 +99,10 @@ export async function POST(req: NextRequest) {
     if (!url) return NextResponse.json({ ok: true, status: "waiting_for_result_url" }, { status: 202 });
 
     const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
-    const saved = options.syln_result_path
-      ? { path: String(options.syln_result_path), contentType: String(options.syln_result_content_type || "video/mp4"), size: Number(options.syln_result_size || 0) }
+    const existingPath = String(options.syln_result_path || "");
+    const existingReadable = existingPath ? await verifySylnVideoObject(existingPath) : false;
+    const saved = existingReadable
+      ? { path: existingPath, contentType: String(options.syln_result_content_type || "video/mp4"), size: Number(options.syln_result_size || 0) }
       : await storeRemoteVideoInSyln(job.id, url);
     const now = new Date().toISOString();
     const nextOptions = {
@@ -113,17 +120,24 @@ export async function POST(req: NextRequest) {
       provider_completed_at: now,
       progress_updated_at: now
     };
-    const { error: updateError } = await db.from("generation_jobs").update({
+    const internalResultUrl = job.provider === "kupe_sml"
+      ? "https://kazamaai.my.id/api/creator/result?id=" + encodeURIComponent(job.id)
+      : "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(job.id);
+    const { data: persisted, error: updateError } = await db.from("generation_jobs").update({
       status: "succeeded",
-      result_url: url,
+      result_url: internalResultUrl,
       error_message: null,
       generation_options: nextOptions,
       updated_at: now
-    }).eq("id", job.id).eq("user_id", job.user_id);
+    }).eq("id", job.id).eq("user_id", job.user_id).eq("status", job.status).select("id").maybeSingle();
     if (updateError) throw updateError;
+    if (!persisted?.id) return NextResponse.json({ ok: false, error: "Status tugas berubah selama pemulihan. Periksa kembali riwayat tugas." }, { status: 409 });
 
     job.generation_options = nextOptions;
-    const delivered = await deliverTelegramVideo(db, job, url);
+    job.result_url = internalResultUrl;
+    const delivered = job.provider === "kupe_sml"
+      ? await deliverSmlTelegramVideo(db, job)
+      : await deliverTelegramVideo(db, job, internalResultUrl);
     await cleanupProviderInputFiles(db, job.reference_files);
     return NextResponse.json({ ok: true, status: "succeeded", stored_in_syln: true, delivered_to_telegram: delivered });
   } catch (error) {
