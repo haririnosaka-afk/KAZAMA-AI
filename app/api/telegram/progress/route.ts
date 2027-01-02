@@ -228,10 +228,13 @@ export async function GET(req:NextRequest) {
       } else if(job.status==="failed") {
         message="❌ "+String(job.model||"KAZAMA AI")+"\\nVideo belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
       } else if(job.status==="submission_unknown") {
-        message=Number(options.submission_recovery_attempts||0)>=3
-          ?"⏳ "+String(job.model||"KAZAMA AI")+"\\nPermintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang."
-          :"⏳ "+String(job.model||"KAZAMA AI")+"\\nPengiriman sedang diverifikasi. Jangan mengirim permintaan generate ulang. Status akan diperbarui otomatis setelah ada konfirmasi.";
-      } else {
+        const recoveryExhausted=Number(options.submission_recovery_attempts||0)>=3 || options.submission_recovery_exhausted===true;
+        if(recoveryExhausted) {
+          message="❌ PENGIRIMAN VIDEO TIDAK TERKONFIRMASI\\n\\n"+String(job.model||"KAZAMA AI")+"\\nSistem tidak menerima ID tugas maupun konfirmasi bahwa proses video berhasil dimulai setelah pemeriksaan berulang. Progres 99% sebelumnya bukan bukti video sedang dibuat.\\n\\nPekerjaan ini dihentikan dari tampilan progres aktif dan memerlukan pemeriksaan admin. Jangan kirim ulang dulu agar tidak membuat pekerjaan ganda. Status provider belum dapat dipastikan sebagai gagal.";
+        } else {
+          message="⏳ "+String(job.model||"KAZAMA AI")+"\\nPengiriman sedang diverifikasi. Jangan mengirim permintaan generate ulang. Status akan diperbarui otomatis setelah ada konfirmasi.";
+        }
+       else {
         const progress=Math.max(1,Math.min(99,Number(options.progress)||10));
         message="🎬 PROGRES VIDEO KAZAMA AI\\n\\n"+String(job.model||"Video")+
           "\\nStatus: "+(progress>=99?"Menunggu hasil video...":"Sedang dibuat")+
