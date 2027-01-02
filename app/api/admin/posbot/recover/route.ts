@@ -103,8 +103,7 @@ export async function POST(req: NextRequest) {
     if (returnedTaskId && returnedTaskId !== taskId) return NextResponse.json({ ok: false, error: "ID proses tidak cocok dengan respons provider." }, { status: 409 });
     const done = ["completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
     const failed = ["failed", "error", "cancelled", "canceled", "rejected"].includes(status);
-    const known = ["queued", "pending", "submitted", "accepted", "created", "waiting", "processing", "in_progress", "running", "completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
-    if (failed) return NextResponse.json({ ok: true, status: "provider_failed" }, { status: 200 });
+    const known = ["queued", "pending", "submitted", "accepted", "created", "waiting", "processing", "in_progress", "running", "completed", "complete", "done", "success", "succeeded", "finished", "failed", "error", "cancelled", "canceled", "rejected"].includes(status);
     if (!known) return NextResponse.json({ ok: false, error: "Status dari provider belum dapat diverifikasi." }, { status: 409 });
 
     const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
@@ -120,6 +119,7 @@ export async function POST(req: NextRequest) {
       if (!linked?.id) return NextResponse.json({ ok: false, error: "Status tugas berubah selama verifikasi ID." }, { status: 409 });
       options.manual_remote_id_verified_at = verifiedAt;
     }
+    if (failed) return NextResponse.json({ ok: true, status: "provider_failed" }, { status: 200 });
     if (!done) return NextResponse.json({ ok: true, status: "processing", provider_status: status }, { status: 202 });
 
     const url = resultUrl(remote);
