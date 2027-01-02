@@ -219,7 +219,7 @@ export async function POST(request: NextRequest) {
             continue;
           }
           if (!DONE.has(status) || !url) {
-            const nextOptions = { ...options, persistence_next_attempt_at: null, last_provider_status: status, progress: Math.min(99, Math.max(Number(options.progress || 1), 10)), progress_updated_at: now, progress_source: "provider" };
+            const nextOptions = { ...options, provider_health_state: "healthy", provider_health_checked_at: now, persistence_next_attempt_at: null, last_provider_status: status, progress: Math.min(99, Math.max(Number(options.progress || 1), 10)), progress_updated_at: now, progress_source: "provider" };
             await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
             deferred++;
             continue;
@@ -313,7 +313,15 @@ export async function POST(request: NextRequest) {
         }
         const response = await getUnifiedVideoTask(remoteId);
         const remote = response?.data?.task || response?.task || response?.data || response;
-        const status = String(remote?.status || remote?.state || "processing").toLowerCase();
+        const rawStatus = String(remote?.status || remote?.state || "").toLowerCase();
+        const status = rawStatus || "unknown";
+        if (["maintenance", "maintaining", "unavailable", "offline", "paused", "overloaded"].includes(status) ||
+            (!["failed", "error", "cancelled", "canceled", "rejected", "completed", "complete", "done", "success", "succeeded", "finished", "queued", "pending", "submitted", "accepted", "processing", "running", "in_progress", "in-progress"].includes(status))) {
+          const checkedAt = new Date().toISOString();
+          await db.from("generation_jobs").update({ generation_options: { ...options, provider_health_state: "temporarily_unavailable", provider_health_checked_at: checkedAt, last_provider_status: status }, updated_at: checkedAt }).eq("id", job.id).eq("status", job.status);
+          deferred++;
+          continue;
+        }
         if (["failed", "error", "cancelled", "canceled", "rejected"].includes(status)) {
           const { data: transitioned, error: transitionError } = await db.from("generation_jobs").update({
             status: "failed", error_message: "Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis.",
@@ -351,6 +359,9 @@ export async function POST(request: NextRequest) {
         const retryAt = new Date().toISOString();
         const retryOptions = {
           ...options,
+          provider_health_state: "temporarily_unavailable",
+          provider_health_checked_at: retryAt,
+          provider_health_error_count: Number(options.provider_health_error_count || 0) + 1,
           persistence_last_error: safePersistenceError(unifiedJobError),
           ...persistenceRetry(options, Date.now(), unifiedJobError)
         };
@@ -427,7 +438,7 @@ export async function POST(request: NextRequest) {
             continue;
           }
           if (!["completed", "complete", "done", "success", "succeeded", "finished"].includes(status) || !url) {
-            await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, last_provider_status: status, progress: Math.min(99, Math.max(Number(options.progress || 10), Number(remote?.progress || remote?.progress_percent || 0) || 10)), progress_source: "provider", progress_updated_at: now }, updated_at: now }).eq("id", job.id).eq("status", job.status);
+            await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, provider_health_state: "healthy", provider_health_checked_at: now, last_provider_status: status, progress: Math.min(99, Math.max(Number(options.progress || 10), Number(remote?.progress || remote?.progress_percent || 0) || 10)), progress_source: "provider", progress_updated_at: now }, updated_at: now }).eq("id", job.id).eq("status", job.status);
             deferred++;
             continue;
           }
