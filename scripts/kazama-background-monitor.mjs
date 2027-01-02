@@ -6,10 +6,10 @@ if (!secret) {
   process.exit(1);
 }
 
-async function run(path) {
+async function run(path, method = "POST") {
   try {
     const response = await fetch(base + path, {
-      method: "POST",
+      method,
       headers: { "x-kazama-monitor-secret": secret, "Content-Type": "application/json" },
       cache: "no-store",
       signal: AbortSignal.timeout(50_000)
@@ -30,6 +30,7 @@ async function run(path) {
 // Kosting invokes this command every minute; each invocation must exit after one cycle.
 const results = await Promise.all([
   run("/api/activity-monitor/generations"),
-  run("/api/activity-monitor/dispatch")
+  run("/api/activity-monitor/dispatch"),
+  run("/api/telegram/progress", "GET")
 ]);
 if (results.some((ok) => !ok)) process.exitCode = 1;
