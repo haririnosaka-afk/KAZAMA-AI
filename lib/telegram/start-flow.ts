@@ -18,6 +18,9 @@ export async function handleStartCommand(chatId: number, telegramId: number, ori
   void setCommands().catch(error => {
     console.warn("[KAZAMA TELEGRAM] command registration deferred.", { errorName: error instanceof Error ? error.name : "UnknownError" });
   });
+  // Group access depends only on the Telegram ID. Start the check now so it
+  // overlaps with account and flow reads instead of adding a serial round trip.
+  const groupAccessPromise = isRequiredGroupMember(telegramId).catch(() => false);
   const [resolvedUserId, activeFlow] = await Promise.all([
     ensureTelegramAccount(telegramId, message.from || {}, chatId, startReferral),
     readFlow(telegramId)
@@ -66,7 +69,7 @@ export async function handleStartCommand(chatId: number, telegramId: number, ori
     activeFlow &&
     ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
     (activeJobNeedsReview || ["refs", "prompt", "confirm", "submitting", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos", "reconciliation_required"].includes(String(activeFlow.step || "")))
-  )) ? true : await isRequiredGroupMember(telegramId);
+  )) ? true : await groupAccessPromise;
   const keepActiveGeneratorSession = Boolean(
     activeFlow &&
     ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
@@ -123,8 +126,12 @@ export async function handleStartCommand(chatId: number, telegramId: number, ori
     } else {
       // A fresh /start should bring the menu to the bottom of the chat
       // without leaving multiple stale menu messages behind.
+      // Read the profile while the old menu is removed.
+      const profilePromise = dbAdmin().from("profiles").select("email,balance,is_admin").eq("id", resolvedUserId).single();
       await deleteTrackedMenu(chatId);
-      await showMenu(chatId, telegramId, message.from || {}, resolvedUserId);
+      const { data: profile, error: profileError } = await profilePromise;
+      if (profileError) throw profileError;
+      await showMenu(chatId, telegramId, message.from || {}, resolvedUserId, false, { skipLookup: true, profile });
     }
   } else {
     if (!generationStillRunning) await deleteTrackedMenu(chatId);

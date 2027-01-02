@@ -12,8 +12,12 @@ export async function deleteTrackedMenu(chatId: number) {
   try {
     const db = dbAdmin();
     const { data } = await db.from("telegram_menu_messages").select("message_id").eq("chat_id", chatId).maybeSingle();
-    if (data?.message_id) { try { await telegram("deleteMessage", { chat_id: chatId, message_id: Number(data.message_id) }); } catch (error) { console.warn("[KAZAMA TELEGRAM] old menu cleanup deferred."); } }
-    await db.from("telegram_menu_messages").delete().eq("chat_id", chatId);
+    const messageId = Number(data?.message_id || 0);
+    // Remove the Telegram message and the tracking row at the same time.
+    await Promise.all([
+      messageId ? telegram("deleteMessage", { chat_id: chatId, message_id: messageId }).catch(() => { console.warn("[KAZAMA TELEGRAM] old menu cleanup deferred."); }) : Promise.resolve(),
+      db.from("telegram_menu_messages").delete().eq("chat_id", chatId)
+    ]);
   } catch (error) { console.error("[KAZAMA TELEGRAM] old menu cleanup failed.", { errorName: error instanceof Error ? error.name : "UnknownError" }); }
 }
 let requiredGroupConfigCache: { data: any; expiresAt: number } | null = null;

@@ -25,14 +25,14 @@ function styleTelegramReplyMarkup(markup: any) {
   return { ...markup, inline_keyboard };
 }
 
-export async function say(chatId: number, text: string, replyMarkup?: any) {
+export async function say(chatId: number, text: string, replyMarkup?: any, options?: { skipLookup?: boolean }) {
   replyMarkup = styleTelegramReplyMarkup(replyMarkup);
   const context = callbackMessageContext.getStore();
   let trackedMessageId = Number(context?.messageId || 0);
 
   // Reuse the current callback message first. Editing avoids the old
   // select -> delete -> send -> upsert round-trip on every menu tap.
-  if (!trackedMessageId) {
+  if (!trackedMessageId && !options?.skipLookup) {
     try {
       const { data } = await dbAdmin().from("telegram_menu_messages")
         .select("message_id").eq("chat_id", chatId).maybeSingle();
@@ -264,10 +264,14 @@ export async function showAdminPanel(chatId: number, telegramId: number, origin:
   );
 }
 
-export async function showMenu(chatId: number, telegramId: number, from: any = {}, knownUserId?: string, separateMessage = false) {
+export async function showMenu(chatId: number, telegramId: number, from: any = {}, knownUserId?: string, separateMessage = false, options?: { skipLookup?: boolean; profile?: any }) {
   const userId = knownUserId || await telegramUserId(telegramId);
-  const { data: profile, error } = await dbAdmin().from("profiles").select("email,balance,is_admin").eq("id", userId).single();
-  if (error) throw error;
+  let profile = options?.profile;
+  if (!profile) {
+    const { data, error } = await dbAdmin().from("profiles").select("email,balance,is_admin").eq("id", userId).single();
+    if (error) throw error;
+    profile = data;
+  }
   const credits = Math.round(Number(profile.balance || 0));
   const isAdmin = isKazamaAdmin(profile);
   const displayName = [String(from?.first_name || ""), String(from?.last_name || "")].filter(Boolean).join(" ").trim()
@@ -302,6 +306,6 @@ export async function showMenu(chatId: number, telegramId: number, from: any = {
     // controls intact. /start gets a separate menu message below it.
     await telegram("sendMessage", { chat_id: chatId, text: menuText, reply_markup: styleTelegramReplyMarkup(menuMarkup) });
   } else {
-    await say(chatId, menuText, menuMarkup);
+    await say(chatId, menuText, menuMarkup, options?.skipLookup ? { skipLookup: true } : undefined);
   }
 }
