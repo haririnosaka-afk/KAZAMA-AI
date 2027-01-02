@@ -99,7 +99,7 @@ export async function handleTelegramUpdate(req: NextRequest): Promise<NextRespon
                monitor_resume_at:Date.now(),
                ...(Date.now()-monitorStarted>=30*60*1000?{monitor_started_at:Date.now()}: {})
              }).catch(()=>{});
-            await new Promise(resolve=>setTimeout(resolve,15000));
+            await new Promise(resolve=>setTimeout(resolve,5000));
             const secret=String(process.env.TELEGRAM_WEBHOOK_SECRET||"");
             const nextUpdate={callback_query:{id:"kazama-auto-"+crypto.randomUUID(),data:monitorAction,from:callback.from||{},message:{message_id:callbackMessageId,chat:{id:chatId,type:"private"}}}};
             try{
