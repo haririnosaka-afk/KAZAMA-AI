@@ -2375,17 +2375,37 @@ export async function POST(req: NextRequest) {
       // The Telegram flow can outlive a terminal job. Confirm the authoritative
       // database status before reconnecting a progress monitor on /start.
       let activeJobStatus = "";
+      let activeJobNeedsReview = false;
       if (activeFlow?.job_id && ["posbot", "kupe_sml"].includes(String(activeFlow.provider || ""))) {
         const { data: activeJob, error: activeJobError } = await dbAdmin()
-          .from("generation_jobs").select("status").eq("id", String(activeFlow.job_id))
+          .from("generation_jobs").select("status,provider_job_id,provider_task_id,generation_options,created_at").eq("id", String(activeFlow.job_id))
           .eq("user_id", resolvedUserId).eq("provider", String(activeFlow.provider)).maybeSingle();
         if (activeJobError) throw activeJobError;
         activeJobStatus = String(activeJob?.status || "").toLowerCase();
+        if (activeFlow.provider === "kupe_sml" && activeFlow.step === "generating" && activeJob) {
+          const options = activeJob.generation_options && typeof activeJob.generation_options === "object" ? activeJob.generation_options : {};
+          const health = String(options.provider_health_state || "");
+          const hasRemoteId = Boolean(activeJob.provider_job_id || activeJob.provider_task_id);
+          const ageMs = Date.now() - Date.parse(String(activeJob.created_at || ""));
+          activeJobNeedsReview = ["temporarily_unavailable", "stalled", "check_failed"].includes(health) ||
+            (!hasRemoteId && Number.isFinite(ageMs) && ageMs > 5 * 60 * 1000);
+          if (activeJobNeedsReview) {
+            await saveFlow(telegramId, chatId, { ...activeFlow, step: "reconciliation_required", monitor_stopped_reason: "provider_status_unavailable" });
+            const progressMessageId = Number(activeFlow.progress_message_id || 0);
+            if (progressMessageId) await telegram("editMessageText", {
+              chat_id: chatId, message_id: progressMessageId,
+              text: "⚠️ STATUS VIDEO PERLU DIPERIKSA\n\n" + String(activeFlow.model_label || activeFlow.label || "Video") +
+                "\nStatus akhir belum dapat dipastikan. Pemantauan otomatis dihentikan sementara agar progres lama tidak terus ditampilkan. Jangan kirim generate ulang. Tekan Periksa Status untuk pemeriksaan manual.",
+              reply_markup: { inline_keyboard: [[{ text: "🔄 Periksa Status", callback_data: "kupe_check" }], [{ text: "Pilih Model", callback_data: "open_video" }]] }
+            }).catch(() => {});
+          }
+        }
       }
-      // /start is navigation; only genuinely non-terminal database jobs resume monitoring.
+      // /start is navigation; only genuinely active, verified jobs resume monitoring.
       const generationStillRunning = Boolean(
         activeFlow &&
         ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
+        !activeJobNeedsReview &&
         activeFlow.step === "generating" &&
         activeFlow.job_id &&
         ["queued", "pending", "submitted", "processing", "running", "submission_unknown"].includes(activeJobStatus)
