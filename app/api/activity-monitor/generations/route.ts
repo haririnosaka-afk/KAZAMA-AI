@@ -182,6 +182,15 @@ export async function POST(request: NextRequest) {
               }
               continue;
             }
+            const recoveryAttempts = Number(options.submission_recovery_attempts || 0);
+            if (recoveryAttempts >= 3) {
+              if (options.submission_recovery_exhausted !== true) {
+                const checkedAt = new Date().toISOString();
+                await db.from("generation_jobs").update({ generation_options: { ...options, submission_recovery_exhausted: true, submission_recovery_exhausted_at: checkedAt }, updated_at: checkedAt }).eq("id", job.id).eq("status", "submission_unknown");
+              }
+              deferred++;
+              continue;
+            }
             const lastAttempt = Date.parse(String(options.submission_recovery_last_attempt_at || ""));
             if (key && payload && idem && (!Number.isFinite(lastAttempt) || Date.now() - lastAttempt >= 5 * 60 * 1000)) {
               const attemptedAt = new Date().toISOString();
