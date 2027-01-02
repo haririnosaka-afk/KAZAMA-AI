@@ -220,7 +220,7 @@ export async function GET(req:NextRequest){
    await cleanupPosbotReferences(db,job.reference_files);
    return NextResponse.json({ok:true,job:{id:job.id,status:"failed",progress:99,error:reason}});
   }
-  let newOptions:any={...options,progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status,...(done&&!url&&!options.provider_completed_at?{provider_completed_at:new Date(now).toISOString()}: {})};
+  let newOptions:any={...options,provider_health_state:"healthy",provider_health_checked_at:new Date(now).toISOString(),progress:nextProgress,progress_updated_at:new Date(now).toISOString(),progress_source:providerPct===null?"estimated":"provider",last_provider_status:status,...(done&&!url&&!options.provider_completed_at?{provider_completed_at:new Date(now).toISOString()}: {})};
   let storedResultUrl:string|null=null;
   let completedInSyln=false;
   if(reportedDone){
