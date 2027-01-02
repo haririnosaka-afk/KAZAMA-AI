@@ -418,7 +418,7 @@ export async function POST(req: NextRequest) {
         const rejected = ["rejected", "failed", "error"].includes(receiptStatus);
         if (rejected && ["not_charged", "refunded"].includes(billing)) throw Object.assign(new Error("Permintaan ditolak sebelum diproses."), { status: 400, reason: "request_rejected" });
         await db.from("generation_jobs").update({ status: "submission_unknown", generation_options: { ...requestOptions, unified_receipt_status: receiptStatus, unified_next_action: String(result?.next_action || "") }, error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
-        return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+        return NextResponse.json({ ok: true, job_id: job.id, status: "submission_unknown", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
       }
       await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: ["accepted", "queued"].includes(receiptStatus) ? "queued" : "processing", generation_options: { ...requestOptions, unified_receipt_status: receiptStatus }, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
@@ -435,7 +435,7 @@ export async function POST(req: NextRequest) {
           const stillUncertain = isUncertainSubmissionError(secondError);
           if (stillUncertain) {
             await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
-            return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+            return NextResponse.json({ ok: true, job_id: job.id, status: "submission_unknown", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
           }
           throw secondError;
         }
@@ -445,7 +445,7 @@ export async function POST(req: NextRequest) {
     console.info("[KAZAMA] submission response received", { model: model.id, jobId: job.id, hasRemoteId: Boolean(remoteId) });
     if (!remoteId) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
-      return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+      return NextResponse.json({ ok: true, job_id: job.id, status: "submission_unknown", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
     }
     await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id);
     return NextResponse.json({ ok: true, job_id: job.id, status: "processing", price_idr: customerPrice }, { status: 201 });
@@ -455,7 +455,7 @@ export async function POST(req: NextRequest) {
     const uncertain = isUncertainSubmissionError(error);
     if (uncertain) {
       await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
-      return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+      return NextResponse.json({ ok: true, job_id: job.id, status: "submission_unknown", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
     }
     if (charged && reference) {
       const { error: refundError } = await db.rpc("refund_rupiah", { p_user_id: user.id, p_reference_id: reference, p_reason: "Pengembalian biaya generate video" });
@@ -589,10 +589,10 @@ export async function GET(req: NextRequest) {
       remoteId = providerJobId(replay);
       if (remoteId) await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id);
     } catch {
-      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true } });
     }
   }
-  if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+  if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true } });
 
   try {
     const remote = await providerRequest("/status/" + encodeURIComponent(remoteId), {}, 25000);
