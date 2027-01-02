@@ -1295,6 +1295,10 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok){await sayVideoGenerator(chatId,"Status video belum dapat diperbarui. Pekerjaan tetap tersimpan; silakan periksa kembali.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
   const job=state.job||{};
+  if(job.status==="failed"){
+   await saveFlow(telegramId,chatId,null);
+   await sayVideoGenerator(chatId,customerSafeTelegramError(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
+  }
   if(job.service_issue){
    const progressMessageId=Number(flow.progress_message_id||0);
    if(progressMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"⚠️ LAYANAN VIDEO SEDANG TERGANGGU\n\n"+String(m?.label||"Video")+"\n"+String(job.status_message||"Pemeriksaan layanan sedang tertunda. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.")+"\n\nJangan mengirim generate ulang. Tekan Periksa Status untuk pemeriksaan berikutnya.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]}}).catch(()=>{});
@@ -1342,10 +1346,6 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
     await sayVideoGenerator(chatId,"VIDEO SELESAI · 100%\nRender berhasil. Pengiriman hasil sedang dicoba kembali; jangan mulai render baru. Tekan Periksa Status jika pesan hasil belum muncul.",{inline_keyboard:[[{text:"🔄 Coba Kirim Hasil",callback_data:"kupe_check"}],[{text:"Buka Riwayat",callback_data:"kupe_history"}]]});
    }
    return;
-  }
-  if(job.status==="failed"){
-   await saveFlow(telegramId,chatId,null);
-   await sayVideoGenerator(chatId,customerSafeTelegramError(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
   }
   const pct=Math.max(Number(flow.last_progress||1),Math.max(1,Math.min(99,Number(job.progress)||1)));
   const progressMessageId=Number(flow.progress_message_id||0);
