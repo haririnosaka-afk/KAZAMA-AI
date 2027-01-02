@@ -455,7 +455,7 @@ export async function POST(request: NextRequest) {
     // to bound runtime and avoid re-polling or re-submitting paid generations.
     const { data: persistenceJobs, error: persistenceQueryError } = await db.from("generation_jobs")
       .select("id,user_id,provider,provider_job_id,provider_task_id,status,result_url,model,source,reference_files,generation_options")
-      .in("provider", ["kupe_sml", "posbot", "universeai", "seedanceoflegends"])
+      .in("provider", ["kupe_sml", "posbot"])
       .eq("status", "succeeded")
       .is("generation_options->>syln_result_path", null)
       .or("generation_options->>provider_result_url.not.is.null,result_url.not.is.null")
