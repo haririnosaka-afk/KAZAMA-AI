@@ -22,8 +22,8 @@ function dbAdmin() {
 
 function remoteTaskId(value: any): string {
   const candidates = [
-    value?.job_id, value?.task_id, value?.id,
-    value?.data?.job_id, value?.data?.task_id, value?.data?.id,
+    value?.job_id, value?.task_id, value?.taskId,
+    value?.data?.job_id, value?.data?.task_id, value?.data?.taskId,
     value?.job?.job_id, value?.job?.task_id, value?.task?.job_id, value?.task?.task_id
   ];
   return String(candidates.find((item) => typeof item === "string" && item.trim()) || "").trim();
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
     if (returnedTaskId && returnedTaskId !== taskId) return NextResponse.json({ ok: false, error: "ID proses tidak cocok dengan respons provider." }, { status: 409 });
     const done = ["completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
     const failed = ["failed", "error", "cancelled", "canceled", "rejected"].includes(status);
-    const known = ["queued", "pending", "submitted", "processing", "running", "completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
+    const known = ["queued", "pending", "submitted", "accepted", "created", "waiting", "processing", "in_progress", "running", "completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
     if (failed) return NextResponse.json({ ok: true, status: "provider_failed" }, { status: 200 });
     if (!known) return NextResponse.json({ ok: false, error: "Status dari provider belum dapat diverifikasi." }, { status: 409 });
 
