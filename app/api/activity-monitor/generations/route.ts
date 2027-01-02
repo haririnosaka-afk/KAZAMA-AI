@@ -193,19 +193,21 @@ export async function POST(request: NextRequest) {
               // accepted the original submission. Never refund or mark the job
               // failed from this heuristic; require an explicit provider-side
               // absence confirmation through the admin reconciliation flow.
-              const checkedAt = new Date().toISOString();
-              await db.from("generation_jobs").update({
-                generation_options: {
-                  ...options,
-                  submission_recovery_exhausted: true,
-                  submission_recovery_exhausted_at: checkedAt,
-                  submission_recovery_block_reason: "expired_input_is_not_proof_of_provider_absence",
-                  submission_reconciliation: "manual_provider_confirmation_required",
-                  provider_health_state: "needs_reconciliation",
-                  provider_health_checked_at: checkedAt
-                },
-                updated_at: checkedAt
-              }).eq("id", job.id).eq("status", "submission_unknown");
+              if (options.submission_recovery_block_reason !== "expired_input_is_not_proof_of_provider_absence") {
+                const checkedAt = new Date().toISOString();
+                await db.from("generation_jobs").update({
+                  generation_options: {
+                    ...options,
+                    submission_recovery_exhausted: true,
+                    submission_recovery_exhausted_at: checkedAt,
+                    submission_recovery_block_reason: "expired_input_is_not_proof_of_provider_absence",
+                    submission_reconciliation: "manual_provider_confirmation_required",
+                    provider_health_state: "needs_reconciliation",
+                    provider_health_checked_at: checkedAt
+                  },
+                  updated_at: checkedAt
+                }).eq("id", job.id).eq("status", "submission_unknown");
+              }
               deferred++;
               continue;
             }
