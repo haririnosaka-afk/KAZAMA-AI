@@ -1282,7 +1282,7 @@ async function sendKupeResultLink(chatId:number,origin:string,jobId:string,userI
 }
 async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:string){
  const flow=await readFlow(telegramId);
- if(!flow||flow.provider!=="kupe_sml"||flow.step!=="generating"||!flow.job_id){
+ if(!flow||flow.provider!=="kupe_sml"||!["generating","reconciliation_required"].includes(String(flow.step||""))||!flow.job_id){
   await sayVideoGenerator(chatId,"Belum ada pekerjaan video aktif untuk diperiksa.",{inline_keyboard:[[{text:"Pilih Model",callback_data:"open_video"}]]});return;
  }
  const m=getCreatorModel(String(flow.model_id||""));
@@ -1298,6 +1298,14 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   if(job.status==="failed"){
    await saveFlow(telegramId,chatId,null);
    await sayVideoGenerator(chatId,customerSafeTelegramError(job.error||"Video belum berhasil diproses."),{inline_keyboard:[[{text:"Pilih Model Lagi",callback_data:"open_video"}]]});return;
+  }
+  if(job.pending_confirmation&&job.service_issue){
+   // Stop the automatic monitor chain for an ambiguous submission that needs
+   // admin reconciliation. Manual checks remain read-only and can still resolve it.
+   if(flow.step!=="reconciliation_required")await saveFlow(telegramId,chatId,{...flow,step:"reconciliation_required",monitor_stopped_reason:"submission_needs_admin_review"});
+   const progressMessageId=Number(flow.progress_message_id||0);
+   if(progressMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"⚠️ PERMINTAAN VIDEO PERLU PEMERIKSAAN ADMIN\n\n"+String(m?.label||"Video")+"\n"+String(job.status_message||"Permintaan belum dapat dikonfirmasi. Admin perlu memeriksa statusnya.")+"\n\nJangan mengirim generate ulang. Pemeriksaan otomatis dihentikan agar tidak mengulang permintaan. Tekan Periksa Status untuk mengecek pembaruan.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]}}).catch(()=>{});
+   return;
   }
   if(job.service_issue){
    const progressMessageId=Number(flow.progress_message_id||0);
