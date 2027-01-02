@@ -109,6 +109,9 @@ export function monitoringEventMessage(
 
     const statusMessages: Record<string, [string, string]> = {
       queued: ["🆕 Generate Video Dimulai", "Menunggu proses"],
+      pending: ["🕓 Generate Video Menunggu", "Menunggu konfirmasi"],
+      submission_unknown: ["⚠️ Pengiriman Perlu Rekonsiliasi", "Pengiriman belum terkonfirmasi; perlu pemeriksaan admin"],
+      running: ["⏳ Video Sedang Diproses", "Sedang diproses"],
       submitted: ["📨 Permintaan Generate Diterima", "Permintaan diterima"],
       processing: ["⏳ Video Sedang Diproses", "Sedang diproses"],
       failed: ["❌ Generate Video Gagal", "Gagal"],
