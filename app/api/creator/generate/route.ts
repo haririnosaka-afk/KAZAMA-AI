@@ -497,7 +497,9 @@ export async function GET(req: NextRequest) {
       const issue = options.provider_health_state === "temporarily_unavailable";
       return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), pending_confirmation: !remoteId, service_issue: issue, ...(issue ? { status_message: PROVIDER_ISSUE_TEXT } : {}) } });
     }
-    await db.from("generation_jobs").update({ generation_options: { ...options, sml_last_status_check_at: new Date().toISOString() } }).eq("id", job.id).eq("user_id", user.id);
+    const checkedAt = new Date().toISOString();
+    Object.assign(options, { sml_last_status_check_at: checkedAt });
+    await db.from("generation_jobs").update({ generation_options: { ...options, sml_last_status_check_at: checkedAt } }).eq("id", job.id).eq("user_id", user.id);
   }
   if (options.transport === "unified") {
     try {
