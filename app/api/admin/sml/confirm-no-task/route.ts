@@ -35,35 +35,41 @@ export async function POST(request: NextRequest) {
     .eq("id", jobId).maybeSingle();
   if (readError) return NextResponse.json({ ok: false, error: "Data tugas belum dapat diperiksa." }, { status: 503 });
   if (!job) return NextResponse.json({ ok: false, error: "Tugas tidak ditemukan." }, { status: 404 });
-  if (job.provider !== "kupe_sml" || job.status !== "submission_unknown" ||
+  const options = job.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options)
+    ? job.generation_options : {};
+  const alreadyConfirmed = job.status === "failed" &&
+    options.submission_reconciliation === "provider_absence_confirmed_by_admin" &&
+    options.provider_absence_confirmed === true;
+  if (job.provider !== "kupe_sml" ||
+      (!alreadyConfirmed && job.status !== "submission_unknown") ||
       job.provider_job_id || job.provider_task_id || job.result_url) {
     return NextResponse.json({ ok: false, error: "Tugas tidak memenuhi syarat konfirmasi manual. Periksa status dan ID proses terlebih dahulu." }, { status: 409 });
   }
 
   const now = new Date().toISOString();
-  const options = job.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options)
-    ? job.generation_options : {};
-  const nextOptions = {
-    ...options,
-    submission_reconciliation: "provider_absence_confirmed_by_admin",
-    provider_absence_confirmed: true,
-    provider_absence_confirmed_at: now,
-    provider_absence_confirmed_by: authData.user.id,
-    submission_recovery_exhausted: true,
-    submission_recovery_exhausted_at: now,
-    submission_recovery_block_reason: "provider_confirmed_no_task",
-    provider_health_state: "provider_task_not_found"
-  };
-  const { data: updated, error: updateError } = await db.from("generation_jobs").update({
-    status: "failed",
-    error_message: "Video tidak berhasil diproses karena tugas tidak ditemukan saat pemeriksaan manual.",
-    generation_options: nextOptions,
-    updated_at: now
-  }).eq("id", job.id).eq("status", "submission_unknown")
-    .is("provider_job_id", null).is("provider_task_id", null).is("result_url", null)
-    .select("id").maybeSingle();
-  if (updateError) return NextResponse.json({ ok: false, error: "Status tugas belum berhasil diperbarui." }, { status: 503 });
-  if (!updated?.id) return NextResponse.json({ ok: false, error: "Status tugas berubah. Muat ulang Monitoring dan periksa kembali." }, { status: 409 });
+  if (!alreadyConfirmed) {
+    const nextOptions = {
+      ...options,
+      submission_reconciliation: "provider_absence_confirmed_by_admin",
+      provider_absence_confirmed: true,
+      provider_absence_confirmed_at: now,
+      provider_absence_confirmed_by: authData.user.id,
+      submission_recovery_exhausted: true,
+      submission_recovery_exhausted_at: now,
+      submission_recovery_block_reason: "provider_confirmed_no_task",
+      provider_health_state: "provider_task_not_found"
+    };
+    const { data: updated, error: updateError } = await db.from("generation_jobs").update({
+      status: "failed",
+      error_message: "Video tidak berhasil diproses karena tugas tidak ditemukan saat pemeriksaan manual.",
+      generation_options: nextOptions,
+      updated_at: now
+    }).eq("id", job.id).eq("status", "submission_unknown")
+      .is("provider_job_id", null).is("provider_task_id", null).is("result_url", null)
+      .select("id").maybeSingle();
+    if (updateError) return NextResponse.json({ ok: false, error: "Status tugas belum berhasil diperbarui." }, { status: 503 });
+    if (!updated?.id) return NextResponse.json({ ok: false, error: "Status tugas berubah. Muat ulang Monitoring dan periksa kembali." }, { status: 409 });
+  }
 
   const title = "Video gagal diproses";
   const message = "Video " + String(job.model || "KAZAMA AI") + " belum berhasil diproses. Silakan periksa riwayat aktivitas. ID riwayat: " + job.id;
