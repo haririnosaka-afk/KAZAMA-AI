@@ -196,8 +196,16 @@ export async function POST(request: NextRequest) {
           }
           if (!resolvedRemoteId) { deferred++; continue; }
           remote = await poll(resolvedRemoteId, key);
-          const status = String(remote?.status || remote?.data?.status || "processing").toLowerCase();
+          const rawStatus = String(remote?.status || remote?.data?.status || "").toLowerCase();
+          const status = rawStatus || "unknown";
           url = outputUrl(remote);
+          if (["maintenance", "maintaining", "unavailable", "offline", "paused", "overloaded"].includes(status) ||
+              (!DONE.has(status) && !FAILED.has(status) && !["queued", "pending", "submitted", "accepted", "processing", "running", "in_progress", "in-progress"].includes(status))) {
+            const checkedAt = new Date().toISOString();
+            await db.from("generation_jobs").update({ generation_options: { ...options, provider_health_state: "temporarily_unavailable", provider_health_checked_at: checkedAt, last_provider_status: status }, updated_at: checkedAt }).eq("id", job.id).eq("status", job.status);
+            deferred++;
+            continue;
+          }
           if (FAILED.has(status)) {
             const { data: updated, error: updateError } = await db.from("generation_jobs")
               .update({ status: "failed", error_message: safeFailure(remote), updated_at: new Date().toISOString() })
@@ -246,7 +254,7 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (jobError) {
-        const nextOptions = { ...options, persistence_last_error: safePersistenceError(jobError), ...persistenceRetry(options, Date.now(), jobError) };
+        const nextOptions = { ...options, provider_health_state: "temporarily_unavailable", provider_health_checked_at: new Date().toISOString(), provider_health_error_count: Number(options.provider_health_error_count || 0) + 1, persistence_last_error: safePersistenceError(jobError), ...persistenceRetry(options, Date.now(), jobError) };
         try {
           await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
         } catch {
@@ -387,12 +395,20 @@ export async function POST(request: NextRequest) {
           });
           const remote = await response.json().catch(() => ({}));
           if (!response.ok || remote?.ok === false || remote?.success === false) {
-            const retryOptions = { ...options, persistence_last_error: "Status layanan belum dapat diperiksa.", ...persistenceRetry(options) };
+            const retryOptions = { ...options, provider_health_state: "temporarily_unavailable", provider_health_checked_at: now, provider_health_error_count: Number(options.provider_health_error_count || 0) + 1, persistence_last_error: "Status layanan belum dapat diperiksa.", ...persistenceRetry(options) };
             await db.from("generation_jobs").update({ generation_options: retryOptions, updated_at: now }).eq("id", job.id).eq("status", job.status);
             deferred++; continue;
           }
-          const status = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || remote?.task?.status || "processing").toLowerCase();
+          const rawStatus = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || remote?.task?.status || "").toLowerCase();
+          const status = rawStatus || "unknown";
           url = posbotOutputUrl(remote);
+          if (["maintenance", "maintaining", "unavailable", "offline", "paused", "overloaded"].includes(status) ||
+              (!["completed", "complete", "done", "success", "succeeded", "finished", "failed", "error", "cancelled", "canceled", "rejected", "blocked", "queued", "pending", "submitted", "accepted", "processing", "running", "in_progress", "in-progress"].includes(status))) {
+            const checkedAt = new Date().toISOString();
+            await db.from("generation_jobs").update({ generation_options: { ...options, provider_health_state: "temporarily_unavailable", provider_health_checked_at: checkedAt, last_provider_status: status }, updated_at: checkedAt }).eq("id", job.id).eq("status", job.status);
+            deferred++;
+            continue;
+          }
           if (["failed", "error", "cancelled", "canceled", "rejected", "blocked"].includes(status)) {
             const { data: transitioned, error: transitionError } = await db.from("generation_jobs")
               .update({ status: "failed", error_message: "Video belum berhasil diproses. Jika saldo terpotong, pengembalian diproses otomatis.", generation_options: { ...options, last_provider_status: status, progress: 99 }, updated_at: new Date().toISOString() })
@@ -439,7 +455,7 @@ export async function POST(request: NextRequest) {
           completed++;
         }
       } catch (posbotJobError) {
-        const nextOptions = { ...options, persistence_last_error: safePersistenceError(posbotJobError), ...persistenceRetry(options, Date.now(), posbotJobError) };
+        const nextOptions = { ...options, provider_health_state: "temporarily_unavailable", provider_health_checked_at: new Date().toISOString(), provider_health_error_count: Number(options.provider_health_error_count || 0) + 1, persistence_last_error: safePersistenceError(posbotJobError), ...persistenceRetry(options, Date.now(), posbotJobError) };
         try { await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("status", job.status); } catch { /* best-effort diagnostic update */ }
         console.error("[KAZAMA] POSBOT background monitor deferred", {
           jobId: job.id,
