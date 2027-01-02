@@ -541,6 +541,10 @@ export async function POST(request: NextRequest) {
     const recoveryJob = (persistenceJobs || []).find((candidate: any) => {
       const options = candidate.generation_options || {};
       if (options.persistence_terminal === true) {
+        // Older terminal jobs may have been marked "canonical_object_not_found"
+        // before provider refresh was attempted. Revisit those once under the
+        // refreshed-provider recovery path instead of waiting a full day.
+        if (options.syln_canonical_probe_error === "canonical_object_not_found") return true;
         const lastProbe = Date.parse(String(options.syln_canonical_probe_at || ""));
         return !Number.isFinite(lastProbe) || lastProbe <= recoveryNow - 24 * 60 * 60 * 1000;
       }
