@@ -445,8 +445,10 @@ export async function POST(request: NextRequest) {
         }
         let saved: any;
         try {
-          saved = options.syln_result_path
-            ? { path: options.syln_result_path, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
+          const existingPath = String(options.syln_result_path || "");
+          const existingReadable = existingPath ? await verifySylnVideoObject(existingPath) : false;
+          saved = existingReadable
+            ? { path: existingPath, contentType: options.syln_result_content_type || "video/mp4", size: options.syln_result_size || 0 }
             : await storeRemoteVideoInSyln(String(job.id), url);
         } catch (storageError) {
           const nextOptions = { ...options, provider_result_url: url, persistence_last_error: safePersistenceError(storageError), ...persistenceRetry(options, Date.now(), storageError), progress: 99, progress_source: "provider" };
