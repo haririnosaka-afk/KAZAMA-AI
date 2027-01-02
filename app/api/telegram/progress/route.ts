@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { deliverTelegramVideo } from "@/lib/telegram-video-delivery";
 import { cleanupProviderInputFiles } from "@/lib/provider-input-storage";
 import { fetchWithRetry } from "@/lib/universal-provider-engine";
+import { storeRemoteVideoInSyln, verifySylnVideoObject } from "@/lib/video-result-storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -78,10 +79,59 @@ export async function GET(req:NextRequest) {
     const url=resultUrl(remote);
     if(DONE.includes(state)&&url) {
       const now=new Date().toISOString();
-      options={...options,provider_result_url:url,result_storage_path:null,_kazama_web_ready_at:now,progress:100,progress_source:"provider",provider_completed_at:now};
-      const {error:saveError}=await db.from("generation_jobs").update({status:"succeeded",result_url:url,error_message:null,generation_options:options,updated_at:now}).eq("id",job.id).eq("user_id",job.user_id);
-      if(saveError) continue;
-      const completedJob={...job,status:"succeeded",result_url:url,generation_options:options};
+      const existingPath=String(options.syln_result_path||options.result_storage_path||"");
+      let saved:{path:string;contentType:string;size:number};
+      try {
+        const existingReadable=existingPath?await verifySylnVideoObject(existingPath):false;
+        saved=existingReadable
+          ? {path:existingPath,contentType:String(options.syln_result_content_type||"video/mp4"),size:Number(options.syln_result_size||0)}
+          : await storeRemoteVideoInSyln(job.id,url);
+      } catch(storageError) {
+        const pendingOptions={
+          ...options,
+          provider_result_url:url,
+          provider_completed_at:options.provider_completed_at||now,
+          result_persistence_pending:true,
+          result_persistence_last_error:storageError instanceof Error?storageError.name:"StorageError",
+          result_persistence_retry_at:new Date(Date.now()+60_000).toISOString(),
+          progress:99,
+          progress_source:"background_monitor",
+          last_provider_status:state
+        };
+        const {error:pendingError}=await db.from("generation_jobs").update({
+          status:"processing",
+          result_url:null,
+          error_message:null,
+          generation_options:pendingOptions,
+          updated_at:now
+        }).eq("id",job.id).eq("user_id",job.user_id).in("status",["queued","pending","submitted","processing","running"]);
+        if(pendingError) console.error("[KAZAMA] Telegram result persistence retry could not be saved.",{errorName:pendingError.name||"DatabaseError"});
+        continue;
+      }
+      const storedOptions={
+        ...options,
+        provider_result_url:url,
+        syln_result_path:saved.path,
+        syln_result_content_type:saved.contentType,
+        syln_result_size:saved.size,
+        _kazama_syln_saved_at:now,
+        _kazama_web_ready_at:now,
+        result_persistence_pending:false,
+        result_persistence_retry_at:null,
+        progress:100,
+        progress_source:"provider",
+        provider_completed_at:options.provider_completed_at||now,
+        last_provider_status:state
+      };
+      const {data:completed,error:saveError}=await db.from("generation_jobs").update({
+        status:"succeeded",
+        result_url:url,
+        error_message:null,
+        generation_options:storedOptions,
+        updated_at:now
+      }).eq("id",job.id).eq("user_id",job.user_id).in("status",["queued","pending","submitted","processing","running"]).select("id").maybeSingle();
+      if(saveError||!completed?.id) continue;
+      const completedJob={...job,status:"succeeded",result_url:url,generation_options:storedOptions};
       const sent=await deliverTelegramVideo(db,completedJob,url);
       if(sent) delivered++;
       await cleanupProviderInputFiles(db,job.reference_files);
