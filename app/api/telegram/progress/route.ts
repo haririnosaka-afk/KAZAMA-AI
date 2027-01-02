@@ -234,7 +234,7 @@ export async function GET(req:NextRequest) {
         } else {
           message="⏳ "+String(job.model||"KAZAMA AI")+"\\nPengiriman sedang diverifikasi. Jangan mengirim permintaan generate ulang. Status akan diperbarui otomatis setelah ada konfirmasi.";
         }
-       else {
+      } else {
         const progress=Math.max(1,Math.min(99,Number(options.progress)||10));
         message="🎬 PROGRES VIDEO KAZAMA AI\\n\\n"+String(job.model||"Video")+
           "\\nStatus: "+(progress>=99?"Menunggu hasil video...":"Sedang dibuat")+
