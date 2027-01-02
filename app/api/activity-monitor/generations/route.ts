@@ -182,6 +182,26 @@ export async function POST(request: NextRequest) {
               }
               continue;
             }
+            // A client-supplied Idempotency-Key header is not proof that the
+            // provider guarantees deduplication. Do not replay an ambiguous
+            // render POST until the provider's idempotency contract is verified.
+            // Keep the job intact for admin reconciliation instead.
+            if (options.provider_idempotency_confirmed !== true) {
+              if (options.submission_recovery_exhausted !== true) {
+                const checkedAt = new Date().toISOString();
+                await db.from("generation_jobs").update({
+                  generation_options: {
+                    ...options,
+                    submission_recovery_exhausted: true,
+                    submission_recovery_exhausted_at: checkedAt,
+                    submission_recovery_block_reason: "provider_idempotency_contract_unverified"
+                  },
+                  updated_at: checkedAt
+                }).eq("id", job.id).eq("status", "submission_unknown");
+              }
+              deferred++;
+              continue;
+            }
             const recoveryAttempts = Number(options.submission_recovery_attempts || 0);
             if (recoveryAttempts >= 3) {
               if (options.submission_recovery_exhausted !== true) {
