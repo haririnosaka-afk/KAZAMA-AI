@@ -2159,7 +2159,7 @@ export async function POST(req: NextRequest) {
         ? isTelegramAdmin(callbackTelegramId)
         : action === "check_group" ? Promise.resolve(true)
         : (action === "kupe_check" || action === "pb_check")
-          ? readFlow(callbackTelegramId).then(active => active?.step === "generating" && !!active?.job_id ? true : isRequiredGroupMember(callbackTelegramId))
+          ? readFlow(callbackTelegramId).then(active => ["generating","reconciliation_required"].includes(String(active?.step||"")) && !!active?.job_id ? true : isRequiredGroupMember(callbackTelegramId))
           : isRequiredGroupMember(callbackTelegramId);
       const [, currentFlow, hasAccess] = await Promise.all([callbackAckPromise, flowValidationPromise, accessCheckPromise]);
       if (needsPosbotFlowValidation && (!currentFlow || currentFlow.provider !== "posbot")) {
@@ -2381,12 +2381,12 @@ export async function POST(req: NextRequest) {
       const hasGroupAccess = (generationStillRunning || Boolean(
         activeFlow &&
         ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
-        ["refs", "prompt", "confirm", "submitting", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos"].includes(String(activeFlow.step || ""))
+        ["refs", "prompt", "confirm", "submitting", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos", "reconciliation_required"].includes(String(activeFlow.step || ""))
       )) ? true : await isRequiredGroupMember(telegramId);
       const keepActiveGeneratorSession = Boolean(
         activeFlow &&
         ["posbot", "kupe_sml"].includes(String(activeFlow.provider || "")) &&
-        ["refs", "prompt", "confirm", "submitting", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos"].includes(String(activeFlow.step || ""))
+        ["refs", "prompt", "confirm", "submitting", "mode", "ratio", "duration", "fps", "motion_image", "motion_video", "upscale_video", "videos", "reconciliation_required"].includes(String(activeFlow.step || ""))
       );
       if (!generationStillRunning && !keepActiveGeneratorSession) {
         await saveFlow(telegramId, chatId, null);
