@@ -25,18 +25,34 @@ export async function requiredGroupConfig() {
   return requiredGroupConfigCache.data;
 }
 const groupMembershipCache = new Map<string, { isMember: boolean; expiresAt: number }>();
+const groupAdminBypassCache = new Map<number, { isAdmin: boolean; expiresAt: number }>();
+async function isAdminForGroupBypass(telegramId: number) {
+  const cached = groupAdminBypassCache.get(telegramId);
+  if (cached && cached.expiresAt > Date.now()) return cached.isAdmin;
+  let isAdmin = false;
+  try {
+    isAdmin = await isTelegramAdmin(telegramId);
+  } catch {
+    isAdmin = false;
+  }
+  groupAdminBypassCache.set(telegramId, { isAdmin, expiresAt: Date.now() + 5 * 60_000 });
+  return isAdmin;
+}
 export async function isRequiredGroupMember(telegramId: number, forceRefresh = false) {
   const config = await requiredGroupConfig();
   const groupId = Number(config?.required_group_chat_id || 0);
   if (!groupId) return true;
   const cacheKey = String(groupId) + ":" + String(telegramId);
   const cached = groupMembershipCache.get(cacheKey);
+  if (!forceRefresh && cached && cached.expiresAt > Date.now() && cached.isMember) return true;
+  // Admins never need to join the required group.
+  if (await isAdminForGroupBypass(telegramId)) return true;
   if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached.isMember;
   try {
     const result = await telegram("getChatMember", { chat_id: groupId, user_id: telegramId });
     const member = result.result || {};
     const isMember = ["creator", "administrator", "member"].includes(String(member.status || "")) || (String(member.status || "") === "restricted" && member.is_member === true);
-    groupMembershipCache.set(cacheKey, { isMember, expiresAt: Date.now() + (isMember ? 60_000 : 10_000) });
+    groupMembershipCache.set(cacheKey, { isMember, expiresAt: Date.now() + (isMember ? 10 * 60_000 : 30_000) });
     return isMember;
   } catch (error) { console.error("[KAZAMA TELEGRAM] group membership check failed.", { errorName: error instanceof Error ? error.name : "UnknownError" }); return false; }
 }
