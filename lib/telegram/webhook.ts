@@ -10,9 +10,17 @@ import { bindActivityTopic, bindMonitoringGroup } from "./group-binding";
 export async function handleTelegramUpdate(req: NextRequest): Promise<NextResponse> {
   let chatId = 0;
   let telegramId = 0;
+  const updateStartedAt = Date.now();
   try {
     const update = await req.json();
     const updateId = Number(update?.update_id || 0);
+    // Clear the Telegram button spinner right away, before the dedupe database write.
+    const earlyCallback = update?.callback_query;
+    const earlyCallbackAckPromise = earlyCallback && Number(earlyCallback.message?.chat?.id || 0) && Number(earlyCallback.from?.id || 0) && !String(earlyCallback.id || "").startsWith("kazama-auto-")
+      ? telegram("answerCallbackQuery", { callback_query_id: earlyCallback.id }).catch(error => {
+          console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing.", { errorName: error instanceof Error ? error.name : "UnknownError" });
+        })
+      : Promise.resolve();
     if (Number.isSafeInteger(updateId) && updateId > 0) {
       const { error: dedupeError } = await dbAdmin()
         .from("telegram_webhook_updates")
@@ -42,11 +50,7 @@ export async function handleTelegramUpdate(req: NextRequest): Promise<NextRespon
       // Acknowledge the tap while independent account/flow authorization checks run.
       // This removes avoidable serial Telegram + database round trips without skipping checks.
       const isAutomaticCallback = String(callback.id || "").startsWith("kazama-auto-");
-      const callbackAckPromise = isAutomaticCallback
-        ? Promise.resolve()
-        : telegram("answerCallbackQuery", { callback_query_id: callback.id }).catch(error => {
-            console.warn("[KAZAMA TELEGRAM] callback acknowledgement failed; continuing.", { errorName: error instanceof Error ? error.name : "UnknownError" });
-          });
+      const callbackAckPromise = isAutomaticCallback ? Promise.resolve() : earlyCallbackAckPromise;
       if (!chatId || !callbackTelegramId) {
         await callbackAckPromise;
         return NextResponse.json({ ok: true });
@@ -113,7 +117,7 @@ export async function handleTelegramUpdate(req: NextRequest): Promise<NextRespon
         // to send its replacement message. say() removes it only when a reply is ready.
         await callbackMessageContext.run({ messageId: callbackMessageId }, () => handleCallback(chatId, callbackTelegramId, origin, action, callback.from || {}));
       }
-      console.info("[KAZAMA TELEGRAM] callback processed", { action: String(callback.data || "") });
+      console.info("[KAZAMA TELEGRAM] callback processed", { action: String(callback.data || ""), elapsedMs: Date.now() - updateStartedAt });
       return NextResponse.json({ ok: true });
     }
 

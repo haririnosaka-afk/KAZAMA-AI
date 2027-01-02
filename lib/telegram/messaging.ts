@@ -185,7 +185,7 @@ export async function showAffiliateSection(chatId: number, telegramId: number, o
   ]});
 }
 export async function showCredits(chatId: number, telegramId: number) {
-  const account = await telegramAccount(telegramId);
+  const [account, pendingGenerator] = await Promise.all([telegramAccount(telegramId), readFlow(telegramId)]);
   const packages = [
     ["STARTER", 10000, 10570], ["PRO", 25000, 25760], ["PLUS", 50000, 50370],
     ["CREATOR · PALING LARIS", 100000, 100250], ["STUDIO", 200000, 200200],
@@ -195,7 +195,6 @@ export async function showCredits(chatId: number, telegramId: number) {
   for (let i = 0; i < packages.length; i += 2) {
     rows.push(packages.slice(i, i + 2).map(([name, credits], offset) => ({ text: String(name).replace(" · PALING LARIS", "") + " · Rp" + Number(credits).toLocaleString("id-ID"), callback_data: "topup_pkg:" + (i + offset) })));
   }
-  const pendingGenerator = await readFlow(telegramId);
   if (pendingGenerator?.provider === "posbot" && pendingGenerator.step === "confirm") rows.push([{ text: "↩️ Lanjutkan Buat Video", callback_data: "pb_check_balance" }]);
   rows.push([{ text: "🆘 Bantuan Pembayaran", callback_data: "support_category:payment_issue" }, { text: "↩️ Menu Utama", callback_data: "open_menu" }]);
   await say(chatId,

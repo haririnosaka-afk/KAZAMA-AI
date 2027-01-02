@@ -105,7 +105,7 @@ export async function ensureTelegramAccount(telegramUserId: number, from: any, c
   if (nativeResult.error) throw nativeResult.error;
   const existingUserId = String(linkedResult.data?.user_id || nativeResult.data?.user_id || "");
   if (existingUserId) {
-    telegramUserCache.set(telegramUserId, { userId: existingUserId, expiresAt: Date.now() + 5 * 60_000 });
+    telegramUserCache.set(telegramUserId, { userId: existingUserId, expiresAt: Date.now() + 60_000 });
     if (displayName) void db.from("profiles").update({ display_name: displayName })
       .eq("id", existingUserId).is("display_name", null);
     return existingUserId;
@@ -143,13 +143,16 @@ export async function ensureTelegramAccount(telegramUserId: number, from: any, c
       if (referralError && referralError.code !== "23505") throw referralError;
     }
   }
-  telegramUserCache.set(telegramUserId, { userId: String(user.id), expiresAt: Date.now() + 5 * 60_000 });
+  telegramUserCache.set(telegramUserId, { userId: String(user.id), expiresAt: Date.now() + 60_000 });
   return String(user.id);
 }
 
 export async function telegramUserId(telegramId: number) {
-  // Always use the current database mapping. Process-local cache can point to a
-  // duplicate/previous profile after account linking or a new /start.
+  // Use the short-lived mapping cache for menu taps to avoid two database
+  // reads per tap. /start still resolves the authoritative mapping and refreshes
+  // this cache whenever an account is created or linked.
+  const cached = telegramUserCache.get(telegramId);
+  if (cached && cached.expiresAt > Date.now()) return cached.userId;
   const db = dbAdmin();
   const [linkedResult, nativeResult] = await Promise.all([
     db.from("telegram_account_links").select("user_id").eq("telegram_user_id", telegramId).maybeSingle(),
@@ -159,7 +162,7 @@ export async function telegramUserId(telegramId: number) {
   if (nativeResult.error) throw nativeResult.error;
   const userId = String(linkedResult.data?.user_id || nativeResult.data?.user_id || "");
   if (!userId) throw new Error("Akun Telegram belum siap. Ketik /start terlebih dahulu.");
-  telegramUserCache.set(telegramId, { userId, expiresAt: Date.now() + 5 * 60_000 });
+  telegramUserCache.set(telegramId, { userId, expiresAt: Date.now() + 60_000 });
   return userId;
 }
 
@@ -290,16 +293,17 @@ export async function setCommands() {
 export async function telegramAccount(telegramId: number, includeLedger = false) {
   const userId = await telegramUserId(telegramId);
   const db = dbAdmin();
-  const { data: profile, error: profileError } = await db.from("profiles")
+  const profilePromise = db.from("profiles")
     .select("id,email,balance,created_at,is_admin").eq("id", userId).single();
+  const ledgerPromise = includeLedger ? db.from("rupiah_ledger")
+    .select("amount_idr,note,entry_type,created_at")
+    .eq("user_id", userId).order("created_at", { ascending: false }).limit(5) : Promise.resolve({ data: [] as any[], error: null as any });
+  const [{ data: profile, error: profileError }, ledgerResult] = await Promise.all([profilePromise, ledgerPromise]);
   if (profileError) throw profileError;
   let ledger: any[] = [];
   if (includeLedger) {
-    const { data, error } = await db.from("rupiah_ledger")
-      .select("amount_idr,note,entry_type,created_at")
-      .eq("user_id", userId).order("created_at", { ascending: false }).limit(5);
-    if (error) throw error;
-    ledger = (data || []).map((item: any) => ({
+    if (ledgerResult.error) throw ledgerResult.error;
+    ledger = (ledgerResult.data || []).map((item: any) => ({
       ...item,
       note: item.entry_type === "refund"
         ? "Pengembalian saldo"
