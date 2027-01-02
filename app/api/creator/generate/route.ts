@@ -82,7 +82,7 @@ async function providerRequest(path: string, init: RequestInit = {}, timeoutMs =
   if (!response.ok || payload?.ok === false) {
     const error = new Error(String(payload?.message || payload?.error || "Permintaan video belum berhasil."));
     (error as any).status = response.status;
-    (error as any).reason = String(payload?.reason || payload?.error || "");
+    (error as any).reason = /maintenance|maintainance|temporarily unavailable|service unavailable|under maintenance/i.test(String(payload?.message || payload?.error || payload?.reason || "")) ? "PROVIDER_MAINTENANCE" : String(payload?.reason || payload?.error || "");
     throw error;
   }
   return payload;
@@ -489,7 +489,8 @@ export async function GET(req: NextRequest) {
   if (options.transport !== "unified") {
     const lastCheck = Date.parse(String(options.sml_last_status_check_at || ""));
     if (Number.isFinite(lastCheck) && Date.now() - lastCheck < SML_STATUS_POLL_INTERVAL_MS) {
-      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: !remoteId } });
+      const issue = options.provider_health_state === "temporarily_unavailable";
+      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), pending_confirmation: !remoteId, service_issue: issue, ...(issue ? { status_message: PROVIDER_ISSUE_TEXT } : {}) } });
     }
     await db.from("generation_jobs").update({ generation_options: { ...options, sml_last_status_check_at: new Date().toISOString() } }).eq("id", job.id).eq("user_id", user.id);
   }
@@ -517,7 +518,11 @@ export async function GET(req: NextRequest) {
           return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
         }
       }
-      if (!remoteId) return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+      if (!remoteId) {
+    const ageMs = Date.now() - Date.parse(String(job.created_at || ""));
+    const issue = Number.isFinite(ageMs) && ageMs > 5 * 60 * 1000;
+    return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: Number(options.progress || 0), pending_confirmation: true, service_issue: issue, ...(issue ? { status_message: PROVIDER_ISSUE_TEXT } : {}) } });
+  }
       const taskResponse = await getUnifiedVideoTask(remoteId);
       const remote = taskResponse?.data?.task || taskResponse?.task || (taskResponse?.data && typeof taskResponse.data === "object" ? taskResponse.data : taskResponse);
       const status = String(remote?.status || remote?.state || remote?.data?.status || "processing").toLowerCase();
