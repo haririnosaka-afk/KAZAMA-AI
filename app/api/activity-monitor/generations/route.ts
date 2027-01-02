@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
       .in("status", ["submitted", "processing", "submission_unknown"])
       .or("provider_job_id.not.is.null,provider_task_id.not.is.null,generation_options->>provider_result_url.not.is.null,status.eq.submission_unknown")
       .order("updated_at", { ascending: true })
-      .limit(8);
+      .limit(100);
     if (error) throw new Error("Queue unavailable");
 
     let checked = 0;
@@ -158,9 +158,16 @@ export async function POST(request: NextRequest) {
     let failed = 0;
     let deferred = 0;
     const candidates = [...(jobs || [])].sort((a: any, b: any) => {
+      // Expired-input submissions can be safely closed by the guarded database
+      // reconciliation function. Prioritize them so older active jobs cannot
+      // starve behind unrelated persistence retries in the first queue page.
+      const aExpiredUnknown = a.status === "submission_unknown" && hasExpiredSignedInput(a.generation_options?.request_payload);
+      const bExpiredUnknown = b.status === "submission_unknown" && hasExpiredSignedInput(b.generation_options?.request_payload);
       const aHasOutput = Boolean(a.generation_options?.provider_result_url || a.result_url);
       const bHasOutput = Boolean(b.generation_options?.provider_result_url || b.result_url);
-      return Number(bHasOutput) - Number(aHasOutput) || String(a.updated_at || "").localeCompare(String(b.updated_at || ""));
+      return Number(bExpiredUnknown) - Number(aExpiredUnknown) ||
+        Number(bHasOutput) - Number(aHasOutput) ||
+        String(a.updated_at || "").localeCompare(String(b.updated_at || ""));
     }).filter((job: any) => {
       const nextAttempt = Date.parse(String(job.generation_options?.persistence_next_attempt_at || ""));
       return job.generation_options?.persistence_terminal !== true && (!Number.isFinite(nextAttempt) || nextAttempt <= Date.now());
