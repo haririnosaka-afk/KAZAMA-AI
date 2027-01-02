@@ -553,6 +553,7 @@ export async function POST(request: NextRequest) {
       const recoveryOptions = recoveryJob.generation_options && typeof recoveryJob.generation_options === "object" && !Array.isArray(recoveryJob.generation_options)
         ? recoveryJob.generation_options : {};
       let sourceUrl = String(recoveryOptions.provider_result_url || recoveryJob.result_url || "");
+      let refreshedProviderUrl = false;
       try {
         // First check the deterministic Syln key. This recovers objects that
         // were uploaded successfully before a database pointer write failed,
@@ -569,15 +570,6 @@ export async function POST(request: NextRequest) {
           deferred++;
           break recovery;
         }
-        if (!existingSyln && recoveryOptions.persistence_terminal === true) {
-          const probedAt = new Date().toISOString();
-          await db.from("generation_jobs").update({
-            generation_options: { ...recoveryOptions, syln_canonical_probe_at: probedAt, syln_canonical_probe_error: "canonical_object_not_found" },
-            updated_at: probedAt
-          }).eq("id", recoveryJob.id).eq("status", "succeeded").is("generation_options->>syln_result_path", null);
-          deferred++;
-          break recovery;
-        }
         // If the canonical Syln object already exists, do not depend on the
         // provider URL at all. Otherwise refresh signed/temporary provider URLs.
         if (!existingSyln && recoveryJob.provider === "kupe_sml") {
@@ -585,7 +577,7 @@ export async function POST(request: NextRequest) {
           if (remoteId && key) {
             try {
               const refreshed = outputUrl(await poll(remoteId, key));
-              if (refreshed) sourceUrl = refreshed;
+              if (refreshed && refreshed !== sourceUrl) { sourceUrl = refreshed; refreshedProviderUrl = true; }
             } catch {
               // Keep the last captured URL as a fallback when status refresh is unavailable.
             }
@@ -593,7 +585,7 @@ export async function POST(request: NextRequest) {
         } else if (!existingSyln && recoveryJob.provider === "posbot") {
           const remoteId = String(recoveryJob.provider_job_id || recoveryJob.provider_task_id || "");
           const refreshed = await refreshedPosbotUrl(remoteId, String(process.env.POSBOT_API_KEY || "").trim());
-          if (refreshed) sourceUrl = refreshed;
+          if (refreshed && refreshed !== sourceUrl) { sourceUrl = refreshed; refreshedProviderUrl = true; }
         } else if (!existingSyln && (recoveryJob.provider === "universeai" || recoveryJob.provider === "seedanceoflegends")) {
           const parsed = new URL(sourceUrl);
           const host = parsed.hostname.toLowerCase();
@@ -605,6 +597,21 @@ export async function POST(request: NextRequest) {
             (recoveryJob.provider === "seedanceoflegends" && host === "seedanceoflegends.com" && /^\/mxout\/[a-f0-9]{32}\.mp4$/i.test(parsed.pathname))
           );
           if (!allowed) throw new Error("LEGACY_RESULT_SOURCE_NOT_ALLOWED");
+        }
+        if (!existingSyln && recoveryOptions.persistence_terminal === true) {
+          if (!refreshedProviderUrl) {
+            const probedAt = new Date().toISOString();
+            await db.from("generation_jobs").update({
+              generation_options: { ...recoveryOptions, syln_canonical_probe_at: probedAt, syln_canonical_probe_error: "provider_refresh_unavailable" },
+              updated_at: probedAt
+            }).eq("id", recoveryJob.id).eq("status", "succeeded").is("generation_options->>syln_result_path", null);
+            deferred++;
+            break recovery;
+          }
+          // If a fresh provider URL also fails, retry its refresh only after
+          // the 24-hour terminal probe interval rather than hammering it.
+          recoveryOptions.syln_canonical_probe_at = new Date().toISOString();
+          recoveryOptions.syln_canonical_probe_error = "refreshed_provider_url";
         }
         if (!existingSyln && !sourceUrl) throw new Error("PROVIDER_RESULT_URL_UNAVAILABLE");
         const saved = existingSyln || await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
