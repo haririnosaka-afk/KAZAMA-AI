@@ -211,7 +211,7 @@ export async function checkKupeTelegramJob(chatId:number,telegramId:number,origi
    if(nextMessageId)await saveFlow(telegramId,chatId,{...flow,progress_message_id:nextMessageId,last_progress:pct});
   }
   if(pct!==Number(flow.last_progress||1))await saveFlow(telegramId,chatId,{...flow,last_progress:pct});
-  if(attempt<8)await new Promise(resolve=>setTimeout(resolve,10000));
+  if(attempt<8)await new Promise(resolve=>setTimeout(resolve,5000));
  }
 }
 
