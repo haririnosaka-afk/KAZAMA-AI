@@ -24,3 +24,7 @@ jobs:
             exit "$audit_status"
           fi
       - run: npm run build
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint

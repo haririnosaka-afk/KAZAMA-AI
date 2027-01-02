@@ -5,9 +5,10 @@
 ## Tujuan
 
 - Pengguna tetap di web/Telegram KAZAMA AI; provider hanya dipanggil server-to-server.
-- Referensi upload ditaruh sementara di Supabase Storage bucket `universeai-inputs`.
-- URL input diberikan kepada provider. Hapus objek input hanya setelah provider benar-benar tidak membutuhkannya.
-- Video hasil tidak disimpan ke Supabase. Simpan URL hasil provider pada job yang sudah ada, lalu tampilkan melalui proxy KAZAMA.
+- Referensi upload disimpan di Syln (penyimpanan kompatibel S3 melalui env `SYLN_S3_*`) pada path `inputs/<user_id>/<namespace>/<file>`.
+- URL input diberikan kepada provider sebagai presigned GET URL Syln yang berumur pendek.
+- Referensi tetap disimpan di Syln untuk riwayat pelanggan dan review admin. Jangan hapus otomatis saat generate.
+- Video hasil disimpan di Syln pada path `results/<job_id>/result.<ext>`. URL provider tetap dicatat pada job, lalu video ditampilkan melalui proxy KAZAMA.
 - Web dan Telegram menerima hasil secara independen.
 - Status job disimpan agar proses tidak bergantung pada browser yang sedang terbuka.
 - Timeout sementara tidak boleh otomatis membuat submit ulang yang dapat menimbulkan job/biaya ganda.
@@ -15,15 +16,15 @@
 ## Alur standar
 
 1. Web/Telegram mengunggah file melalui endpoint KAZAMA.
-2. KAZAMA menaruh file sementara di `universeai-inputs` dan membuat signed URL.
+2. KAZAMA mengunggah file ke Syln dan membuat presigned GET URL berumur pendek (6 jam).
 3. Adapter provider mengirim prompt, parameter, dan URL input ke provider.
 4. Simpan provider job ID pada baris job yang sudah ada.
 5. Poll status atau terima callback. Jangan membuat job kedua saat submit pertama timeout dan hasil submit belum diketahui.
-6. Hapus file input setelah ada bukti provider telah mengambil/tidak lagi membutuhkan file. Jika API provider tidak memberi sinyal konsumsi input, jangan menghapus hanya karena HTTP submit berhasil; tunggu status terminal atau expiry aman.
-7. Saat provider selesai, simpan URL hasil provider langsung ke `generation_jobs.result_url` dan metadata URL di `generation_options.provider_result_url`. Jangan upload video hasil ke Supabase.
-8. Web memakai `/api/video/result?id=<job-id>` untuk mem-proxy video provider melalui domain KAZAMA, termasuk dukungan HTTP Range agar pemutar video bisa seek.
-9. Telegram mengambil hasil provider, menyimpannya sementara di bucket Storage `universeai-results` pada path khusus job, lalu mengirim file tersebut. Setelah Telegram mengonfirmasi `sendVideo` berhasil dan penanda pengiriman tersimpan, file sementara dihapus. Jika pengiriman gagal, file sementara dipertahankan dan dipakai ulang saat retry. Kegagalan Telegram tidak boleh menghapus hasil web.
-10. Progress 100% hanya setelah provider menyatakan selesai dan URL hasil tersedia.
+6. Referensi input dipertahankan di Syln untuk riwayat dan review admin (`cleanupProviderInputFiles` tidak menghapus referensi baru). Referensi lama dari Supabase `universeai-inputs` dipindahkan ke Syln sebelum generate.
+7. Saat provider selesai, unduh video hasil dan simpan ke Syln `results/<job_id>/result.<ext>` melalui `storeRemoteVideoInSyln`. Simpan path dan ukurannya di `generation_options.syln_result_path`, `syln_result_content_type`, dan `syln_result_size`. URL provider tetap dicatat di `result_url` dan `generation_options.provider_result_url`.
+8. Web memakai `/api/video/result?id=<job-id>` untuk mem-proxy video Syln melalui domain KAZAMA, termasuk dukungan HTTP Range agar pemutar video bisa seek. Data lama dengan `result_storage_path` atau `provider_result_url` tetap didukung.
+9. Untuk video sampai 40 MB, Telegram menyalin hasil ke bucket Supabase lama `universeai-results` pada path `telegram-temp` khusus job, lalu mengirim file tersebut. Setelah Telegram mengonfirmasi `sendVideo` berhasil dan penanda pengiriman tersimpan, file sementara dihapus. Jika pengiriman gagal, file sementara dipertahankan dan dipakai ulang saat retry. Video di atas 40 MB dikirim sebagai link aman KAZAMA. Kegagalan Telegram tidak boleh menghapus hasil web.
+10. Progress 100% hanya setelah provider menyatakan selesai dan video tersimpan di Syln.
 
 ## Kontrak adapter provider baru
 
@@ -49,11 +50,11 @@ Jangan pernah menaruh API key provider di browser. Semua request provider harus 
 
 ## Penyimpanan
 
-- Input: Supabase Storage `universeai-inputs`, sementara.
-- Output Web: tidak disimpan di Supabase; URL provider langsung pada job dan diputar melalui proxy KAZAMA.
-- Output Telegram: salinan sementara di `universeai-results`, hanya untuk proses pengiriman; hapus setelah Telegram mengonfirmasi berhasil. Jika gagal, simpan sementara untuk retry.
+- Input: Syln `inputs/<user_id>/<namespace>/<file>`, dipertahankan untuk riwayat pelanggan dan review admin.
+- Output Web: Syln `results/<job_id>/result.<ext>`, diputar melalui proxy KAZAMA.
+- Output Telegram: salinan sementara di Supabase `universeai-results` (hanya untuk video sampai 40 MB); hapus setelah Telegram mengonfirmasi berhasil. Jika gagal, simpan sementara untuk retry. Video lebih besar dikirim sebagai link aman.
+- Legacy: bucket Supabase `universeai-inputs` dan `universeai-results` hanya dibaca untuk data lama. Referensi lama dipindahkan ke Syln saat generate.
 - Database: gunakan tabel/kolom job yang sudah ada. KUPE tidak memerlukan migration atau perubahan schema.
-- Riwayat lama yang memiliki `generation_options.result_storage_path` tetap didukung oleh endpoint hasil agar video lama tidak rusak.
 
 ## Berkas implementasi KUPE saat ini
 
@@ -64,7 +65,9 @@ Jangan pernah menaruh API key provider di browser. Semua request provider harus 
 - `app/api/video/result/route.ts`: proxy video provider melalui KAZAMA.
 - `lib/telegram-video-delivery.ts`: staging sementara hasil Telegram, retry dari file yang sama, penanda sukses, validasi host unduhan, dan cleanup setelah konfirmasi Telegram.
 - `app/api/telegram/progress/route.ts`: menyelaraskan status gagal dengan job, melakukan refund melalui mekanisme yang sudah ada, dan tidak menyatakan video terkirim jika pengiriman masih gagal.
-- `app/api/posbot/upload/route.ts`: penyimpanan sementara input.
+- `lib/provider-input-storage.ts`: migrasi referensi lama ke Syln dan presigned URL input.
+- `lib/video-result-storage.ts`: upload, baca, verifikasi, presigned URL, dan penyimpanan hasil provider di Syln.
+- `app/api/posbot/upload/route.ts`: penyimpanan input di Syln.
 
 ## Batasan PosBot yang perlu diketahui
 

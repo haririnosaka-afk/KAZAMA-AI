@@ -7,6 +7,15 @@ const compat = new FlatCompat({
 });
 
 export default [
+  {
+    // Generated output and files maintained by Next.js. Do not lint them.
+    ignores: [
+      ".next/**",
+      "out/**",
+      "node_modules/**",
+      "next-env.d.ts",
+    ],
+  },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     rules: {
