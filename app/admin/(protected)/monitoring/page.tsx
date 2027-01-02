@@ -79,7 +79,7 @@ export default function AdminMonitoringPage() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok) throw new Error(result.error || "Verifikasi belum berhasil.");
-      setRecoveryStatus((previous) => ({ ...previous, [jobId]: result.status === "succeeded" ? "Video berhasil dipulihkan dan disimpan." : result.status === "waiting_for_result_url" ? "ID terverifikasi; menunggu tautan hasil." : "ID terverifikasi; proses masih berjalan." }));
+      setRecoveryStatus((previous) => ({ ...previous, [jobId]: result.status === "succeeded" ? "Video berhasil dipulihkan dan disimpan." : result.status === "waiting_for_result_url" ? "ID terverifikasi; menunggu tautan hasil." : result.status === "provider_failed" ? "ID terverifikasi; provider menyatakan proses gagal. Tidak ada saldo yang diubah otomatis." : "ID terverifikasi; proses masih berjalan." }));
       await refresh();
     } catch (reason) {
       setRecoveryStatus((previous) => ({ ...previous, [jobId]: reason instanceof Error ? reason.message : "Verifikasi belum berhasil." }));
