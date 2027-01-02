@@ -579,12 +579,16 @@ export async function GET(req: NextRequest) {
   }
   if (!remoteId && options.request_payload) {
     const recoveryKey = String(job.request_idempotency_key || "").trim();
-    if (!recoveryKey) {
-      console.error("[KAZAMA] SML recovery blocked: missing idempotency key", { jobId: job.id });
-      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true } });
+    const recoveryAttempts = Number(options.submission_recovery_attempts || 0);
+    if (!recoveryKey || recoveryAttempts >= 3) {
+      if (!recoveryKey) console.error("[KAZAMA] SML recovery blocked: missing idempotency key", { jobId: job.id });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true, ...(recoveryAttempts >= 3 ? { service_issue: true, status_message: "Permintaan masih diverifikasi. Jangan mengirim generate ulang; periksa kembali melalui Riwayat." } : {}) } });
     }
     try {
-      // Reuse the original SML idempotency key; never create a second provider job during recovery.
+      // Reuse the original idempotency key and cap automatic replays while the provider receipt is unknown.
+      const attemptedAt = new Date().toISOString();
+      const { error: attemptSaveError } = await db.from("generation_jobs").update({ generation_options: { ...options, submission_recovery_attempts: recoveryAttempts + 1, submission_recovery_last_attempt_at: attemptedAt }, updated_at: attemptedAt }).eq("id", job.id).eq("user_id", user.id).eq("status", job.status);
+      if (attemptSaveError) throw attemptSaveError;
       const replay = await providerRequest("/render", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": recoveryKey }, body: JSON.stringify(options.request_payload) }, SML_RENDER_TIMEOUT_MS);
       remoteId = providerJobId(replay);
       if (remoteId) await db.from("generation_jobs").update({ provider_job_id: remoteId, provider_task_id: remoteId, status: "processing", updated_at: new Date().toISOString() }).eq("id", job.id);
