@@ -45,6 +45,8 @@ export default function AdminMonitoringPage() {
   const [recoveryIds, setRecoveryIds] = useState<Record<string, string>>({});
   const [recoveryStatus, setRecoveryStatus] = useState<Record<string, string>>({});
   const [recovering, setRecovering] = useState<Record<string, boolean>>({});
+  const [confirmingAbsence, setConfirmingAbsence] = useState<Record<string, boolean>>({});
+  const [absenceStatus, setAbsenceStatus] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -87,6 +89,27 @@ export default function AdminMonitoringPage() {
       setRecovering((previous) => ({ ...previous, [jobId]: false }));
     }
   }, [recoveryIds, refresh]);
+
+  const confirmProviderAbsence = useCallback(async (jobId: string) => {
+    if (!window.confirm("Pastikan Anda sudah memeriksa panel provider dan memastikan tugas ini benar-benar tidak ada. Status job akan diubah menjadi gagal. Saldo tidak diubah dan refund tidak dilakukan otomatis. Lanjutkan?")) return;
+    setConfirmingAbsence((previous) => ({ ...previous, [jobId]: true }));
+    setAbsenceStatus((previous) => ({ ...previous, [jobId]: "Menyimpan hasil konfirmasi..." }));
+    try {
+      const response = await fetch("/api/admin/sml/confirm-no-task", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job_id: jobId, confirmation: "PROVIDER_CONFIRMED_NO_TASK" })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || "Konfirmasi belum berhasil.");
+      setAbsenceStatus((previous) => ({ ...previous, [jobId]: "Job ditandai gagal berdasarkan konfirmasi admin. Saldo tidak diubah." }));
+      await refresh();
+    } catch (reason) {
+      setAbsenceStatus((previous) => ({ ...previous, [jobId]: reason instanceof Error ? reason.message : "Konfirmasi belum berhasil." }));
+    } finally {
+      setConfirmingAbsence((previous) => ({ ...previous, [jobId]: false }));
+    }
+  }, [refresh]);
 
   const status = (ok: boolean) => <strong style={{ color: ok ? "#16834a" : "#b45309" }}>{ok ? "Konfigurasi lengkap" : "Konfigurasi belum lengkap"}</strong>;
 
@@ -181,6 +204,12 @@ export default function AdminMonitoringPage() {
             <input id={"recovery-id-" + item.id} value={recoveryIds[item.id] || ""} onChange={(event) => setRecoveryIds((previous) => ({ ...previous, [item.id]: event.target.value }))} placeholder="Tempel ID proses dari panel provider" style={{ width: "100%", margin: "8px 0" }} />
             <button className="button secondary" onClick={() => void recoverJob(item.id)} disabled={Boolean(recovering[item.id])}>{recovering[item.id] ? "Memverifikasi..." : "Verifikasi ID & pulihkan"}</button>
             {recoveryStatus[item.id] && <p className="notice" role="status">{recoveryStatus[item.id]}</p>}
+            {item.can_confirm_provider_absence && <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+              <strong>Provider tidak memiliki tugas</strong>
+              <p className="notice">Gunakan hanya setelah memeriksa panel provider dan memastikan tidak ada tugas untuk pengiriman ini. Tindakan ini mengubah status menjadi gagal, tetapi tidak mengubah saldo dan tidak melakukan refund.</p>
+              <button className="button secondary" onClick={() => void confirmProviderAbsence(item.id)} disabled={Boolean(confirmingAbsence[item.id])}>{confirmingAbsence[item.id] ? "Menyimpan..." : "Konfirmasi provider tidak memiliki tugas"}</button>
+              {absenceStatus[item.id] && <p className="notice" role="status">{absenceStatus[item.id]}</p>}
+            </div>}
           </div>}
           {item.refund_conflict && <p className="notice" role="alert">Peringatan: job berhasil tetapi catatan refund ditemukan. Perlu rekonsiliasi.</p>}
           {item.result_unavailable && <p className="notice" role="alert">Video belum ditemukan di Syln dan sumber lama tidak tersedia. Saldo tidak diubah oleh pemeriksaan ini.</p>}
