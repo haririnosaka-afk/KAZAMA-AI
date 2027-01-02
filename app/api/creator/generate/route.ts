@@ -607,7 +607,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: 99, storage_pending: true } });
       }
       const now = new Date().toISOString();
-      const nextOptions = { ...options, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: now, _kazama_web_ready_at: now, result_storage_path: null, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now };
+      const nextOptions = { ...options, provider_health_state: "healthy", provider_health_checked_at: now, provider_result_url: url, syln_result_path: stored.path, syln_result_content_type: stored.contentType, syln_result_size: stored.size, _kazama_syln_saved_at: now, _kazama_web_ready_at: now, result_storage_path: null, result_persistence_pending: false, progress: 100, progress_source: "provider", provider_completed_at: now };
       const kazamaResultUrl = "/api/creator/result?id=" + encodeURIComponent(job.id);
       const { error: updateError } = await db.from("generation_jobs").update({ status: "succeeded", result_url: kazamaResultUrl, error_message: null, generation_options: nextOptions, updated_at: now }).eq("id", job.id).eq("user_id", user.id);
       if (updateError) throw updateError;
@@ -654,7 +654,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, job: { id: job.id, status: "failed", progress: 99, error: reason } });
     }
     const progress = Math.min(99, Math.max(Number(options.progress || 1), estimateProgress(job)));
-    await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, progress, progress_updated_at: new Date().toISOString(), progress_source: "estimated", last_provider_status: status }, updated_at: new Date().toISOString() }).eq("id", job.id);
+    await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, provider_health_state: "healthy", provider_health_checked_at: new Date().toISOString(), progress, progress_updated_at: new Date().toISOString(), progress_source: "estimated", last_provider_status: status }, updated_at: new Date().toISOString() }).eq("id", job.id);
     return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress } });
   } catch (error: any) {
     const checkedAt = new Date().toISOString();
