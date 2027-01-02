@@ -55,7 +55,7 @@ export async function GET(req:NextRequest) {
   const db=dbAdmin();
   const {data:jobs,error}=await db.from("generation_jobs")
     .select("id,user_id,provider_job_id,provider_task_id,model,status,created_at,generation_options,result_url,reference_files,token_reference")
-    .eq("provider","posbot").in("status",["queued","pending","submitted","processing","running"])
+    .eq("provider","posbot").in("status",["queued","pending","submitted","processing","running","submission_unknown"])
     .gte("created_at",new Date(Date.now()-7*24*60*60*1000).toISOString()).order("created_at",{ascending:true}).limit(10);
   if(error) return NextResponse.json({ok:false},{status:500});
   let checked=0,updated=0,delivered=0,failed=0;
@@ -71,7 +71,15 @@ export async function GET(req:NextRequest) {
       }
       continue;
     }
-    if(!taskId) continue;
+    if(!taskId) {
+      if(job.status==="submission_unknown"&&chatId>0&&messageId>0) {
+        try {
+          await editTelegram(chatId,messageId,"⏳ "+String(job.model||"KAZAMA AI")+"\nPermintaan belum dapat dikonfirmasi. Tim sistem sedang memeriksa statusnya. Jangan mengirim generate ulang dulu.\nID riwayat: "+job.id);
+          updated++;
+        } catch {}
+      }
+      continue;
+    }
     let remote:any;
     try { remote=await providerStatus(taskId); } catch { continue; }
     checked++;
