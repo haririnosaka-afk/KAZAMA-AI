@@ -36,6 +36,16 @@ async function providerStatus(id:string) {
   throw new Error("Task unavailable");
 }
 function progressBar(p:number) { const n=Math.max(0,Math.min(10,Math.round(p/10))); return "▓".repeat(n)+"░".repeat(10-n); }
+async function notifyCustomerFailure(db:any,job:any) {
+  const title="Video gagal diproses";
+  const message="Video "+String(job.model||"KAZAMA AI")+" belum berhasil diproses. Silakan periksa riwayat aktivitas. ID riwayat: "+String(job.id);
+  const {data,error}=await db.from("notifications").select("id").eq("user_id",job.user_id).eq("title",title).eq("message",message).limit(1).maybeSingle();
+  if(error) throw error;
+  if(data?.id) return false;
+  const {error:insertError}=await db.from("notifications").insert({user_id:job.user_id,title,message,kind:"system"});
+  if(insertError) throw insertError;
+  return true;
+}
 function normalizeTelegramText(value:string):string {
   return String(value||"").replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\n");
 }
@@ -56,7 +66,7 @@ export async function GET(req:NextRequest) {
   const {data:jobs,error}=await db.from("generation_jobs")
     .select("id,user_id,provider_job_id,provider_task_id,model,status,created_at,generation_options,result_url,reference_files,token_reference")
     .eq("provider","posbot").in("status",["queued","pending","submitted","processing","running","submission_unknown","succeeded","failed"])
-    .gte("created_at",new Date(Date.now()-7*24*60*60*1000).toISOString()).order("created_at",{ascending:true}).limit(10);
+    .gte("created_at",new Date(Date.now()-7*24*60*60*1000).toISOString()).order("created_at",{ascending:true}).limit(100);
   if(error) return NextResponse.json({ok:false},{status:500});
   let checked=0,updated=0,delivered=0,failed=0;
   for(const job of jobs||[]) {
@@ -64,6 +74,11 @@ export async function GET(req:NextRequest) {
     const chatId=Number(options._kazama_telegram_chat_id||0);
     const messageId=Number(options._kazama_telegram_progress_message_id||0);
     const taskId=String(job.provider_job_id||job.provider_task_id||"");
+    if(job.status==="failed") {
+      try { await notifyCustomerFailure(db,job); } catch { /* Retry on the next scheduler cycle. */ }
+      if(chatId>0&&messageId>0) try { await editTelegram(chatId,messageId,"❌ "+String(job.model||"KAZAMA AI")+"\\nVideo belum berhasil diproses. Silakan periksa riwayat aktivitas.\\nID riwayat: "+job.id); updated++; } catch {}
+      continue;
+    }
     if(job.status==="succeeded") {
       if(job.result_url) {
         const sent=await deliverTelegramVideo(db,job,String(job.result_url));
@@ -160,6 +175,7 @@ export async function GET(req:NextRequest) {
           .eq("id",job.id).eq("user_id",job.user_id).not("status","in","(failed,completed,succeeded)")
           .select("token_reference").maybeSingle();
         if(transitionError) continue;
+        try { await notifyCustomerFailure(db,{...job,user_id:job.user_id}); } catch { /* Retry through the failed-job lane. */ }
         if(transition?.token_reference) {
           const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:job.user_id,p_reference_id:transition.token_reference,p_reason:"Pengembalian biaya generate video"});
           if(refundError) console.error("[KAZAMA] Telegram monitor refund needs review",{errorCode:refundError.code||"DatabaseError"});
@@ -182,6 +198,7 @@ export async function GET(req:NextRequest) {
         .eq("id",job.id).eq("user_id",job.user_id).not("status","in","(failed,completed,succeeded)")
         .select("token_reference").maybeSingle();
       if(transitionError) continue;
+      try { await notifyCustomerFailure(db,job); } catch { /* Retry through the failed-job lane. */ }
       if(transition?.token_reference) {
         const {error:refundError}=await db.rpc("refund_rupiah",{p_user_id:job.user_id,p_reference_id:transition.token_reference,p_reason:"Pengembalian biaya generate video"});
         if(refundError) console.error("[KAZAMA] Telegram monitor refund needs review",refundError.message);
@@ -211,7 +228,7 @@ export async function GET(req:NextRequest) {
     .select("id,user_id,model,status,generation_options,created_at")
     .eq("provider","kupe_sml").eq("source","telegram")
     .in("status",["submitted","queued","processing","submission_unknown","failed","succeeded"])
-    .gte("created_at",new Date(Date.now()-7*24*60*60*1000).toISOString()).order("created_at",{ascending:true}).limit(10);
+    .gte("created_at",new Date(Date.now()-7*24*60*60*1000).toISOString()).order("created_at",{ascending:true}).limit(100);
   if(smlError) {
     console.error("[KAZAMA TELEGRAM] SML progress records could not be loaded.");
   } else {
@@ -226,7 +243,8 @@ export async function GET(req:NextRequest) {
           ?"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo selesai. Link hasil KAZAMA sudah dikirim."
           :"✅ "+String(job.model||"KAZAMA AI")+" · 100%\\nVideo selesai. Hasil sedang disiapkan.";
       } else if(job.status==="failed") {
-        message="❌ "+String(job.model||"KAZAMA AI")+"\\nVideo belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
+        try { await notifyCustomerFailure(db,job); } catch { /* Retry on the next scheduler cycle. */ }
+        message="❌ "+String(job.model||"KAZAMA AI")+"\\nVideo belum berhasil diproses. Silakan periksa riwayat aktivitas.";
       } else if(job.status==="submission_unknown") {
         const recoveryExhausted=Number(options.submission_recovery_attempts||0)>=3 || options.submission_recovery_exhausted===true;
         if(recoveryExhausted) {
