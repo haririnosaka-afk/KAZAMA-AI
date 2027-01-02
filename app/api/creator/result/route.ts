@@ -162,7 +162,7 @@ export async function GET(req: NextRequest) {
     const db = adminDb();
     const { data: job, error: jobError } = await db.from("generation_jobs")
       .select("id,result_url,status,provider_job_id,provider_task_id,generation_options").eq("id", id).eq("user_id", userId).eq("provider", "kupe_sml").maybeSingle();
-    if (jobError || !job || job.status !== "succeeded" || !job.result_url) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+    if (jobError || !job || job.status !== "succeeded") return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
 
     const rangeRequest = req.headers.get("range");
     const storedKey = String(job.generation_options?.syln_result_path || "");
@@ -197,6 +197,8 @@ export async function GET(req: NextRequest) {
       }
       return NextResponse.json({ ok: false, error: "Hasil video belum dapat dibaca dari penyimpanan. Silakan coba kembali beberapa saat lagi." }, { status: 503 });
     }
+    if (!job.result_url) return NextResponse.json({ ok: false, error: "Video belum tersedia." }, { status: 404 });
+
     // Unified jobs use an internal KAZAMA result URL. Never fetch that URL
     // recursively as if it were an upstream provider video.
     if (job.generation_options?.transport === "unified") {
