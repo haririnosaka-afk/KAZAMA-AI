@@ -27,7 +27,7 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = 25000) 
   if (!response.ok) {
     const error = new Error(String(payload?.error?.message || payload?.message || payload?.error || "Video request failed."));
     (error as any).status = response.status;
-    (error as any).reason = String(payload?.error?.code || payload?.code || "");
+    (error as any).reason = /maintenance|maintainance|temporarily unavailable|service unavailable|under maintenance/i.test(String(payload?.error?.message || payload?.message || payload?.error || "")) ? "PROVIDER_MAINTENANCE" : String(payload?.error?.code || payload?.code || "");
     (error as any).providerPayload = payload;
     throw error;
   }
