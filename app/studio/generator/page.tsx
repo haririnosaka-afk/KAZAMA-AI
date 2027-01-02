@@ -206,7 +206,8 @@ export default function CustomerVideoGeneratorPage() {
         catch { throw new Error("Koneksi terputus saat mengirim permintaan. Status pembuatan video belum dapat dipastikan. Periksa menu Riwayat sebelum mencoba lagi agar tidak membuat permintaan ganda."); }
         const payload=await response.json().catch(()=>({}));
         if(!response.ok||!payload.ok){if(response.status<500)creatorRequestKey.current="";if(response.status===409)await loadModels(true);throw new Error(payload.error||"Video belum dapat dimulai.");}
-        setStatus("Video sedang diproses. Mohon tunggu...");
+        setStatus(payload.status==="submission_unknown"?"Pengiriman sedang diverifikasi. Jangan mengirim generate ulang; status akan diperbarui otomatis.":"Video sedang diproses. Mohon tunggu...");
+        let pendingConfirmation=payload.status==="submission_unknown";
         for(let attempt=0;attempt<120;attempt++){
           await delay(30000);
           let poll:Response;
@@ -216,12 +217,14 @@ export default function CustomerVideoGeneratorPage() {
           if(!poll.ok||!state.ok)continue;
           const job=state.job||{},value=Number(job.progress);
           const uncertain=job.status==="submission_unknown";
+          pendingConfirmation=uncertain;
           const next=job.status==="succeeded"&&job.url?100:uncertain?progress:Math.max(progress,Math.min(99,Number.isFinite(value)?value:10));
           setProgress(next);
           setStatus(uncertain?"Pengiriman sedang diverifikasi. Jangan mengirim generate ulang; status akan diperbarui otomatis.":next>=99?"Menyiapkan hasil video...":"Video sedang diproses...");
           if(job.status==="succeeded"&&job.url){creatorRequestKey.current="";setProgress(100);setResultUrl(String(job.url));setStatus("Video berhasil dibuat dan siap diputar.");return;}
           if(job.status==="failed"){creatorRequestKey.current="";throw new Error(job.error||"Video belum berhasil dibuat.");}
         }
+        if(pendingConfirmation){setStatus("Pengiriman masih diverifikasi. Jangan mengirim generate ulang; periksa menu Riwayat untuk pembaruan.");return;}
         setProgress(99);setStatus("Proses masih berjalan. Periksa kembali melalui menu Riwayat.");
         return;
       }
