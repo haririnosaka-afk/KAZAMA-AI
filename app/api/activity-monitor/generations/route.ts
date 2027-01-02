@@ -577,10 +577,9 @@ export async function POST(request: NextRequest) {
           deferred++;
           continue;
         }
-        // SML result URLs are signed and can expire while a completed job waits
-        // for Syln persistence. Refresh from the task status endpoint before
-        // retrying the stale URL; never expose the refreshed provider URL.
-        if (recoveryJob.provider === "kupe_sml") {
+        // If the canonical Syln object already exists, do not depend on the
+        // provider URL at all. Otherwise refresh signed/temporary provider URLs.
+        if (!existingSyln && recoveryJob.provider === "kupe_sml") {
           const remoteId = String(recoveryJob.provider_job_id || recoveryJob.provider_task_id || "");
           if (remoteId && key) {
             try {
@@ -590,11 +589,11 @@ export async function POST(request: NextRequest) {
               // Keep the last captured URL as a fallback when status refresh is unavailable.
             }
           }
-        } else if (recoveryJob.provider === "posbot") {
+        } else if (!existingSyln && recoveryJob.provider === "posbot") {
           const remoteId = String(recoveryJob.provider_job_id || recoveryJob.provider_task_id || "");
           const refreshed = await refreshedPosbotUrl(remoteId, String(process.env.POSBOT_API_KEY || "").trim());
           if (refreshed) sourceUrl = refreshed;
-        } else if (recoveryJob.provider === "universeai" || recoveryJob.provider === "seedanceoflegends") {
+        } else if (!existingSyln && (recoveryJob.provider === "universeai" || recoveryJob.provider === "seedanceoflegends")) {
           const parsed = new URL(sourceUrl);
           const host = parsed.hostname.toLowerCase();
           const allowed = parsed.protocol === "https:" && !parsed.username && !parsed.password && (
@@ -606,12 +605,12 @@ export async function POST(request: NextRequest) {
           );
           if (!allowed) throw new Error("LEGACY_RESULT_SOURCE_NOT_ALLOWED");
         }
-        if (!sourceUrl) throw new Error("PROVIDER_RESULT_URL_UNAVAILABLE");
+        if (!existingSyln && !sourceUrl) throw new Error("PROVIDER_RESULT_URL_UNAVAILABLE");
         const saved = existingSyln || await storeRemoteVideoInSyln(String(recoveryJob.id), sourceUrl);
         const savedAt = new Date().toISOString();
         const nextOptions = {
           ...recoveryOptions,
-          provider_result_url: sourceUrl,
+          ...(sourceUrl ? { provider_result_url: sourceUrl } : {}),
           syln_result_path: saved.path,
           syln_result_content_type: saved.contentType,
           syln_result_size: saved.size,
