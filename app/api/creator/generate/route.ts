@@ -530,7 +530,14 @@ export async function GET(req: NextRequest) {
   }
       const taskResponse = await getUnifiedVideoTask(remoteId);
       const remote = taskResponse?.data?.task || taskResponse?.task || (taskResponse?.data && typeof taskResponse.data === "object" ? taskResponse.data : taskResponse);
-      const status = String(remote?.status || remote?.state || remote?.data?.status || "processing").toLowerCase();
+      const rawStatus = String(remote?.status || remote?.state || remote?.data?.status || "").toLowerCase();
+      const status = rawStatus || "unknown";
+      if (knownActiveProviderStatus(status) && providerJobOverdue(String(job.created_at || ""))) {
+        const checkedAt = new Date().toISOString();
+        const nextOptions = { ...options, provider_health_state: "stalled", provider_health_checked_at: checkedAt, unified_task_status: status };
+        await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: checkedAt }).eq("id", job.id).eq("user_id", user.id).eq("status", job.status);
+        return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), service_issue: true, status_message: "Pekerjaan melewati waktu pemrosesan normal. KAZAMA sedang memverifikasi status akhirnya; jangan mengirim generate ulang." } });
+      }
       if (["completed", "complete", "done", "success", "succeeded", "finished"].includes(status)) {
         const videoResponse = await downloadUnifiedVideo(remoteId);
         const bytes = await readBoundedVideoResponse(videoResponse, 300 * 1024 * 1024);
