@@ -18,6 +18,18 @@ const DONE = new Set(["done", "completed", "complete", "success", "succeeded", "
 const FAILED = new Set(["failed", "error", "cancelled", "canceled", "rejected"]);
 const SML_STATUS_POLL_INTERVAL_MS = 30_000;
 const SML_RENDER_TIMEOUT_MS = 90_000;
+const PROVIDER_ISSUE_TEXT = "Layanan video sedang mengalami gangguan. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.";
+function providerCheckIssue(error: any) {
+  const status = Number(error?.status || 0);
+  const detail = String(error?.message || error?.reason || "").toLowerCase();
+  return status === 408 || status === 425 || status === 429 || status >= 500 ||
+    error?.name === "TimeoutError" || error?.name === "AbortError" ||
+    /maintenance|maintainance|temporarily unavailable|service unavailable|overload|offline|gateway|fetch failed|network error/.test(detail);
+}
+function knownActiveProviderStatus(status: string) {
+  return ["queued", "pending", "submitted", "accepted", "processing", "running", "in_progress", "in-progress"].includes(status);
+}
+
 
 function adminDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -539,8 +551,12 @@ export async function GET(req: NextRequest) {
       await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, progress, progress_updated_at: new Date().toISOString(), progress_source: remote?.progress ? "provider" : "estimated", unified_task_status: status }, updated_at: new Date().toISOString() }).eq("id", job.id);
       return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress } });
     } catch (error: any) {
-      console.error("[KAZAMA] Unified Creator status check failed", { jobId: job.id, status: Number(error?.status || 0), errorName: error instanceof Error ? error.name : "UnknownError" });
-      return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job), pending_confirmation: true } });
+      const issue = providerCheckIssue(error);
+      const checkedAt = new Date().toISOString();
+      const nextOptions = { ...options, provider_health_state: issue ? "temporarily_unavailable" : "check_failed", provider_health_checked_at: checkedAt, provider_health_error_count: Number(options.provider_health_error_count || 0) + 1 };
+      await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: checkedAt }).eq("id", job.id).eq("user_id", user.id).eq("status", job.status);
+      console.warn("[KAZAMA] Unified Creator status check deferred", { jobId: job.id, status: Number(error?.status || 0), errorName: error instanceof Error ? error.name : "UnknownError", providerUnavailable: issue });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), pending_confirmation: !remoteId, service_issue: issue, status_message: PROVIDER_ISSUE_TEXT } });
     }
   }
   if (!remoteId && options.request_payload) {
@@ -562,8 +578,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const remote = await providerRequest("/status/" + encodeURIComponent(remoteId), {}, 25000);
-    const status = String(remote?.status || remote?.data?.status || "processing").toLowerCase();
+    const rawStatus = String(remote?.status || remote?.data?.status || "").toLowerCase();
+    const status = rawStatus || "unknown";
     const url = outputUrl(remote);
+    if (["maintenance", "maintaining", "unavailable", "offline", "paused", "overloaded"].includes(status) || (!DONE.has(status) && !FAILED.has(status) && !knownActiveProviderStatus(status))) {
+      const checkedAt = new Date().toISOString();
+      const nextOptions = { ...options, provider_health_state: "temporarily_unavailable", provider_health_checked_at: checkedAt, last_provider_status: status };
+      await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: checkedAt }).eq("id", job.id).eq("user_id", user.id).eq("status", job.status);
+      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), service_issue: true, status_message: PROVIDER_ISSUE_TEXT } });
+    }
     if (DONE.has(status) && url) {
       let stored: any;
       try {
@@ -626,7 +649,12 @@ export async function GET(req: NextRequest) {
     const progress = Math.min(99, Math.max(Number(options.progress || 1), estimateProgress(job)));
     await db.from("generation_jobs").update({ status: "processing", generation_options: { ...options, progress, progress_updated_at: new Date().toISOString(), progress_source: "estimated", last_provider_status: status }, updated_at: new Date().toISOString() }).eq("id", job.id);
     return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress } });
-  } catch {
-    return NextResponse.json({ ok: true, job: { id: job.id, status: "processing", progress: estimateProgress(job) } });
+  } catch (error: any) {
+    const checkedAt = new Date().toISOString();
+    const issue = providerCheckIssue(error);
+    const nextOptions = { ...options, provider_health_state: issue ? "temporarily_unavailable" : "check_failed", provider_health_checked_at: checkedAt, provider_health_error_count: Number(options.provider_health_error_count || 0) + 1 };
+    await db.from("generation_jobs").update({ generation_options: nextOptions, updated_at: checkedAt }).eq("id", job.id).eq("user_id", user.id).eq("status", job.status);
+    console.warn("[KAZAMA] SML status check deferred", { jobId: job.id, status: Number(error?.status || 0), errorName: error instanceof Error ? error.name : "UnknownError", providerUnavailable: issue });
+    return NextResponse.json({ ok: true, job: { id: job.id, status: job.status, progress: Number(options.progress || 0), service_issue: issue, status_message: PROVIDER_ISSUE_TEXT } });
   }
 }
