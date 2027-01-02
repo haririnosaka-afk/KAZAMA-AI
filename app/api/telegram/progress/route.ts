@@ -221,7 +221,7 @@ export async function GET(req:NextRequest) {
         message="❌ "+String(job.model||"KAZAMA AI")+"\\nVideo belum berhasil diproses. Jika saldo terpotong, pengembalian akan diproses otomatis.";
       } else if(job.status==="submission_unknown") {
         message=Number(options.submission_recovery_attempts||0)>=3
-          ?"⏳ "+String(job.model||"KAZAMA AI")+"\\nPermintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim ulang; saldo tidak diubah otomatis."
+          ?"⏳ "+String(job.model||"KAZAMA AI")+"\\nPermintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang."
           :"⏳ "+String(job.model||"KAZAMA AI")+"\\nPengiriman sedang diverifikasi. Jangan mengirim permintaan generate ulang. Status akan diperbarui otomatis setelah ada konfirmasi.";
       } else {
         const progress=Math.max(1,Math.min(99,Number(options.progress)||10));
