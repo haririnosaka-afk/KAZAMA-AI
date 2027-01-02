@@ -1,6 +1,9 @@
 -- Keep the durable generation recovery lane active independently of the
 -- optional Kosting scheduler process. This migration is staged in the review
 -- branch and must not be applied to production until the owner approves it.
+-- IMPORTANT: this route can invoke refund_stale_sml_submission for SML jobs
+-- older than six hours with expired signed inputs. Review/approve that financial
+-- behavior separately before applying this schedule.
 
 select cron.unschedule(jobid)
 from cron.job
