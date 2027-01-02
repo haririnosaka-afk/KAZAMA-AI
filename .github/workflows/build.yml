@@ -1,7 +1,7 @@
 name: Build check
 on:
   push:
-    branches: [main, master, kazama-audit-fixes-20261228, feat/openpix-provider-integration-creator-family-20270101]
+    branches: [main, master, kazama-audit-fixes-20261228, feat/openpix-provider-integration-creator-family-20270101, fix/admin-customer-media-review-20261229]
   pull_request:
   workflow_dispatch:
 jobs:
