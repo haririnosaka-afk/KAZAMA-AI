@@ -786,7 +786,7 @@ async function showAdminPanel(chatId: number, telegramId: number, origin: string
   );
 }
 
-async function showMenu(chatId: number, telegramId: number, from: any = {}, knownUserId?: string) {
+async function showMenu(chatId: number, telegramId: number, from: any = {}, knownUserId?: string, separateMessage = false) {
   const userId = knownUserId || await telegramUserId(telegramId);
   const { data: profile, error } = await dbAdmin().from("profiles").select("email,balance,is_admin").eq("id", userId).single();
   if (error) throw error;
@@ -808,7 +808,7 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}, know
     [{ text: "🎁 Affiliate", callback_data: "menu_affiliate" }]
   ];
   if (isAdmin) rows.push([{ text: "🛡️ Admin Panel", callback_data: "menu_admin" }]);
-  await say(chatId,
+  const menuText =
     "✦ KAZAMA AI ✦\n" +
     "STUDIO KREATIF\n\n" +
     "Halo, " + displayName + "! 👋\n" +
@@ -818,9 +818,15 @@ async function showMenu(chatId: number, telegramId: number, from: any = {}, know
     "ID: " + telegramId + "\n" +
     "Saldo tersedia: Rp" + credits.toLocaleString("id-ID") + "\n" +
     "Status: " + (isAdmin ? "🛡️ Admin" : "💎 Member") + "\n\n" +
-    "Silakan pilih menu:",
-    { inline_keyboard: rows }
-  );
+    "Silakan pilih menu:";
+  const menuMarkup = { inline_keyboard: rows };
+  if (separateMessage) {
+    // During an active render, keep the progress message and its monitor
+    // controls intact. /start gets a separate menu message below it.
+    await telegram("sendMessage", { chat_id: chatId, text: menuText, reply_markup: styleTelegramReplyMarkup(menuMarkup) });
+  } else {
+    await say(chatId, menuText, menuMarkup);
+  }
 }
 function telegramVideoPublicName(name:string) {
  const value=String(name||"").trim();
@@ -2399,6 +2405,9 @@ export async function POST(req: NextRequest) {
               }
             });
           }
+          // /start is always navigation. Show the main menu independently so
+          // the active progress message remains available to its monitor.
+          await showMenu(chatId, telegramId, message.from || {}, resolvedUserId, true);
         } else {
           // A fresh /start should bring the menu to the bottom of the chat
           // without leaving multiple stale menu messages behind.
