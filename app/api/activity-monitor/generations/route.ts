@@ -306,6 +306,45 @@ export async function POST(request: NextRequest) {
         deferred++;
       }
     }
+    // POSBOT submissions without a provider task ID cannot be polled. After a
+    // short grace period, stop presenting them as active renders and move them
+    // to an explicit reconciliation state. Do not refund or resubmit: a late
+    // provider callback can still attach the task ID using kazama_job_id.
+    const { data: orphanedPosbotJobs, error: orphanedPosbotError } = await db.from("generation_jobs")
+      .select("id,user_id,status,generation_options,created_at")
+      .eq("provider", "posbot")
+      .in("status", ["queued", "pending", "submitted", "processing", "running"])
+      .is("provider_job_id", null)
+      .is("provider_task_id", null)
+      .lt("created_at", new Date(Date.now() - 5 * 60 * 1000).toISOString())
+      .order("created_at", { ascending: true })
+      .limit(50);
+    if (orphanedPosbotError) throw new Error("POSBOT reconciliation queue unavailable");
+    for (const job of orphanedPosbotJobs || []) {
+      const options = job.generation_options && typeof job.generation_options === "object" && !Array.isArray(job.generation_options) ? job.generation_options : {};
+      if (options.submission_reconciliation === "awaiting_provider_task_id") continue;
+      const checkedAt = new Date().toISOString();
+      const { error: reconcileError } = await db.from("generation_jobs")
+        .update({
+          status: "submission_unknown",
+          error_message: null,
+          generation_options: {
+            ...options,
+            submission_reconciliation: "awaiting_provider_task_id",
+            submission_reconciliation_checked_at: checkedAt,
+            provider_health_state: "needs_reconciliation"
+          },
+          updated_at: checkedAt
+        })
+        .eq("id", job.id)
+        .eq("user_id", job.user_id)
+        .eq("status", job.status)
+        .is("provider_job_id", null)
+        .is("provider_task_id", null);
+      if (reconcileError) throw reconcileError;
+      deferred++;
+    }
+
     // Unified Creator jobs share the Creator family but must never be sent to the legacy SML endpoint.
     const { data: unifiedJobs, error: unifiedError } = await db.from("generation_jobs")
       .select("id,user_id,provider_job_id,provider_task_id,request_idempotency_key,status,result_url,model,generation_options,token_reference,reference_files,updated_at,created_at")
