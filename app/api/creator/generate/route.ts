@@ -120,7 +120,8 @@ function estimateProgress(job: any) {
   const elapsed = Math.max(0, (Date.now() - (Number.isFinite(start) ? start : Date.now())) / 1000);
   const duration = Number(job.duration_seconds || 30);
   const expected = 120;
-  return Math.min(99, Math.max(1, 1 + Math.floor(elapsed / expected * 98)));
+  // Estimated progress deliberately stops below completion; only a verified provider result may reach 100%.
+  return Math.min(90, Math.max(1, 1 + Math.floor(elapsed / expected * 89)));
 }
 function safeCustomerError(error: any) {
   const status = Number(error?.status || 0);
