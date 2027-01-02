@@ -31,7 +31,7 @@ Sumber tunggal katalog web dan Telegram: `lib/posbot-catalog.ts`. `lib/kazama-mo
 - WAN 3.0: prompt, 1–9 foto dan/atau 1–5 video; durasi output ditambah total durasi video acuan maksimal 30 detik.
 - KLING 4: prompt, 1–10 foto, opsional 0–5 video; prompt dapat menyebut `@Image1` dan `@Video1`.
 - Seedance 2.5 R2V 30s: prompt dan 1–50 foto.
-- HappyWan R2V 45s: prompt dan 1–45 foto; durasi tetap 45 detik.
+- HappyWan R2V 45s: prompt dan 1–50 foto.
 - Happy WAN 25s: prompt dan 1–10 foto; durasi tetap 25 detik; rasio 9:16 atau 16:9.
 - Seedance 2.6: prompt, mode `t2v`, `i2v`, atau `r2v`; maksimal 10 foto; audio opsional; wajah orang asli dapat ditolak filter.
 - Motion Control 3.0: satu foto karakter dan satu video gerakan; video maksimal 30 detik.
