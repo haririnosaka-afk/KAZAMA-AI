@@ -147,6 +147,7 @@ function safeProviderFailureMessage(payload:any) {
 function isUncertainSubmissionError(error: any) {
   const status = Number(error?.status || 0);
   const reason = String(error?.reason || "").toLowerCase();
+  if (/maintenance|maintainance|temporarily_unavailable|service_unavailable|provider_offline/.test(reason)) return false;
   return error?.name === "TimeoutError" || error?.name === "AbortError" || status >= 500
     || (status === 409 && reason.includes("duplicate_in_progress"));
 }
