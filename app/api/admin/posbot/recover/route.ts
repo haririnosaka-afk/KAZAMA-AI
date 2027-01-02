@@ -20,6 +20,15 @@ function dbAdmin() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+function remoteTaskId(value: any): string {
+  const candidates = [
+    value?.job_id, value?.task_id, value?.id,
+    value?.data?.job_id, value?.data?.task_id, value?.data?.id,
+    value?.job?.job_id, value?.job?.task_id, value?.task?.job_id, value?.task?.task_id
+  ];
+  return String(candidates.find((item) => typeof item === "string" && item.trim()) || "").trim();
+}
+
 function resultUrl(value: any): string {
   const candidates = [
     value?.result_url, value?.video_url, value?.output_url, value?.download_url, value?.file_url, value?.media_url, value?.url,
@@ -46,6 +55,7 @@ export async function POST(req: NextRequest) {
   let body: any = {};
   try { body = await req.json(); } catch {}
   const id = String(body.job_id || "").trim();
+  const suppliedTaskId = String(body.provider_task_id || "").trim().slice(0, 256);
   if (!id) return NextResponse.json({ ok: false, error: "ID tugas wajib diisi." }, { status: 400 });
 
   const { data: job, error } = await db.from("generation_jobs")
@@ -58,8 +68,10 @@ export async function POST(req: NextRequest) {
   if (String(job.status || "").toLowerCase() === "failed") {
     return NextResponse.json({ ok: false, error: "Tugas sudah berstatus gagal dan tidak dapat dihidupkan kembali melalui pemulihan ini." }, { status: 409 });
   }
-  const taskId = String(job.provider_job_id || job.provider_task_id || "");
-  if (!taskId) return NextResponse.json({ ok: false, error: "ID proses eksternal belum tersedia." }, { status: 409 });
+  const storedTaskId = String(job.provider_job_id || job.provider_task_id || "").trim();
+  if (storedTaskId && suppliedTaskId && storedTaskId !== suppliedTaskId) return NextResponse.json({ ok: false, error: "ID proses yang dimasukkan berbeda dari ID yang sudah tercatat." }, { status: 409 });
+  const taskId = storedTaskId || suppliedTaskId;
+  if (!taskId) return NextResponse.json({ ok: false, error: "ID proses belum tersedia. Masukkan ID yang sudah diverifikasi melalui panel provider." }, { status: 409 });
 
   try {
     let remote: any;
@@ -87,17 +99,32 @@ export async function POST(req: NextRequest) {
     }
 
     const status = String(remote?.status || remote?.data?.status || remote?.job?.status || remote?.data?.job?.status || remote?.task?.status || "").toLowerCase();
+    const returnedTaskId = remoteTaskId(remote);
+    if (returnedTaskId && returnedTaskId !== taskId) return NextResponse.json({ ok: false, error: "ID proses tidak cocok dengan respons provider." }, { status: 409 });
     const done = ["completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
     const failed = ["failed", "error", "cancelled", "canceled", "rejected"].includes(status);
-    if (!done) {
-      if (failed) return NextResponse.json({ ok: true, status: "provider_failed" }, { status: 200 });
-      return NextResponse.json({ ok: true, status: "processing", provider_status: status || "unknown" }, { status: 202 });
+    const known = ["queued", "pending", "submitted", "processing", "running", "completed", "complete", "done", "success", "succeeded", "finished"].includes(status);
+    if (failed) return NextResponse.json({ ok: true, status: "provider_failed" }, { status: 200 });
+    if (!known) return NextResponse.json({ ok: false, error: "Status dari provider belum dapat diverifikasi." }, { status: 409 });
+
+    const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
+    if (!storedTaskId) {
+      const verifiedAt = new Date().toISOString();
+      const { data: linked, error: linkError } = await db.from("generation_jobs").update({
+        provider_job_id: taskId,
+        provider_task_id: taskId,
+        generation_options: { ...options, manual_remote_id_verified_at: verifiedAt },
+        updated_at: verifiedAt
+      }).eq("id", job.id).eq("user_id", job.user_id).eq("status", job.status).select("id").maybeSingle();
+      if (linkError) throw linkError;
+      if (!linked?.id) return NextResponse.json({ ok: false, error: "Status tugas berubah selama verifikasi ID." }, { status: 409 });
+      options.manual_remote_id_verified_at = verifiedAt;
     }
+    if (!done) return NextResponse.json({ ok: true, status: "processing", provider_status: status }, { status: 202 });
 
     const url = resultUrl(remote);
     if (!url) return NextResponse.json({ ok: true, status: "waiting_for_result_url" }, { status: 202 });
 
-    const options = job.generation_options && typeof job.generation_options === "object" ? { ...job.generation_options } : {};
     const existingPath = String(options.syln_result_path || "");
     const existingReadable = existingPath ? await verifySylnVideoObject(existingPath) : false;
     const saved = existingReadable
@@ -124,6 +151,8 @@ export async function POST(req: NextRequest) {
       : "https://kazamaai.my.id/api/video/result?id=" + encodeURIComponent(job.id);
     const { data: persisted, error: updateError } = await db.from("generation_jobs").update({
       status: "succeeded",
+      provider_job_id: taskId,
+      provider_task_id: taskId,
       result_url: internalResultUrl,
       error_message: null,
       generation_options: nextOptions,
