@@ -189,18 +189,24 @@ export async function POST(request: NextRequest) {
             const createdAt = Date.parse(String(job.created_at || ""));
             const ageMs = Number.isFinite(createdAt) ? Date.now() - createdAt : 0;
             if (ageMs >= 6 * 60 * 60 * 1000 && hasExpiredSignedInput(payload)) {
-              const { data: refundedAmount, error: refundError } = await db.rpc("refund_stale_sml_submission", { p_job_id: job.id });
-              if (refundError) throw refundError;
-              const amount = Math.max(0, Number(refundedAmount || 0));
-              if (amount > 0) {
-                await db.from("notifications").insert({ user_id: job.user_id, title: "Pengembalian biaya video", message: "Video belum berhasil dikonfirmasi. Biaya Rp" + amount.toLocaleString("id-ID") + " telah dikembalikan ke saldo.", kind: "system" });
-                const chatId = Number(options._kazama_telegram_chat_id || 0);
-                const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
-                if (token && Number.isSafeInteger(chatId) && chatId > 0) {
-                  await fetch("https://api.telegram.org/bot" + token + "/sendMessage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: "Video belum berhasil diproses. Biaya Rp" + amount.toLocaleString("id-ID") + " telah dikembalikan ke saldo KAZAMA AI." }), cache: "no-store", signal: AbortSignal.timeout(10000) }).catch(() => undefined);
-                }
-                failed++;
-              }
+              // Expired signed inputs do not prove that the provider never
+              // accepted the original submission. Never refund or mark the job
+              // failed from this heuristic; require an explicit provider-side
+              // absence confirmation through the admin reconciliation flow.
+              const checkedAt = new Date().toISOString();
+              await db.from("generation_jobs").update({
+                generation_options: {
+                  ...options,
+                  submission_recovery_exhausted: true,
+                  submission_recovery_exhausted_at: checkedAt,
+                  submission_recovery_block_reason: "expired_input_is_not_proof_of_provider_absence",
+                  submission_reconciliation: "manual_provider_confirmation_required",
+                  provider_health_state: "needs_reconciliation",
+                  provider_health_checked_at: checkedAt
+                },
+                updated_at: checkedAt
+              }).eq("id", job.id).eq("status", "submission_unknown");
+              deferred++;
               continue;
             }
             // A client-supplied Idempotency-Key header is not proof that the
