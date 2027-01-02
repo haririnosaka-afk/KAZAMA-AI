@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
   if (!updated?.id) return NextResponse.json({ ok: false, error: "Status tugas berubah. Muat ulang Monitoring dan periksa kembali." }, { status: 409 });
 
   const title = "Video gagal diproses";
-  const message = "Video " + String(job.model || "KAZAMA AI") + " belum berhasil diproses karena tugas tidak ditemukan saat pemeriksaan. Silakan periksa riwayat aktivitas. ID riwayat: " + job.id;
+  const message = "Video " + String(job.model || "KAZAMA AI") + " belum berhasil diproses. Silakan periksa riwayat aktivitas. ID riwayat: " + job.id;
   const { data: existing, error: notificationReadError } = await db.from("notifications")
     .select("id").eq("user_id", job.user_id).eq("title", title).eq("message", message).limit(1).maybeSingle();
   if (notificationReadError) return NextResponse.json({ ok: false, error: "Status tugas gagal, tetapi notifikasi perlu diperiksa ulang." }, { status: 503 });
