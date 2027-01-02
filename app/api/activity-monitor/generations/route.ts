@@ -547,6 +547,7 @@ export async function POST(request: NextRequest) {
       const nextAttempt = Date.parse(String(options.persistence_next_attempt_at || ""));
       return !Number.isFinite(nextAttempt) || nextAttempt <= recoveryNow;
     });
+    recovery: {
     if (recoveryJob) {
       checked++;
       const recoveryOptions = recoveryJob.generation_options && typeof recoveryJob.generation_options === "object" && !Array.isArray(recoveryJob.generation_options)
@@ -566,7 +567,7 @@ export async function POST(request: NextRequest) {
             updated_at: probedAt
           }).eq("id", recoveryJob.id).eq("status", "succeeded").is("generation_options->>syln_result_path", null);
           deferred++;
-          continue;
+          break recovery;
         }
         if (!existingSyln && recoveryOptions.persistence_terminal === true) {
           const probedAt = new Date().toISOString();
@@ -575,7 +576,7 @@ export async function POST(request: NextRequest) {
             updated_at: probedAt
           }).eq("id", recoveryJob.id).eq("status", "succeeded").is("generation_options->>syln_result_path", null);
           deferred++;
-          continue;
+          break recovery;
         }
         // If the canonical Syln object already exists, do not depend on the
         // provider URL at all. Otherwise refresh signed/temporary provider URLs.
@@ -662,6 +663,7 @@ export async function POST(request: NextRequest) {
         });
         deferred++;
       }
+    }
     }
 
     return NextResponse.json({ ok: true, checked, completed, failed, deferred, checked_at: new Date().toISOString() }, { headers: { "Cache-Control": "no-store" } });
