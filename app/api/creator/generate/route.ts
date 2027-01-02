@@ -584,7 +584,7 @@ export async function GET(req: NextRequest) {
     const recoveryAttempts = Number(options.submission_recovery_attempts || 0);
     if (!recoveryKey || recoveryAttempts >= 3) {
       if (!recoveryKey) console.error("[KAZAMA] SML recovery blocked: missing idempotency key", { jobId: job.id });
-      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true, ...(recoveryAttempts >= 3 ? { service_issue: true, status_message: "Permintaan masih diverifikasi. Jangan mengirim generate ulang; periksa kembali melalui Riwayat." } : {}) } });
+      return NextResponse.json({ ok: true, job: { id: job.id, status: job.status === "submission_unknown" ? "submission_unknown" : "processing", progress: job.status === "submission_unknown" ? Number(options.progress || 0) : estimateProgress(job), pending_confirmation: true, ...(recoveryAttempts >= 3 ? { service_issue: true, status_message: "Permintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang; saldo tidak diubah otomatis." } : {}) } });
     }
     try {
       // Reuse the original idempotency key and cap automatic replays while the provider receipt is unknown.
