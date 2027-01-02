@@ -48,7 +48,7 @@ export async function GET() {
         const statusMessage = sourceUnavailable
           ? "Video berhasil diproses, tetapi file sumber sudah tidak dapat diakses sehingga tidak dapat dipulihkan."
           : recoveryExhausted || posbotSubmissionReview
-            ? "Permintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang; saldo tidak diubah otomatis."
+            ? "Permintaan belum dapat dikonfirmasi dan memerlukan pemeriksaan admin. Jangan mengirim generate ulang."
             : legacyReview || unsupportedLegacyResult
               ? "Hasil lama perlu pemeriksaan admin. Perubahan saldo tidak dilakukan otomatis."
               : null;
