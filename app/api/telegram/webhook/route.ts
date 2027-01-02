@@ -1126,6 +1126,11 @@ async function checkPosbotStatus(chatId:number,telegramId:number,origin:string) 
  const state=await response.json().catch(()=>({}));
  if(!response.ok||!state.ok||!state.job)throw new Error("Status video belum dapat diperbarui. Pemantauan akan dicoba kembali.");
  const job=state.job;
+ if(job.service_issue){
+  const messageId=Number(flow.progress_message_id||0);
+  if(messageId)await telegram("editMessageText",{chat_id:chatId,message_id:messageId,text:"⚠️ LAYANAN VIDEO SEDANG TERGANGGU\n\n"+String(flow.model_label||"KAZAMA AI")+"\n"+String(job.status_message||"Pemeriksaan provider sedang tertunda. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.")+"\n\nJangan kirim generate ulang agar tidak membuat pekerjaan ganda.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"pb_check"}],[{text:"🏠 MENU UTAMA",callback_data:"open_menu"}]]}}).catch(()=>{});
+  return;
+ }
  if(job.pending_confirmation){
   const messageId=Number(flow.progress_message_id||0);
   if(messageId){
@@ -1290,6 +1295,11 @@ async function checkKupeTelegramJob(chatId:number,telegramId:number,origin:strin
   const state=await poll.json().catch(()=>({}));
   if(!poll.ok||!state.ok){await sayVideoGenerator(chatId,"Status video belum dapat diperbarui. Pekerjaan tetap tersimpan; silakan periksa kembali.",{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}]]});return;}
   const job=state.job||{};
+  if(job.service_issue){
+   const progressMessageId=Number(flow.progress_message_id||0);
+   if(progressMessageId)await telegram("editMessageText",{chat_id:chatId,message_id:progressMessageId,text:"⚠️ LAYANAN VIDEO SEDANG TERGANGGU\n\n"+String(m?.label||"Video")+"\n"+String(job.status_message||"Pemeriksaan layanan sedang tertunda. Pekerjaan tetap tersimpan dan akan diperiksa kembali otomatis.")+"\n\nJangan mengirim generate ulang. Tekan Periksa Status untuk pemeriksaan berikutnya.",reply_markup:{inline_keyboard:[[{text:"🔄 Periksa Status",callback_data:"kupe_check"}],[{text:"Pilih Model",callback_data:"open_video"}]]}}).catch(()=>{});
+   return;
+  }
   if(job.status==="succeeded"&&job.url){
    const resultUrl=origin+"/api/studio/result?id="+encodeURIComponent(String(flow.job_id));
    const userId=await telegramUserId(telegramId);
