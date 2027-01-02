@@ -59,7 +59,7 @@ export async function GET() {
           duration_seconds: job.duration_seconds,
           prompt: job.prompt,
           reference_counts: { images: Array.isArray(job.reference_files?.images) ? job.reference_files.images.length : 0, videos: Array.isArray(job.reference_files?.videos) ? job.reference_files.videos.length : 0, audios: Array.isArray(job.reference_files?.audios) ? job.reference_files.audios.length : 0 },
-          progress: legacyReview || unsupportedLegacyResult ? 0 : job.status === "succeeded" ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
+          progress: legacyReview || unsupportedLegacyResult || job.status === "submission_unknown" ? 0 : job.status === "succeeded" ? 100 : job.status === "failed" ? 0 : Math.max(10, Math.min(99, Number(options.progress) || 10)),
           recovery_available: false
         };
       }),
