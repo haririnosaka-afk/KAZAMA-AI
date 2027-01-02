@@ -224,7 +224,7 @@ export default function CustomerVideoGeneratorPage() {
           if(job.status==="succeeded"&&job.url){creatorRequestKey.current="";setProgress(100);setResultUrl(String(job.url));setStatus("Video berhasil dibuat dan siap diputar.");return;}
           if(job.status==="failed"){creatorRequestKey.current="";throw new Error(job.error||"Video belum berhasil dibuat.");}
         }
-        if(pendingConfirmation){setStatus("Pengiriman masih diverifikasi. Jangan mengirim generate ulang; periksa menu Riwayat untuk pembaruan.");return;}
+        if(pendingConfirmation)return;
         setProgress(99);setStatus("Proses masih berjalan. Periksa kembali melalui menu Riwayat.");
         return;
       }
