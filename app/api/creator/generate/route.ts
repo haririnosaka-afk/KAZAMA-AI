@@ -408,7 +408,7 @@ export async function POST(req: NextRequest) {
         try { result = await recoverUnifiedVideoReceipt(requestId); }
         catch (recoveryError: any) {
           await db.from("generation_jobs").update({ status: "submission_unknown", error_message: null, updated_at: new Date().toISOString() }).eq("id", job.id);
-          return NextResponse.json({ ok: true, job_id: job.id, status: "processing", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
+          return NextResponse.json({ ok: true, job_id: job.id, status: "submission_unknown", pending_confirmation: true, price_idr: customerPrice }, { status: 202 });
         }
       }
       const receiptStatus = String(result?.receipt_status || result?.status || "").toLowerCase();
