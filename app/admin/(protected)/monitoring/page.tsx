@@ -174,6 +174,9 @@ export default function AdminMonitoringPage() {
           {item.recovery_reason && <div className="notice" role="alert" style={{ margin: "12px 0", padding: 12, border: "1px solid var(--border)", borderRadius: 10 }}>
             <strong>Rekonsiliasi ID proses · {item.recovery_provider || "Provider aktif"}</strong>
             <p>{item.recovery_reason}</p>
+            {Number(item.submission_recovery_attempts || 0) > 0 && <p>Percobaan rekonsiliasi: {Number(item.submission_recovery_attempts).toLocaleString("id-ID")}</p>}
+            {item.submission_recovery_exhausted && <p role="alert">Rekonsiliasi otomatis dihentikan: {item.submission_recovery_block_reason || "Batas pemeriksaan tercapai"}. Perlu pemeriksaan admin; sistem tidak mengirim ulang permintaan.</p>}
+            {item.provider_health_state && <p>Status pemeriksaan: {item.provider_health_state}</p>}
             <label htmlFor={"recovery-id-" + item.id}>ID proses yang sudah diverifikasi</label>
             <input id={"recovery-id-" + item.id} value={recoveryIds[item.id] || ""} onChange={(event) => setRecoveryIds((previous) => ({ ...previous, [item.id]: event.target.value }))} placeholder="Tempel ID proses dari panel provider" style={{ width: "100%", margin: "8px 0" }} />
             <button className="button secondary" onClick={() => void recoverJob(item.id)} disabled={Boolean(recovering[item.id])}>{recovering[item.id] ? "Memverifikasi..." : "Verifikasi ID & pulihkan"}</button>
