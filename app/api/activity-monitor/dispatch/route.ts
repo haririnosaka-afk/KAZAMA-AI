@@ -41,6 +41,20 @@ async function loadLabels(db: any, rows: any[]) {
   return result;
 }
 
+async function notifyCustomerGenerationFailure(db: any, row: any) {
+  const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+  const userId = String(payload.user_id || "");
+  const jobId = String(row.source_id || payload.job_id || "");
+  if (!userId || !jobId) return;
+  const title = "Video gagal diproses";
+  const message = "Video " + String(payload.model || payload.model_id || "KAZAMA AI") + " belum berhasil diproses. Silakan periksa riwayat aktivitas. ID riwayat: " + jobId;
+  const { data, error } = await db.from("notifications").select("id").eq("user_id", userId).eq("title", title).eq("message", message).limit(1).maybeSingle();
+  if (error) throw error;
+  if (data?.id) return;
+  const { error: insertError } = await db.from("notifications").insert({ user_id: userId, title, message, kind: "system" });
+  if (insertError) throw insertError;
+}
+
 async function sendToTelegram(token: string, chatId: number, threadId: number, text: string) {
   const response = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
     method: "POST",
@@ -117,6 +131,7 @@ export async function POST(request: NextRequest) {
       try {
         const isActivity = row.target_topic === "activity";
         const eventType = String(row.event_type || "");
+        if (eventType === "generation_failed") await notifyCustomerGenerationFailure(db, row);
         if (isActivity && eventType.startsWith("generation_")) {
           const generationState = eventType.slice("generation_".length).toLowerCase();
           if (!ACTIVITY_FINAL_GENERATION_STATES.has(generationState)) {
